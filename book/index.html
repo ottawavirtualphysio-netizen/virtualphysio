@@ -86,6 +86,18 @@ h3{font-size:15px;margin:0 0 12px;color:var(--mute);font-weight:700}
 .chip.on{border-color:var(--blue);background:var(--blueBg);color:var(--blue)}
 .chip .chipav{width:24px;height:24px;border-radius:50%;object-fit:cover;object-position:center 25%;flex:none;display:block}
 .chip i{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font-style:normal;font-size:11px;font-weight:800;background-size:cover;background-position:center}
+.mpanel{max-width:640px}
+.mbox{border:1px solid var(--line);border-left:5px solid var(--blue);border-radius:14px;padding:16px 18px;background:#f6f8fd;margin:6px 0 14px}
+.mbox p{margin:0}.mlab{font-size:12px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--mute)}
+.mdate{font-size:22px;font-weight:800;color:#12306b;margin-top:6px!important}.mtime{font-size:22px;font-weight:800;color:var(--blue)}.mtime small{font-size:14px;font-weight:500;color:var(--mute)}
+.mwhat{margin-top:10px!important;font-size:15px;line-height:1.5}
+.mbox.old{border-left-color:#b6bdca;opacity:.75}.mbox.old .mdate,.mbox.old .mtime{text-decoration:line-through;color:var(--mute)}
+.mbox.new{border-left-color:#2f9e44;background:#f1faf3}.mbox.new .mtime{color:#2f7d32}
+.mbox.x{border-left-color:var(--coral,#d94a2f)}.mbox.x .mdate,.mbox.x .mtime{text-decoration:line-through}
+.mgrid{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center}.marrow{font-size:26px;color:var(--mute)}
+.mbtns{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.mbtns .btn{flex:1;min-width:200px}
+.btn.d{background:#c2410c;border-color:#c2410c;color:#fff}
+@media(max-width:600px){.mgrid{grid-template-columns:1fr}.marrow{transform:rotate(90deg);text-align:center}}
 .pickgrid{display:grid;grid-template-columns:330px minmax(0,1fr);gap:28px;align-items:start;margin-top:6px}
 .cal{border:1px solid var(--line);border-radius:14px;padding:14px;background:#fff}
 .calhd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.calhd b{font-size:16.5px}
@@ -145,9 +157,11 @@ const money=n=>'$'+Number(n).toFixed(2);
 const showPrice=v=>!!(C&&C.policy&&C.policy.showPrices)&&+v.price>0;
 const initials=n=>String(n||'?').split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase();
 const MODE={virtual:['Video visit','From home, on your phone or computer'],'in-home':['Home visit','Your physiotherapist comes to you'],'in-person':['In clinic','At the clinic']};
-let C=null,B={},V={cat:'',staff:''},err='',busyNow=false,typed=null;
+let C=null,B={},V={cat:'',staff:''},err='',busyNow=false,typed=null,M=null;
+const apiUrl=()=>M?API+'?manage='+encodeURIComponent(M.aid)+'&t='+encodeURIComponent(M.t):API;
+(()=>{const m=decodeURIComponent(location.hash.slice(1)).match(/^manage=([^.]+)\.(.+)$/);if(m)M={aid:m[1],t:m[2],view:'home'}})();
 
-async function load(keep){try{const r=await fetch(API,{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)throw 0;C=await r.json();const cats=catList();if(!cats.includes(V.cat)&&!V.staff)V.cat=cats[0]||'';if(!keep)readHash();sane();render()}catch(e){$('#app').innerHTML='<div class="panel"><h2>Online booking is unavailable right now</h2><p class="desc">Please <a href="/booking">contact us</a> to book, or try again in a few minutes.</p></div>'}}
+async function load(keep){try{const r=await fetch(apiUrl(),{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)throw 0;C=await r.json();const cats=catList();if(!cats.includes(V.cat)&&!V.staff)V.cat=cats[0]||'';if(!keep)readHash();sane();render()}catch(e){$('#app').innerHTML='<div class="panel"><h2>Online booking is unavailable right now</h2><p class="desc">Please <a href="/booking">contact us</a> to book, or try again in a few minutes.</p></div>'}}
 const catList=()=>[...new Set(C.services.map(v=>v.cat||'Services'))];
 const staffBy=id=>C.staff.find(s=>s.id===id);
 const svc=()=>C.services.find(v=>v.id===B.sid);
@@ -203,8 +217,8 @@ function waitView(){const v=svc(),all=whoFor(v);
 const modeName=m=>(MODE[m]||[m])[0],modeDesc=m=>(MODE[m]||['',''])[1],modeAs=m=>({virtual:'as a video visit','in-home':'as a home visit','in-person':'in clinic'})[m]||'that way';
 function sumCard(v){
   const row=(lab,val,act,can)=>`<div class="srow"><span class="sl">${lab}</span><span class="sv">${val}</span>${can?`<button class="chg${B.open===act?' on':''}" data-a="${act}" aria-expanded="${B.open===act}">${B.open===act?'Close':'Change'}</button>`:''}</div>`;
-  let h=`<div class="sumcard"><p class="sumh">Your booking</p>`+row('Treatment',`<b>${esc(v.name)}</b><small>${v.mins} min${showPrice(v)?' · '+money(v.price):''}</small>`,'chgSvc',C.services.length>1);
-  if(B.mode)h+=row('Visit',`<b>${esc(modeName(B.mode))}</b>`,'chgMode',v.modes.length>1);
+  let h=`<div class="sumcard"><p class="sumh">${B.manage?'Moving your appointment':'Your booking'}</p>`+row('Treatment',`<b>${esc(v.name)}</b><small>${v.mins} min${showPrice(v)?' · '+money(v.price):''}</small>`,'chgSvc',C.services.length>1&&!B.manage);
+  if(B.mode)h+=row('Visit',`<b>${esc(modeName(B.mode))}</b>`,'chgMode',v.modes.length>1&&!B.manage);
   if(B.time)h+=row('When',`<b>${fmtD(B.date,{weekday:'short',month:'short',day:'numeric'})} at ${fmtT(B.time)}</b><small>with ${esc(staffBy(B.stid).name)}</small>`,'chgTime',true);
   h+='</div>';
   if(B.open==='chgSvc'){const cur=v.cat||'Services',cats=[cur,...catList().filter(c=>c!==cur)];
@@ -239,7 +253,7 @@ function calendar(days,has){
    <p class="calkey"><span><i class="k ok"></i>Open times</span><span><i class="k today"></i>Today</span></p></div>`}
 function flow(){
   if(B.wait)return waitView();
-  const v=svc(),st=step(),labels=['Treatment','Visit type','Day & time','Your details'];
+  const v=svc(),st=step(),labels=B.manage?['Your visit','Visit type','New day & time','Confirm']:['Treatment','Visit type','Day & time','Your details'];
   let h='';
   if(st<5)h+=`<div class="panel"><button class="btn s" data-a="back">‹ Back</button><div class="steps">${labels.map((l,i)=>`<span class="${i+1<st?'done':i+1===st?'on':''}">${l}</span>`).join('')}</div>
    ${sumCard(v)}`;
@@ -254,8 +268,11 @@ function flow(){
     if(!B.date)h+=`<p class="note">No open times in the coming weeks${B.who&&B.who!=='any'?' with '+esc(staffBy(B.who).name)+'. Try "Any therapist"':''}.</p>`;
     else{const map={};who.forEach(s=>slots(s,B.date,v.mins).forEach(t=>{(map[t]=map[t]||[]).push(s)}));const ts=Object.keys(map).sort(),multi=who.length>1;
       h+=`<div class="pickgrid">${calendar(days,has)}<div class="times"><h3 class="tday">${fmtD(B.date)}</h3><p class="tsub">${ts.length} open time${ts.length===1?'':'s'}${B.who&&B.who!=='any'?' with '+esc(staffBy(B.who).name):''}</p>${[['Morning',t=>toMin(t)<720],['Afternoon',t=>toMin(t)>=720&&toMin(t)<1020],['Evening',t=>toMin(t)>=1020]].map(([l,f])=>{const g=ts.filter(f);return g.length?`<p class="tpart">${l}</p><div class="slots">${g.map(t=>`<button data-a="time" data-v="${t}|${esc(map[t][0])}">${fmtT(t)}${multi&&map[t].length===1?`<small>${esc(staffBy(map[t][0]).name.split(' ')[0])}</small>`:''}</button>`).join('')}</div>`:''}).join('')}</div></div>`}
-    h+=`<div class="note" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:22px"><span style="flex:1;min-width:200px"><b style="color:var(--ink)">Can't find a time that works?</b><br>Join the waitlist and we'll contact you if an earlier spot opens up.</span><button class="btn" data-a="wait">Join the waitlist</button></div>`}
-  if(st===4){const f=C.form;
+    if(!B.manage)h+=`<div class="note" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:22px"><span style="flex:1;min-width:200px"><b style="color:var(--ink)">Can't find a time that works?</b><br>Join the waitlist and we'll contact you if an earlier spot opens up.</span><button class="btn" data-a="wait">Join the waitlist</button></div>`}
+  if(st===4&&B.manage){const m=C.manage,nw={...m,date:B.date,start:B.time,practitioner:staffBy(B.stid).name};
+    h+=`<h2>Confirm your new time</h2><div class="mgrid">${apptBox(m,'old')}<div class="marrow">→</div>${apptBox(nw,'new')}</div>${err?`<div class="err" role="alert">${esc(err)}</div>`:''}
+    <div class="mbtns"><button class="btn p big" data-a="mMoveYes" ${busyNow?'disabled':''}>${busyNow?'Saving…':'Confirm new time'}</button></div>`}
+  else if(st===4){const f=C.form;
     h+=`<form id="f" novalidate><input class="hp" name="hp_company" id="hp_company" tabindex="-1" autocomplete="new-password" aria-hidden="true">
     <h2>Your details</h2><div class="row"><div><label for="fF">First name</label><input id="fF" required autocomplete="given-name"></div><div><label for="fL">Last name</label><input id="fL" required autocomplete="family-name"></div></div>
     <div class="row"><div><label for="fE">Email</label><input id="fE" type="email" required autocomplete="email"></div><div><label for="fP">Mobile phone</label><input id="fP" type="tel" required autocomplete="tel"></div></div>
@@ -277,7 +294,24 @@ function flow(){
 function sane(){if(!C)return;if(B.sid&&!svc()){B={};err='That treatment is no longer offered online. Please choose another.'}
   if(B.sid){const all=whoFor(svc());if(B.who&&B.who!=='any'&&!all.includes(B.who))delete B.who;if(B.stid&&!all.includes(B.stid)){delete B.stid;delete B.time}if(B.mode&&!svc().modes.includes(B.mode)){delete B.mode;delete B.time}}
   if(V.staff&&V.staff!=='all'&&!staffBy(V.staff))V={cat:catList()[0]||'',staff:''}}
-function render(){sane();$('#app').innerHTML=B.sid?flow():browse()}
+function render(){sane();$('#app').innerHTML=M&&!B.sid?manageView():B.sid?flow():browse()}
+/* a patient's own appointment, opened from the button in their email */
+function apptBox(m,cls){return`<div class="mbox ${cls||''}"><p class="mlab">${cls==='old'?'Current time':cls==='new'?'New time':cls==='x'?'Cancelled':'Your appointment'}</p><p class="mdate">${fmtD(m.date)}</p><p class="mtime">${fmtT(m.start)}${m.mins?` <small>(${m.mins} min)</small>`:''}</p><p class="mwhat">${esc(m.service)}${m.practitioner?` with <b>${esc(m.practitioner)}</b>`:''}<br>${esc((MODE[m.mode]||[m.mode||''])[0])}</p></div>`}
+function manageView(){const m=C.manage||{},c=C.clinic||{},call=`${c.phone?`call us at <a href="tel:${esc(c.phone.replace(/[^0-9+]/g,''))}">${esc(c.phone)}</a> or `:''}reply to your confirmation email`;
+  const wrap=h=>`<h1>Your appointment</h1><div class="panel mpanel">${h}${help()}</div>`;
+  if(m.disabled)return wrap(`<h2>Changes by phone or email</h2><p class="desc">To change or cancel your appointment, please ${call}.</p><a class="btn" href="/book">Book another visit</a>`);
+  if(m.invalid)return wrap(`<h2>This link has expired</h2><p class="desc">We couldn't find that appointment. To change or cancel it, please ${call}.</p><a class="btn" href="/book">Book a new appointment</a>`);
+  if(M.view==='done'){const d=M.done;return wrap(d.action==='cancel'?`<div class="done"><div class="tick">✓</div><h2>Your appointment is cancelled</h2><p class="desc">We've emailed you a confirmation. We hope to see you again soon.</p></div><div style="text-align:center"><button class="btn p big" data-a="mNew" style="max-width:320px">Book a new time</button></div>`
+    :`<div class="done"><div class="tick">✓</div><h2>Your appointment has moved</h2></div>${apptBox(d,'new')}<p class="desc" style="text-align:center">We've emailed you the new details.</p>`)}
+  if(m.status==='cancelled')return wrap(`${apptBox(m,'x')}<p class="desc">This appointment was cancelled.</p><button class="btn p" data-a="mNew">Book a new time</button>`);
+  if(m.past||m.status!=='booked')return wrap(`${apptBox(m)}<p class="desc">This appointment can no longer be changed online.</p><a class="btn" href="/book">Book another visit</a>`);
+  if(M.view==='cancel')return wrap(`${apptBox(m)}<h2 style="margin-top:20px">Cancel this appointment?</h2><p class="desc">Your time will be released so someone else can use it.</p>
+    <label for="mR">Reason (optional)</label><input id="mR" placeholder="e.g. feeling better, schedule conflict" maxlength="200">
+    ${err?`<div class="err" role="alert">${esc(err)}</div>`:''}
+    <div class="mbtns"><button class="btn d big" data-a="mCancelYes" ${busyNow?'disabled':''}>${busyNow?'Cancelling…':'Yes, cancel my appointment'}</button><button class="btn big" data-a="mHome">Keep my appointment</button></div>`);
+  return wrap(`${apptBox(m)}${m.canChange?`<p class="desc">You can change or cancel online up to ${m.cancelHrs} hours before your visit.</p>
+    <div class="mbtns">${m.canReschedule?'<button class="btn p big" data-a="mResched">Reschedule</button>':''}<button class="btn big" data-a="mCancel">Cancel appointment</button></div>${m.canReschedule?'':`<p class="desc" style="margin-top:12px">To move this visit to another time, please ${call}.</p>`}`
+    :`<div class="note">Your appointment is less than ${m.cancelHrs} hours away, so it can't be changed online. Please ${call}.</div>`}`)}
 function qInput(q){const id='q_'+esc(q.id);
   if(q.t==='long')return`<textarea id="${id}"></textarea>`;
   if(q.t==='choice')return`<select id="${id}"><option value="">Choose…</option>${(q.o||[]).map(o=>`<option>${esc(o)}</option>`).join('')}</select>`;
@@ -285,18 +319,23 @@ function qInput(q){const id='q_'+esc(q.id);
   if(q.t==='yesno')return`<select id="${id}"><option value="">Choose…</option><option>No</option><option>Yes</option></select>`;
   return`<input id="${id}">`}
 /* links from the website: /book#physiotherapy or /book#service=v1 */
-function readHash(){const h=decodeURIComponent(location.hash.slice(1));if(!h)return;
+function readHash(){const h=decodeURIComponent(location.hash.slice(1));if(!h||M)return;
   const sv=h.match(/^service=(.+)$/);if(sv){const v=C.services.find(x=>x.id===sv[1]||x.name.toLowerCase()===sv[1].toLowerCase());if(v)pick(v.id)}
   else{const c=catList().find(c=>c.toLowerCase().replace(/[^a-z0-9]+/g,'-')===h.toLowerCase());if(c)V={cat:c,staff:''};if(h==='team')V={cat:'',staff:'all'}}}
 function pick(sid,stid){B={sid};const v=svc();if(!v){B={};return}if(v.modes.length===1)B.mode=v.modes[0];if(stid)B.who=stid;else if(whoFor(v).length===1)B.who=whoFor(v)[0]}
 /* phone/browser Back button steps back through the booking instead of leaving the page */
 const stack=[];
-const fwd=()=>{stack.push(JSON.stringify({V,B:{...B,done:undefined,waitDone:undefined,open:undefined,moved:undefined}}));history.pushState({vpStep:stack.length},'',location.href)};
-function goBack(){err='';if(B.done){B={}}else if(B.wait){B.wait=false;if(B.waitDone)B={sid:B.sid,mode:B.mode,who:B.who}}else if(B.sid){if(B.time){delete B.time}else if(B.mode&&svc()&&svc().modes.length>1){delete B.mode;delete B.date}else B={}}else if(V.staff&&V.staff!=='all'){V={cat:'',staff:'all'}}}
-addEventListener('popstate',()=>{if(!C||!stack.length)return;const st=JSON.parse(stack.pop());V=st.V;B=st.B;err='';render();scrollTo(0,0)});
+const fwd=()=>{stack.push(JSON.stringify({V,mv:M&&M.view,B:{...B,done:undefined,waitDone:undefined,open:undefined,moved:undefined}}));history.pushState({vpStep:stack.length},'',location.href)};
+function goBack(){err='';if(B.manage&&!B.time){B={};M.view='home';return}if(B.done){B={}}else if(B.wait){B.wait=false;if(B.waitDone)B={sid:B.sid,mode:B.mode,who:B.who}}else if(B.sid){if(B.time){delete B.time}else if(B.mode&&svc()&&svc().modes.length>1){delete B.mode;delete B.date}else B={}}else if(V.staff&&V.staff!=='all'){V={cat:'',staff:'all'}}}
+addEventListener('popstate',()=>{if(!C||!stack.length)return;const st=JSON.parse(stack.pop());V=st.V;B=st.B;if(M&&st.mv&&M.view!=='done')M.view=st.mv;err='';render();scrollTo(0,0)});
 document.addEventListener('click',e=>{
   const el=e.target.closest('[data-a]');if(!el)return;const a=el.dataset.a,v=el.dataset.v;err='';
   if((a==='back'||a==='unwait')&&stack.length&&!B.done&&!B.waitDone){history.back();return}
+  if(a==='mResched'){const m=C.manage;fwd();B={sid:m.sid,mode:m.mode,who:m.stid,manage:true,date:m.date};render();scrollTo(0,0);return}
+  if(a==='mCancel'){fwd();M.view='cancel';render();scrollTo(0,0);return}
+  if(a==='mHome'){M.view='home';render();return}
+  if(a==='mNew'){M=null;B={};history.replaceState(null,'',location.pathname);load();return}
+  if(a==='mCancelYes'||a==='mMoveYes'){mChange(a==='mCancelYes'?{action:'cancel',reason:($('#mR')||{}).value||''}:{action:'reschedule',date:B.date,start:B.time,stid:B.stid});return}
   if(['chgSvc','chgMode','chgTime','swapSvc','swapMode'].includes(a)){
     const keepF=$('#f')?formVals():null;
     if(a==='chgSvc'||a==='chgMode'){B.open=B.open===a?'':a;B.moved=''}
@@ -352,7 +391,12 @@ document.addEventListener('submit',async e=>{
 function formVals(){const k={};document.querySelectorAll('#f input,#f select,#f textarea').forEach(x=>{if(x.id&&x.id!=='hp_company')k[x.id]=x.type==='checkbox'?x.checked:x.value});return k}
 function restore(k){for(const id in k){const x=document.getElementById(id);if(!x)continue;if(x.type==='checkbox')x.checked=k[id];else x.value=k[id]}
   document.querySelectorAll('.scale').forEach(s=>{const v=s.querySelector('input').value;s.querySelectorAll('button').forEach(b=>b.classList.toggle('on',v!==''&&b.dataset.v===v))});const e=$('.err');if(e)e.scrollIntoView({block:'center'})}
-async function fresh(){const r=await fetch(API,{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)throw 0;C=await r.json()}
+async function mChange(body){busyNow=true;err='';render();
+  try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify({...body,aid:M.aid,t:M.t})});const j=await r.json();busyNow=false;
+    if(!r.ok||!j.ok){err=j.error||'Something went wrong. Please try again.';if(r.status===409&&body.action==='reschedule'){delete B.time;await fresh()}render();return}
+    M.view='done';M.done={...C.manage,...j.changed,service:j.changed.service||C.manage.service};B={};history.replaceState(null,'',location.pathname);render();scrollTo(0,0)}
+  catch(e){busyNow=false;err='We couldn’t reach the booking system. Check your connection and try again.';render()}}
+async function fresh(){const r=await fetch(apiUrl(),{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)throw 0;C=await r.json()}
 async function recheck(t,s){const v=svc();
   document.querySelectorAll('.slots button').forEach(b=>b.disabled=true);
   try{await fresh()}catch(e){}

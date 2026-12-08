@@ -29,19 +29,38 @@ async function loadConfig() {
   const pol = { leadHrs: 12, maxDays: 60, slotStep: 15, buffer: 15, newPatientsOnline: true, text: '', ...(c.clinic?.policy || {}) };
   return { clinic: c.clinic || {}, notif: c.notif || {}, pol, staff: c.staff, services: c.services, forms: c.forms };
 }
-async function busyFor(from: string, to: string, services: Any[], buffer: number) {
+async function busyFor(from: string, to: string, services: Any[], buffer: number, exceptId = '') {
   const { data, error } = await db.from('records').select('data').eq('coll', 'appts').gte('data->>date', from).lte('data->>date', to);
   if (error) throw error;
   const mins = (sid: string) => (services.find((v) => v.id === sid) || { mins: 60 }).mins;
   const { data: bl, error: be } = await db.from('records').select('data').eq('coll', 'blocks').gte('data->>date', from).lte('data->>date', to);
   if (be) throw be;
   const blocks = (bl || []).map((r) => r.data).map((b) => ({ stid: b.stid, date: b.date, s: b.all ? 0 : toMin(b.s), e: b.all ? 1440 : toMin(b.e) }));
-  return (data || []).map((r) => r.data).filter((a) => a.status !== 'cancelled' && a.status !== 'noshow')
+  return (data || []).map((r) => r.data).filter((a) => a.status !== 'cancelled' && a.status !== 'noshow' && a.id !== exceptId)
     .map((a) => ({ stid: a.stid, date: a.date, s: toMin(a.start) - buffer, e: toMin(a.start) + mins(a.sid) + buffer })).concat(blocks);
 }
 const publicStaff = (s: Any) => ({ id: s.id, name: s.name, title: s.title, bio: s.bio, color: s.color, photo: typeof s.photo === 'string' && s.photo.startsWith('data:image/') ? s.photo : '', shifts: s.shifts, off: s.off || [] });
 const publicService = (v: Any) => ({ id: v.id, name: v.name, cat: v.cat, mins: v.mins, price: v.price, staff: v.staff, modes: v.modes, desc: v.desc });
 
+// private change-or-cancel links: one random token per appointment, kept where only this server can read it
+const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(18)), (x) => x.toString(16).padStart(2, '0')).join('');
+async function linkFor(aid: string) {
+  const { data } = await db.from('appt_links').select('token').eq('aid', aid).maybeSingle();
+  if (data?.token) return data.token as string;
+  const token = newToken();
+  await db.from('appt_links').upsert({ aid, token });
+  return token;
+}
+async function apptByLink(aid: string, t: string) {
+  aid = clip(aid, 40); t = clip(t, 80);
+  if (!aid || !t) return null;
+  const { data } = await db.from('appt_links').select('token').eq('aid', aid).maybeSingle();
+  if (!data?.token || data.token.length !== t.length) return null;
+  let diff = 0; for (let i = 0; i < t.length; i++) diff |= data.token.charCodeAt(i) ^ t.charCodeAt(i);
+  if (diff) return null;
+  const { data: r } = await db.from('records').select('data').eq('coll', 'appts').eq('id', aid).maybeSingle();
+  return r ? (r.data as Any) : null;
+}
 const mode0 = (v: Any, m: string) => (v.modes.includes(m) ? m : v.modes[0]);
 // match an existing patient only on email AND date of birth, so nobody is attached to the wrong file
 async function findOrCreatePatient(b: Any, n: Any, cfg: Any, mode: string): Promise<{ p: Any; isNew: boolean } | { error: string }> {
@@ -57,6 +76,63 @@ async function findOrCreatePatient(b: Any, n: Any, cfg: Any, mode: string): Prom
   return { p, isNew: true };
 }
 
+// a patient moving or cancelling their own appointment from the link in their email
+async function changeOnline(b: Any, cfg: Any, staff: Any[], services: Any[], n: Any, last: string) {
+  const a = await apptByLink(b.aid, b.t);
+  if (!a) return out({ error: 'This link is no longer valid. Please contact us to change your appointment.' }, 404);
+  const hrs = Number(cfg.pol.cancelHrs) || 24;
+  const minsAway = dayDiff(n.date, a.date) * 1440 + toMin(a.start) - n.min;
+  if (a.status !== 'booked') return out({ error: a.status === 'cancelled' ? 'This appointment is already cancelled.' : 'This appointment can no longer be changed online.' }, 409);
+  if (minsAway < hrs * 60) return out({ error: `Your appointment is less than ${hrs} hours away, so it can't be changed online. Please call or email us.` }, 409);
+  const allStaff = cfg.staff, v = cfg.services.find((x: Any) => x.id === a.sid) || {}, notif = cfg.notif || {};
+  const site = String(cfg.clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  const fmtT = (t: string) => { let [h, m] = t.split(':').map(Number); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + ':' + pad(m) + ' ' + ap; };
+  const fmtL = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
+  const short = (d: string, t: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }) + ' at ' + fmtT(t);
+  const label = ({ virtual: 'Video', 'in-home': 'In home', 'in-person': 'In clinic' } as Any)[a.mode] || a.mode;
+  const ev = (notif.staff || {}).ev || {}, kind = b.action === 'cancel' ? 'cancel' : 'resched';
+  const toT = ev.t?.[kind] !== undefined ? !!ev.t[kind] : true, toC = ev.c?.[kind] !== undefined ? !!ev.c[kind] : false;
+  const rows: Any[] = [], was = { date: a.date, start: a.start, stid: a.stid };
+  if (b.action === 'reschedule') {
+    const vOn = services.find((x: Any) => x.id === a.sid);
+    if (!vOn) return out({ error: 'This treatment can no longer be booked online. Please contact us to change it.' }, 400);
+    const stid = clip(b.stid, 40) || a.stid, s = staff.find((x: Any) => x.id === stid);
+    if (!s || !vOn.staff.includes(s.id)) return out({ error: 'Please pick a time with one of our therapists.' }, 400);
+    const date = clip(b.date, 10), start = clip(b.start, 5);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(start)) return out({ error: 'Pick a date and time.' }, 400);
+    const t = toMin(start), dd = dayDiff(n.date, date);
+    if (dd < 0 || date > last) return out({ error: 'That date is outside the booking window.' }, 400);
+    if (dd * 1440 + t < n.min + (Number(cfg.pol.leadHrs) || 0) * 60) return out({ error: 'That time is too soon to book online. Please call us.' }, 400);
+    const sh = s.shifts?.[dow(date)];
+    if (!sh || (s.off || []).includes(date) || t < toMin(sh.s) || t + vOn.mins > toMin(sh.e) || (sh.bs && sh.be && t < toMin(sh.be) && t + vOn.mins > toMin(sh.bs))) return out({ error: 'That time is not available. Please pick another.' }, 409);
+    const busy = await busyFor(date, date, cfg.services, Number(cfg.pol.buffer) || 0, a.id);
+    if (busy.some((x) => x.stid === s.id && t < x.e && t + vOn.mins > x.s)) return out({ error: 'Sorry, that time was just taken. Please pick another.' }, 409);
+    Object.assign(a, { date, start, stid: s.id, changedOnline: n.stamp, createdAt: a.createdAt || n.stamp });
+    delete a.remE;
+    rows.push({ coll: 'appts', id: a.id, data: a });
+    const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: a.pid, kind: 'Rescheduled', aid: a.id, status: 'queued', via: 'online', body: `Your ${v.name || 'appointment'} has moved to ${fmtL(date)} at ${fmtT(start)} with ${s.name}.` };
+    rows.push({ coll: 'outbox', id: o.id, data: o });
+  } else {
+    Object.assign(a, { status: 'cancelled', cancel: 'Cancelled online by the patient' + (b.reason ? ': ' + clip(b.reason, 200) : ''), changedOnline: n.stamp });
+    rows.push({ coll: 'appts', id: a.id, data: a });
+    const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: a.pid, kind: 'Cancellation', aid: a.id, status: 'queued', via: 'online', body: `Your ${v.name || 'appointment'} on ${fmtL(a.date)} at ${fmtT(a.start)} has been cancelled.` };
+    rows.push({ coll: 'outbox', id: o.id, data: o });
+  }
+  // staff emails (time and visit type only) and a task in the admin
+  const head = kind === 'cancel' ? 'Appointment cancelled' : 'Appointment moved';
+  const nameOf = (id: string) => (allStaff.find((x: Any) => x.id === id) || {}).name || '';
+  const body = (who: string) => `${head} for ${who}: ${short(a.date, a.start)}. ${v.name || 'Appointment'} (${label}, ${v.mins || ''} min).${kind === 'resched' ? ` Was ${short(was.date, was.start)}${was.stid !== a.stid ? ' with ' + nameOf(was.stid) : ''}.` : ''}\n${kind === 'cancel' ? 'Cancelled' : 'Moved'} online by the patient.\n\nOpen the admin to see the details: ${site}/admin/`;
+  const mk = (toStaff: string, who: string) => { const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: '', toStaff, kind: 'Staff · ' + head, subject: `${head}: ${short(a.date, a.start)}`, status: 'queued', via: 'online', body: body(who) }; rows.push({ coll: 'outbox', id: o.id, data: o }); };
+  if (toT) [...new Set([a.stid, was.stid])].forEach((id) => { const s = allStaff.find((x: Any) => x.id === id); if (s && s.email && s.notify !== false) mk(id, s.name); });
+  if (toC) mk('clinic', nameOf(a.stid));
+  const task = { id: 'w' + uid(), text: `${kind === 'cancel' ? 'Cancelled online' : 'Moved online'} by the patient: ${v.name || 'appointment'} ${kind === 'cancel' ? 'on ' + a.date + ' at ' + a.start : 'from ' + was.date + ' ' + was.start + ' to ' + a.date + ' ' + a.start}`, due: n.date, who: a.stid, done: false, pid: a.pid };
+  rows.push({ coll: 'tasks', id: task.id, data: task });
+  const { error } = await db.from('records').upsert(rows);
+  if (error) throw error;
+  await db.from('audit_log').insert({ who: 'Patient (online)', what: kind === 'cancel' ? 'Cancelled appointment online' : `Moved appointment online from ${was.date} ${was.start}`, pid: a.pid });
+  return out({ ok: true, changed: { action: b.action, date: a.date, start: a.start, service: v.name, practitioner: nameOf(a.stid), mode: a.mode, mins: v.mins } });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return out('ok');
   try {
@@ -68,11 +144,27 @@ Deno.serve(async (req) => {
 
     if (req.method === 'GET') {
       const f1 = cfg.forms.find((f: Any) => f.id === 'f1');
+      const q = new URL(req.url).searchParams;
+      let manage: Any = null, except = '';
+      if (q.get('manage') && cfg.pol.selfManage !== true) manage = { disabled: true };
+      else if (q.get('manage')) {
+        const a = await apptByLink(q.get('manage') || '', q.get('t') || '');
+        if (!a) manage = { invalid: true };
+        else {
+          const v = cfg.services.find((x: Any) => x.id === a.sid) || {}, s = cfg.staff.find((x: Any) => x.id === a.stid) || {};
+          const minsAway = dayDiff(n.date, a.date) * 1440 + toMin(a.start) - n.min, hrs = Number(cfg.pol.cancelHrs) || 24;
+          const canChange = a.status === 'booked' && minsAway >= hrs * 60;
+          manage = { aid: a.id, status: a.status, date: a.date, start: a.start, sid: a.sid, stid: a.stid, mode: a.mode, service: v.name || 'Appointment', practitioner: s.name || '', mins: v.mins || 0,
+            past: minsAway <= 0, canChange, canReschedule: canChange && services.some((x: Any) => x.id === a.sid), cancelHrs: hrs };
+          except = a.id;
+        }
+      }
       return out({
+        manage,
         clinic: { name: cfg.clinic.name, tagline: cfg.clinic.tagline, address: cfg.clinic.address, phone: cfg.clinic.phone, color: cfg.clinic.color },
-        policy: { leadHrs: cfg.pol.leadHrs, maxDays: cfg.pol.maxDays, slotStep: cfg.pol.slotStep, text: cfg.pol.text, newPatientsOnline: cfg.pol.newPatientsOnline, cancelHrs: cfg.pol.cancelHrs, showPrices: cfg.pol.showPrices === true },
+        policy: { leadHrs: cfg.pol.leadHrs, maxDays: cfg.pol.maxDays, slotStep: cfg.pol.slotStep, text: cfg.pol.text, newPatientsOnline: cfg.pol.newPatientsOnline, cancelHrs: cfg.pol.cancelHrs, showPrices: cfg.pol.showPrices === true, selfManage: cfg.pol.selfManage === true },
         services: services.map(publicService), staff: staff.map(publicStaff),
-        busy: (await busyFor(n.date, last, cfg.services, Number(cfg.pol.buffer) || 0)).filter((b) => staff.some((s: Any) => s.id === b.stid)).map(({ stid, date, s, e }) => ({ stid, date, s, e })),
+        busy: (await busyFor(n.date, last, cfg.services, Number(cfg.pol.buffer) || 0, except)).filter((b) => staff.some((s: Any) => s.id === b.stid)).map(({ stid, date, s, e }) => ({ stid, date, s, e })),
         form: f1 ? { qs: f1.qs, consent: f1.consent } : null, now: { date: n.date, min: n.min },
         cats: cfg.clinic.cats || {},
       });
@@ -81,6 +173,10 @@ Deno.serve(async (req) => {
 
     const b: Any = await req.json().catch(() => ({}));
     if (b.hp_company) return out({ ok: false, error: 'Please try again.' }, 400); // honeypot: bots fill hidden fields
+    if (b.action === 'reschedule' || b.action === 'cancel') {
+      if (cfg.pol.selfManage !== true) return out({ error: 'Online changes are turned off. Please call or email us to change your appointment.' }, 403);
+      return await changeOnline(b, cfg, staff, services, n, last);
+    }
     if (b.action === 'waitlist') {
       const v = services.find((x: Any) => x.id === b.sid);
       if (!v) return out({ error: 'That service is not available online. Please call us.' }, 400);
@@ -160,6 +256,7 @@ Deno.serve(async (req) => {
     }
     const { error } = await db.from('records').insert(rows);
     if (error) throw error;
+    await linkFor(a.id);
     await db.from('audit_log').insert({ who: 'Patient (online booking)', what: 'Booked online', pid: p.id });
     return out({ ok: true, booking: { date, start, service: v.name, practitioner: s.name, mode, mins: v.mins } });
   } catch (e) {

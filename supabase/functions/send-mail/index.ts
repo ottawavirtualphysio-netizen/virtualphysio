@@ -69,7 +69,7 @@ async function put(coll: string, id: string, data: Any) {
 
 const MODE: Record<string, string> = { virtual: 'Video visit', 'in-home': 'Home visit', 'in-person': 'In clinic' };
 // the highlighted appointment box and the "need to change it" button for patient emails about a visit
-function apptCard(clinic: Any, kind: string, a: Any, v: Any, s: Any, p: Any) {
+function apptCard(clinic: Any, kind: string, a: Any, v: Any, s: Any, p: Any, token = '') {
   const color = esc(clinic.color || '#1f47c8'), site = String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '');
   const cancelled = kind === 'Cancellation';
   const head = cancelled ? 'Cancelled appointment' : kind === 'Rescheduled' ? 'Your new appointment time' : 'Your appointment';
@@ -80,8 +80,8 @@ function apptCard(clinic: Any, kind: string, a: Any, v: Any, s: Any, p: Any) {
     <div style="font-size:22px;font-weight:bold;color:#12306b;margin:8px 0 2px;${strike}">${esc(fmtD(a.date))}</div>
     <div style="font-size:22px;font-weight:bold;color:${color};${strike}">${esc(fmtT(a.start))}${v.mins ? ` <span style="font-size:14px;font-weight:normal;color:#5b6b85">(${v.mins} min)</span>` : ''}</div>
     <div style="font-size:15px;line-height:1.5;margin-top:10px;color:#1d2433">${esc(v.name || 'Appointment')}${s.name ? ` with <b>${esc(s.name)}</b>` : ''}<br>${esc(MODE[a.mode] || '')}${where ? ' · ' + esc(where) : ''}</div></div>
-    <div style="margin:6px 0 4px"><a href="https://${esc(site)}/book" style="display:inline-block;background:${color};color:#ffffff;text-decoration:none;font-weight:bold;font-size:15px;padding:12px 20px;border-radius:8px">${cancelled ? 'Book a new time' : 'Need to change it? Book a new time'}</a></div>
-    ${cancelled ? '' : `<div style="font-size:13px;color:#5b6b85;margin-top:8px">To cancel this visit, reply to this email${clinic.phone ? ' or call ' + esc(clinic.phone) : ''}${clinic.policy?.cancelHrs ? ` at least ${Number(clinic.policy.cancelHrs)} hours before` : ''}.</div>`}`;
+    ${cancelled || token ? `<div style="margin:6px 0 4px"><a href="https://${esc(site)}/book${token ? '#manage=' + esc(a.id) + '.' + esc(token) : ''}" style="display:inline-block;background:${color};color:#ffffff;text-decoration:none;font-weight:bold;font-size:15px;padding:12px 20px;border-radius:8px">${cancelled ? 'Book a new time' : 'Change or cancel this appointment'}</a></div>` : ''}
+    ${cancelled ? '' : `<div style="font-size:13px;color:#5b6b85;margin-top:8px">${token ? `You can change or cancel online up to ${Number(clinic.policy?.cancelHrs) || 24} hours before your visit. After that, please ` : 'To change or cancel, please '}${clinic.phone ? 'call us at ' + esc(clinic.phone) + ' or ' : ''}reply to this email.</div>`}`;
 }
 function htmlMail(clinic: Any, text: string, forStaff = false, card = '') {
   const color = clinic.color || '#1f47c8';
@@ -193,8 +193,14 @@ Deno.serve(async (req) => {
     try {
       const att = m.att && m.att.b64 ? [{ filename: String(m.att.name || 'document.pdf').replace(/[^\w.\- ]/g, ''), content: m.att.b64, encoding: 'base64', contentType: 'application/pdf' }] : undefined;
       const ap = !m.toStaff && APPT_KINDS.includes(m.kind) ? apptById.get(m.aid || (String(m.ref || '').startsWith('rem:') ? String(m.ref).slice(4) : '')) : null;
-      const card = ap ? apptCard(clinic, m.kind, ap, services.get(ap.sid) || {}, staff.get(ap.stid) || {}, patients.get(ap.pid) || {}) : '';
-      await mailer.sendMail({ from, to: toEmail, replyTo: GMAIL_USER, subject: m.subject || SUBJECT[m.kind] || `${m.kind} from ${clinic.name || 'Virtual Physio'}`, text: m.body, html: htmlMail(clinic, m.body, !!m.toStaff, card), attachments: att });
+      let token = '';
+      if (ap && m.kind !== 'Cancellation' && ap.status === 'booked' && clinic.policy?.selfManage === true) {
+        const { data: l } = await db.from('appt_links').select('token').eq('aid', ap.id).maybeSingle();
+        token = l?.token || Array.from(crypto.getRandomValues(new Uint8Array(18)), (x) => x.toString(16).padStart(2, '0')).join('');
+        if (!l?.token) await db.from('appt_links').upsert({ aid: ap.id, token });
+      }
+      const card = ap ? apptCard(clinic, m.kind, ap, services.get(ap.sid) || {}, staff.get(ap.stid) || {}, patients.get(ap.pid) || {}, token) : '';
+      await mailer.sendMail({ from, to: toEmail, replyTo: GMAIL_USER, subject: m.subject || SUBJECT[m.kind] || `${m.kind} from ${clinic.name || 'Virtual Physio'}`, text: m.body + (token ? `\n\nChange or cancel: https://${String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '')}/book#manage=${ap.id}.${token}` : ''), html: htmlMail(clinic, m.body, !!m.toStaff, card), attachments: att });
       m.status = 'sent'; m.sentAt = now().stamp; m.toEmail = toEmail; delete m.note;
       if (m.att) m.att = { name: m.att.name }; // keep the record small once sent
       sent++;

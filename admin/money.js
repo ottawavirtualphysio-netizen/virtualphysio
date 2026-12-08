@@ -1,0 +1,205 @@
+/* money: checkout, invoices, insurance claims, packages, products, gift cards, reports */
+UI.btab='owing';UI.rrange='month';UI.payDay=TODAY;
+var METHODS=['Card','Debit','Cash','E-transfer','Card on file','Gift card'];
+
+/* ---------- checkout ---------- */
+function polLeft(po){return Math.max(0,po.max-D.invoices.filter(i=>i.claim&&i.claim.po===po.id&&i.claim.status!=='rejected'&&i.date.slice(0,4)===TODAY.slice(0,4)).reduce((s,i)=>s+i.claim.amt,0))}
+ACT.checkout=el=>checkoutDrawer(el.dataset.a);
+ACT.sale=el=>{UI.co={aid:'',pid:el.dataset.p||'',items:[],disc:0,po:'',pays:[],note:''};drawCheckout()};
+function checkoutDrawer(aid){
+  const a=AP(aid),v=SV(a.sid),p=PT(a.pid);
+  const pp=D.ppk.find(x=>x.pid===a.pid&&x.left>0&&x.exp>=TODAY&&PKG(x.kid).svc.includes(v.id));
+  const po=D.policies.find(x=>x.pid===a.pid&&x.direct);
+  UI.co={aid,pid:a.pid,items:[{kind:'service',ref:v.id,desc:v.name+' · '+stName(a.stid),qty:1,price:pp?0:v.price,pkg:pp?pp.id:'',base:v.price}],disc:0,po:po&&!pp?po.id:'',pays:[],note:''};
+  drawCheckout();
+}
+function coCalc(){
+  const C=UI.co,sub=C.items.reduce((s,x)=>s+x.qty*x.price,0),disc=+(sub*C.disc/100).toFixed(2),total=+(sub-disc).toFixed(2);
+  let ins=0;
+  if(C.po){const po=POL(C.po);const svc=C.items.filter(x=>x.kind==='service').reduce((s,x)=>s+x.qty*x.price,0)*(1-C.disc/100);
+    const used=D.invoices.filter(i=>i.claim&&i.claim.po===po.id&&i.claim.status!=='rejected'&&i.date.slice(0,4)===TODAY.slice(0,4)).reduce((s,i)=>s+i.claim.amt,0);
+    ins=+Math.max(0,Math.min(svc*po.coverage/100,po.max-used)).toFixed(2)}
+  const paid=C.pays.reduce((s,x)=>s+x.amt,0),pt=+(total-ins).toFixed(2);
+  return{sub,disc,total,ins,pt,paid,left:+(pt-paid).toFixed(2)};
+}
+function drawCheckout(){
+  const C=UI.co,p=PT(C.pid),a=AP(C.aid),k=coCalc();
+  const pols=C.pid?D.policies.filter(x=>x.pid===C.pid):[];
+  const pkAvail=C.pid?D.ppk.filter(x=>x.pid===C.pid&&x.left>0&&x.exp>=TODAY):[];
+  const svcItem=C.items.find(x=>x.kind==='service');
+  const usable=svcItem?pkAvail.filter(x=>PKG(x.kid).svc.includes(svcItem.ref)):[];
+  drawer(a?'Check out · '+esc(pname(p)):'New sale',`
+   ${a?`<p class="sub">${fmtD(a.date)} ${fmtT(a.start)} · ${esc(stName(a.stid))}</p>`:`<label for="coPt">Patient</label><select id="coPt" data-act="coPt"><option value="">Walk-in / no patient</option>${ptOptions(C.pid)}</select>`}
+   <table style="margin-top:10px"><thead><tr><th>Item</th><th style="width:70px">Qty</th><th style="width:110px" class="n">Price</th><th style="width:40px"></th></tr></thead><tbody>
+   ${C.items.map((x,i)=>`<tr><td>${esc(x.desc)}${x.pkg?`<br><span class="tag t-ok">Paid with package credit</span>`:''}</td><td><input type="number" min="1" value="${x.qty}" data-act="coQty" data-i="${i}" ${x.kind!=='product'?'disabled':''}></td><td><input type="number" min="0" step="0.01" value="${x.price}" data-act="coPrice" data-i="${i}" style="text-align:right" ${x.pkg?'disabled':''}></td><td><button class="btn s" data-act="coDel" data-i="${i}" aria-label="Remove">✕</button></td></tr>`).join('')||'<tr><td colspan="4" class="sub">Add something below.</td></tr>'}</tbody></table>
+   ${usable.length&&svcItem?`<label class="chk" style="margin-top:10px"><input type="checkbox" data-act="coPkg" ${svcItem.pkg?'checked':''}> Use package credit: ${esc(PKG(usable[0].kid).name)} (${usable[0].left} left)</label>`:''}
+   <div class="row" style="margin-top:8px">
+    <div><label for="coProd">Add product</label><select id="coProd" data-act="coAddProd"><option value="">Choose…</option>${D.products.map(x=>`<option value="${x.id}" ${x.stock<1?'disabled':''}>${esc(x.name)} · ${money(x.price)} · ${x.stock} in stock</option>`).join('')}</select></div>
+    <div><label for="coPk">Sell package / membership</label><select id="coPk" data-act="coAddPkg"><option value="">Choose…</option>${D.packages.map(x=>`<option value="${x.id}">${esc(x.name)} · ${money(x.price)}</option>`).join('')}</select></div>
+    <div><label for="coGc">Sell gift card ($)</label><div class="bar" style="margin:0;flex-wrap:nowrap"><input type="number" id="coGc" min="5" placeholder="Amount"><button class="btn s" data-act="coAddGift">Add</button></div></div></div>
+   <div class="row"><div><label for="coDisc">Discount %</label><input type="number" id="coDisc" min="0" max="100" value="${C.disc}" data-act="coDisc"></div>
+    <div><label for="coPo">Direct bill insurance</label><select id="coPo" data-act="coPo"><option value="">No insurance</option>${pols.map(x=>`<option value="${x.id}" ${x.id===C.po?'selected':''} ${x.direct?'':'disabled'}>${esc(x.insurer)} · ${x.coverage}% · ${money(polLeft(x))} left this year${x.direct?'':' (patient submits)'}</option>`).join('')}</select></div></div>
+   <div class="card" style="margin-top:16px;background:var(--soft);border:0">
+    <table><tr><td>Subtotal</td><td class="n">${money(k.sub)}</td></tr>${k.disc?`<tr><td>Discount</td><td class="n">-${money(k.disc)}</td></tr>`:''}<tr><td><b>Total</b></td><td class="n"><b>${money(k.total)}</b></td></tr>
+    ${C.po&&k.ins===0?`<tr><td colspan="2"><span class="tag t-warn">${esc(POL(C.po).insurer)} annual maximum reached, patient pays in full</span></td></tr>`:''}
+    ${C.po?`<tr><td>${esc(POL(C.po).insurer)} pays (claim sent)</td><td class="n">${money(k.ins)}</td></tr>`:''}<tr><td><b>Patient pays</b></td><td class="n"><b>${money(k.pt)}</b></td></tr>
+    ${C.pays.map((x,i)=>`<tr><td>Paid · ${esc(x.m)}${x.code?' '+esc(x.code):''} <button class="link" data-act="coUnpay" data-i="${i}">remove</button></td><td class="n">-${money(x.amt)}</td></tr>`).join('')}
+    <tr><td><b>${k.left>0?'Still to pay':'Change / credit'}</b></td><td class="n" style="font-size:20px;font-weight:800;color:${k.left>0?'var(--coral)':'var(--ok)'}">${money(Math.abs(k.left))}</td></tr></table></div>
+   ${k.left>0?`<h3>Take payment</h3><div class="row"><div><select id="coM" data-act="coMethod">${METHODS.filter(m=>m!=='Card on file'||(p&&p.card)).map(m=>`<option ${m===UI.coM?'selected':''}>${m}${m==='Card on file'?' ('+esc(p.card)+')':''}</option>`).join('')}</select></div>
+    ${UI.coM==='Gift card'?`<div><input id="coCode" placeholder="Gift card code"></div>`:''}<div><input type="number" id="coAmt" step="0.01" value="${k.left}"></div><div><button class="btn p" data-act="coPay" style="width:100%">Add payment</button></div></div>`:''}
+   <label for="coNote">Invoice note</label><input id="coNote" value="${esc(C.note)}" data-act="coNote" placeholder="Optional, shows on receipt">`,
+   `<button class="btn ${k.left<=0?'ok':'p'} big" data-act="coDone">${k.left<=0?'Complete checkout':'Finish, leave '+money(k.left)+' owing'}</button>`);
+}
+ACT.coPt=el=>{UI.co.pid=el.value;drawCheckout()};
+ACT.coQty=el=>{UI.co.items[+el.dataset.i].qty=Math.max(1,+el.value||1);drawCheckout()};
+ACT.coPrice=el=>{UI.co.items[+el.dataset.i].price=Math.max(0,+el.value||0);drawCheckout()};
+ACT.coDel=el=>{UI.co.items.splice(+el.dataset.i,1);drawCheckout()};
+ACT.coPkg=el=>{const C=UI.co,it=C.items.find(x=>x.kind==='service');const pp=D.ppk.find(x=>x.pid===C.pid&&x.left>0&&x.exp>=TODAY&&PKG(x.kid).svc.includes(it.ref));
+  if(el.checked&&pp){it.pkg=pp.id;it.price=0;C.po=''}else{it.pkg='';it.price=it.base}drawCheckout()};
+ACT.coAddProd=el=>{const x=D.products.find(p=>p.id===el.value);if(x){const ex=UI.co.items.find(i=>i.ref===x.id);if(ex)ex.qty++;else UI.co.items.push({kind:'product',ref:x.id,desc:x.name,qty:1,price:x.price})}drawCheckout()};
+ACT.coAddPkg=el=>{const x=PKG(el.value);if(x)UI.co.items.push({kind:'package',ref:x.id,desc:x.name+(x.type==='membership'?' (first month)':''),qty:1,price:x.price});drawCheckout()};
+ACT.coAddGift=()=>{const v=+$('#coGc').value;if(!(v>0))return toast('Enter an amount');UI.co.items.push({kind:'gift',desc:'Gift card',qty:1,price:v});drawCheckout()};
+ACT.coDisc=el=>{UI.co.disc=Math.min(100,Math.max(0,+el.value||0));drawCheckout()};
+ACT.coPo=el=>{UI.co.po=el.value;drawCheckout()};
+ACT.coMethod=el=>{UI.coM=el.value.replace(/ \(.*$/,'');drawCheckout()};
+ACT.coNote=el=>{UI.co.note=el.value};
+ACT.coPay=()=>{const m=($('#coM').value||'Card').replace(/ \(.*$/,''),amt=+(+$('#coAmt').value).toFixed(2);if(!(amt>0))return toast('Enter an amount');
+  let code='';if(m==='Gift card'){code=($('#coCode').value||'').trim().toUpperCase();const g=D.gift.find(x=>x.code===code);if(!g)return toast('Gift card not found');if(g.bal<amt)return toast('Gift card only has '+money(g.bal))}
+  UI.co.pays.push({m,amt,code,date:TODAY});drawCheckout()};
+ACT.coUnpay=el=>{UI.co.pays.splice(+el.dataset.i,1);drawCheckout()};
+ACT.coDone=async el=>{if(el)el.disabled=true;
+  const C=UI.co,k=coCalc(),a=AP(C.aid);
+  if(!C.items.length)return toast('Nothing to check out');
+  const po=C.po?POL(C.po):null;
+  const inv={id:uid(),num:await nextInvNum(),pid:C.pid,aid:C.aid,date:a?a.date:TODAY,items:C.items.map(x=>({...x})),disc:C.disc,total:k.total,
+    claim:po&&k.ins>0?{po:po.id,amt:k.ins,status:'submitted',ref:'CLM-'+Math.floor(1e5+Math.random()*9e5)}:null,pays:C.pays.map(x=>({m:x.m,amt:x.amt,date:TODAY,code:x.code})),note:C.note};
+  if(k.left<0){inv.pays[inv.pays.length-1].amt=+(inv.pays[inv.pays.length-1].amt+k.left).toFixed(2)}
+  const made=[];
+  inv.items.forEach(x=>{
+    if(x.kind==='product'){const pr=D.products.find(p=>p.id===x.ref);if(pr)pr.stock=Math.max(0,pr.stock-x.qty)}
+    if(x.pkg){const pp=D.ppk.find(p=>p.id===x.pkg);if(pp)pp.left--}
+    if(x.kind==='package'&&C.pid){const pk=PKG(x.ref);D.ppk.push({id:uid(),kid:pk.id,pid:C.pid,left:pk.count,bought:TODAY,exp:addDays(TODAY,pk.days)})}
+    if(x.kind==='gift'){const code='GIFT-'+Math.random().toString(36).slice(2,6).toUpperCase();D.gift.push({code,orig:x.price,bal:x.price,to:C.pid?pname(PT(C.pid)):'',issued:TODAY});x.desc='Gift card '+code;made.push(code)}});
+  inv.pays.forEach(x=>{if(x.code){const g=D.gift.find(z=>z.code===x.code);if(g)g.bal=+(g.bal-x.amt).toFixed(2)}});
+  D.invoices.push(inv);if(a){a.inv=inv.id;if(a.status==='booked')a.status='arrived'}
+  if(C.pid){send('Receipt','Email',C.pid,'Receipt '+inv.num+' for '+money(k.total)+' from '+D.clinic.name);
+    if(a&&D.notif.review.on&&!D.outbox.some(o=>o.to===C.pid&&o.kind==='Review request'))send('Review request','Email',C.pid,fillTpl(D.notif.tpl.review,a,{link:D.notif.review.link}))}
+  audit('Checked out '+inv.num,C.pid);save();render();
+  if(a)openAppt(a.id);else invoiceDrawer(inv.id);
+  toast(made.length?'Done. Gift card '+made.join(', ')+' created':'Checkout complete'+(invDue(inv)>0?', '+money(invDue(inv))+' owing':''));
+};
+
+/* ---------- invoices ---------- */
+ACT.invoice=el=>invoiceDrawer(el.dataset.i);
+function invoiceDrawer(id){
+  const i=INV(id),p=PT(i.pid),a=AP(i.aid),due=invDue(i);
+  drawer(esc(i.num),`<p class="sub">${p?esc(pname(p))+' · ':''}${fmtDL(i.date)}${a?' · '+esc(stName(a.stid)):''}</p> ${stateTag(invState(i))}
+   <table style="margin-top:12px"><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Amount</th></tr></thead><tbody>${i.items.map(x=>`<tr><td>${esc(x.desc)}${x.pkg?' <span class="tag t-ok">Package credit</span>':''}</td><td class="n">${x.qty}</td><td class="n">${money(x.qty*x.price)}</td></tr>`).join('')}
+   ${i.disc?`<tr><td colspan="2">Discount ${i.disc}%</td><td class="n">-${money(i.items.reduce((s,x)=>s+x.qty*x.price,0)*i.disc/100)}</td></tr>`:''}
+   <tr><td colspan="2"><b>Total</b></td><td class="n"><b>${money(i.total)}</b></td></tr>
+   ${i.claim?`<tr><td colspan="2">${esc(POL(i.claim.po).insurer)} claim ${esc(i.claim.ref)} <span class="tag ${i.claim.status==='paid'?'t-ok':i.claim.status==='rejected'?'t-bad':'t-blue'}">${cap(i.claim.status)}</span></td><td class="n">${i.claim.status==='rejected'?'<s>'+money(i.claim.amt)+'</s>':'-'+money(i.claim.amt)}</td></tr>`:''}
+   ${i.pays.map(x=>`<tr><td colspan="2">${x.amt<0?'Refund':'Payment'} · ${esc(x.m)} · ${fmtD(x.date)}</td><td class="n">${x.amt<0?'+'+money(-x.amt):'-'+money(x.amt)}</td></tr>`).join('')}
+   <tr><td colspan="2"><b>Patient owes</b></td><td class="n" style="font-weight:800;color:${due>0?'var(--coral)':'var(--ok)'}">${money(Math.max(0,due))}</td></tr></tbody></table>
+   ${i.note?`<p class="hint">Note: ${esc(i.note)}</p>`:''}
+   ${due>0?`<h3>Take payment</h3><div class="row"><select id="ipM">${METHODS.filter(m=>m!=='Card on file'||(p&&p.card)).map(m=>`<option>${m}</option>`).join('')}</select><input type="number" id="ipA" step="0.01" value="${due}"><button class="btn p" data-act="invPay" data-i="${i.id}">Record payment</button></div>`:''}
+   ${i.claim&&i.claim.status==='submitted'?`<h3>Insurance claim</h3><div class="bar"><button class="btn" data-act="claimSet" data-i="${i.id}" data-s="paid">Insurer paid</button><button class="btn d" data-act="claimSet" data-i="${i.id}" data-s="rejected">Claim rejected</button></div><p class="hint">If rejected, the amount moves to what the patient owes.</p>`:''}`,
+   `<button class="btn" data-act="receipt" data-i="${i.id}">Receipt</button>${p?`<button class="btn" data-act="emailReceipt" data-i="${i.id}">Email receipt</button>`:''}${invPaid(i)>0?`<button class="btn d" data-act="refund" data-i="${i.id}">Refund</button>`:''}${a?`<button class="btn" data-act="appt" data-a="${a.id}">Appointment</button>`:''}`);
+}
+ACT.invPay=el=>{const i=INV(el.dataset.i),amt=+(+$('#ipA').value).toFixed(2);if(!(amt>0))return toast('Enter an amount');i.pays.push({m:$('#ipM').value,amt,date:TODAY});audit('Recorded payment on '+i.num,i.pid);save();render();invoiceDrawer(i.id);toast('Payment recorded')};
+ACT.refund=el=>{const i=INV(el.dataset.i);drawer('Refund '+esc(i.num),`<label for="rfA">Amount</label><input type="number" id="rfA" step="0.01" value="${invPaid(i)}"><label for="rfM">Refund to</label><select id="rfM">${METHODS.map(m=>`<option>${m}</option>`).join('')}</select>`,`<button class="btn p" data-act="doRefund" data-i="${i.id}">Record refund</button><button class="btn" data-act="invoice" data-i="${i.id}">Back</button>`)};
+ACT.doRefund=el=>{const i=INV(el.dataset.i),amt=Math.min(invPaid(i),+$('#rfA').value||0);if(!(amt>0))return toast('Enter an amount');i.pays.push({m:$('#rfM').value,amt:-amt,date:TODAY});audit('Refunded '+money(amt)+' on '+i.num,i.pid);save();render();invoiceDrawer(i.id);toast('Refund recorded')};
+ACT.claimSet=el=>{const i=INV(el.dataset.i);i.claim.status=el.dataset.s;i.claim.at=TODAY;audit('Claim '+el.dataset.s+' on '+i.num,i.pid);save();render();if(drawerOpen())invoiceDrawer(i.id);toast('Claim marked '+el.dataset.s)};
+function receiptText(i){const p=PT(i.pid)||{},a=AP(i.aid),s=a?ST(a.stid):null;
+  return`${D.clinic.name.toUpperCase()}\n${D.clinic.address}${D.clinic.phone?' · '+D.clinic.phone:''}\n\nRECEIPT ${i.num}\nDate of service: ${i.date}\nPatient: ${pname(p)}${p.dob?'  (DOB '+p.dob+')':''}\n${s?`Practitioner: ${s.name.replace(/^Sample:\s*/,'')}, ${s.title}\nCollege registration #: ${s.reg||'(add in Setup › Staff)'}\n`:''}\n${i.items.map(x=>`${x.desc}  x${x.qty}  ${money(x.qty*x.price)}`).join('\n')}\n${i.disc?'Discount '+i.disc+'%\n':''}Total: ${money(i.total)}\n${i.claim&&i.claim.status!=='rejected'?`Billed to ${POL(i.claim.po).insurer}: ${money(i.claim.amt)}\n`:''}${i.pays.map(x=>`${x.amt<0?'Refunded':'Paid'} ${x.date} by ${x.m}: ${money(Math.abs(x.amt))}`).join('\n')}\nBalance owing: ${money(Math.max(0,invDue(i)))}`}
+ACT.receipt=el=>{const i=INV(el.dataset.i),t=receiptText(i);drawer('Receipt '+esc(i.num),`<pre>${esc(t)}</pre><p class="hint">Insurers need the practitioner's College registration number on every receipt. The live version emails this as a PDF.</p>`,`<button class="btn p" data-act="copyReceipt" data-i="${i.id}">Copy receipt</button><button class="btn" data-act="invoice" data-i="${i.id}">Back</button>`)};
+ACT.copyReceipt=el=>copyText(receiptText(INV(el.dataset.i)));
+ACT.emailReceipt=el=>{const i=INV(el.dataset.i);send('Receipt','Email',i.pid,'Receipt '+i.num+' attached');save();toast('Receipt emailed to '+PT(i.pid).email)};
+ACT.payBalance=el=>{const l=D.invoices.filter(i=>i.pid===el.dataset.p&&invDue(i)>0).sort((a,b)=>a.date.localeCompare(b.date));if(l.length)invoiceDrawer(l[0].id)};
+ACT.payRequest=el=>{const p=PT(el.dataset.p);send('Payment request','Email',p.id,fillTpl(D.notif.tpl.payment,{pid:p.id,date:TODAY},{amount:money(ptBalance(p.id)),link:'virtualphysio.ca/pay'}));if(p.remind.sms)send('Payment request','SMS',p.id,'Virtual Physio: balance '+money(ptBalance(p.id))+'. Pay at virtualphysio.ca/pay');save();toast('Payment request sent')};
+ACT.statement=el=>{const p=PT(el.dataset.p),l=D.invoices.filter(i=>i.pid===p.id).sort((a,b)=>a.date.localeCompare(b.date));
+  const t=`${D.clinic.name} · Statement for ${pname(p)}\nPrinted ${TODAY}\n\n`+l.map(i=>`${i.date}  ${i.num}  ${i.items.map(x=>x.desc).join(', ')}\n   Total ${money(i.total)}  Insurer ${money(claimAmt(i))}  Paid ${money(invPaid(i))}  Owing ${money(Math.max(0,invDue(i)))}`).join('\n')+`\n\nBalance owing: ${money(ptBalance(p.id))}`;
+  drawer('Statement',`<pre>${esc(t)}</pre>`,`<button class="btn p" data-act="copyStmt">Copy</button>`);UI.stmt=t};
+ACT.copyStmt=()=>copyText(UI.stmt);
+function invTable(list){return`<table class="stack"><thead><tr><th>Invoice</th><th>Date</th><th>Patient</th><th>Items</th><th>Status</th><th class="n">Total</th><th class="n">Owing</th></tr></thead><tbody>
+  ${list.map(i=>`<tr class="click" data-act="invoice" data-i="${i.id}"><td>${esc(i.num)}</td><td>${fmtD(i.date)}</td><td>${esc(pname(PT(i.pid)))}</td><td>${esc(i.items.map(x=>x.desc.replace(/ · .*/,'')).join(', '))}</td><td>${stateTag(invState(i))}</td><td class="n">${money(i.total)}</td><td class="n" style="${invDue(i)>0?'color:var(--coral);font-weight:700':''}">${money(Math.max(0,invDue(i)))}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">Nothing here.</td></tr>'}</tbody></table>`}
+function claimTable(list){return`<table class="stack"><thead><tr><th>Claim</th><th>Date</th><th>Patient</th><th>Insurer</th><th>Status</th><th class="n">Amount</th><th></th></tr></thead><tbody>
+  ${list.sort((a,b)=>b.date.localeCompare(a.date)).map(i=>`<tr><td><button class="link" data-act="invoice" data-i="${i.id}">${esc(i.claim.ref)}</button></td><td>${fmtD(i.date)}</td><td>${esc(pname(PT(i.pid)))}</td><td>${esc(POL(i.claim.po).insurer)}</td><td><span class="tag ${i.claim.status==='paid'?'t-ok':i.claim.status==='rejected'?'t-bad':'t-blue'}">${cap(i.claim.status)}</span></td><td class="n">${money(i.claim.amt)}</td><td>${i.claim.status==='submitted'?`<button class="btn s" data-act="claimSet" data-i="${i.id}" data-s="paid">Paid</button> <button class="btn s d" data-act="claimSet" data-i="${i.id}" data-s="rejected">Rejected</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">No claims.</td></tr>'}</tbody></table>`}
+
+/* ---------- billing page ---------- */
+ACT.billTab=el=>{UI.btab=el.dataset.t;if(location.hash!=='#billing')location.hash='billing';else render()};
+VIEW.billing=()=>{
+  if(!can('billing'))return'<h1>Billing</h1><div class="note">Your role cannot see billing.</div>';
+  const owing=D.invoices.filter(i=>invDue(i)>0),ins=D.invoices.filter(i=>i.claim&&i.claim.status==='submitted');
+  const mo=TODAY.slice(0,7),coll=D.invoices.reduce((s,i)=>s+i.pays.filter(p=>p.date.startsWith(mo)).reduce((t,p)=>t+p.amt,0),0);
+  const tabs=[['owing','Owing'],['invoices','All invoices'],['day','Day end'],['claims','Insurance claims'],['packages','Packages & memberships'],['products','Products & inventory'],['gift','Gift cards']];
+  let body='';
+  if(UI.btab==='owing')body=`<div class="bar"><span class="grow sub">${owing.length} invoices with a patient balance</span>${owing.length?`<button class="btn" data-act="bulkPayReq">Email payment requests to all</button>`:''}</div>${invTable(owing.sort((a,b)=>a.date.localeCompare(b.date)))}`;
+  if(UI.btab==='invoices')body=`<div class="bar"><span class="grow sub">Latest 60 invoices</span><button class="btn" data-act="sale" data-p="">New sale</button></div>${invTable(D.invoices.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.num.localeCompare(a.num)).slice(0,60))}`;
+  if(UI.btab==='day'){const pays=[];D.invoices.forEach(i=>i.pays.filter(p=>p.date===UI.payDay).forEach(p=>pays.push({i,p})));
+    const by={};pays.forEach(({p})=>by[p.m]=(by[p.m]||0)+p.amt);const tot=pays.reduce((s,x)=>s+x.p.amt,0);
+    body=`<div class="bar"><label for="pd" style="margin:0">Day</label><input type="date" id="pd" value="${UI.payDay}" data-act="payDay" style="width:auto"></div>
+     <div class="kpis"><div class="kpi"><b>${money(tot)}</b><span>collected</span></div>${Object.entries(by).map(([m,v])=>`<div class="kpi"><b>${money(v)}</b><span>${esc(m)}</span></div>`).join('')}</div>
+     <p class="hint">Match these totals to the card terminal and cash drawer before closing.</p>
+     <table class="stack"><thead><tr><th>Invoice</th><th>Patient</th><th>Method</th><th class="n">Amount</th></tr></thead><tbody>${pays.map(({i,p})=>`<tr class="click" data-act="invoice" data-i="${i.id}"><td>${esc(i.num)}</td><td>${esc(pname(PT(i.pid)))}</td><td>${esc(p.m)}</td><td class="n">${money(p.amt)}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">No payments this day.</td></tr>'}</tbody></table>`}
+  if(UI.btab==='claims'){const all=D.invoices.filter(i=>i.claim);body=`<div class="kpis"><div class="kpi"><b>${money(ins.reduce((s,i)=>s+i.claim.amt,0))}</b><span>waiting on insurers (${ins.length})</span></div><div class="kpi"><b>${all.filter(i=>i.claim.status==='rejected').length}</b><span>rejected claims to follow up</span></div></div>${claimTable(all)}`}
+  if(UI.btab==='packages')body=`<div class="bar"><span class="grow sub">Sell these at checkout. Credits are used automatically for matching visits.</span><button class="btn" data-act="editPkg" data-k="">New package or membership</button></div>
+   <table class="stack"><thead><tr><th>Name</th><th>Type</th><th>Covers</th><th>Visits</th><th class="n">Price</th><th>Valid</th><th></th></tr></thead><tbody>${D.packages.map(k=>`<tr><td><b>${esc(k.name)}</b></td><td>${k.type==='membership'?'Membership (monthly)':'Package'}</td><td>${k.svc.map(s=>esc(SV(s).name)).join(', ')}</td><td>${k.count}${k.type==='membership'?' / month':''}</td><td class="n">${money(k.price)}</td><td>${k.days} days</td><td><button class="btn s" data-act="editPkg" data-k="${k.id}">Edit</button></td></tr>`).join('')}</tbody></table>
+   <h2>Sold to patients</h2><table class="stack"><thead><tr><th>Patient</th><th>Package</th><th>Bought</th><th>Left</th><th>Expires</th></tr></thead><tbody>${D.ppk.map(x=>`<tr><td><button class="link" data-act="patient" data-p="${x.pid}">${esc(pname(PT(x.pid)))}</button></td><td>${esc(PKG(x.kid).name)}</td><td>${fmtD(x.bought)}</td><td>${x.left}</td><td>${x.exp<TODAY?'<span class="tag t-bad">Expired</span>':fmtD(x.exp)}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">None sold yet.</td></tr>'}</tbody></table>`;
+  if(UI.btab==='products')body=`<div class="bar"><span class="grow sub">Stock goes down automatically when you sell at checkout.</span><button class="btn" data-act="addProduct">Add product</button></div>
+   <table class="stack"><thead><tr><th>Product</th><th>SKU</th><th>Price</th><th>In stock</th><th>Reorder at</th><th></th></tr></thead><tbody>${D.products.map(x=>`<tr><td><input value="${esc(x.name)}" data-edit="products|${x.id}|name"></td><td><input value="${esc(x.sku)}" data-edit="products|${x.id}|sku" style="max-width:110px"></td><td><input type="number" min="0" step="0.01" value="${x.price}" data-edit="products|${x.id}|price|n" style="max-width:100px"></td><td><input type="number" min="0" value="${x.stock}" data-edit="products|${x.id}|stock|n" style="max-width:90px"></td><td><input type="number" min="0" value="${x.low}" data-edit="products|${x.id}|low|n" style="max-width:90px"></td><td>${x.stock<=x.low?'<span class="tag t-bad">Reorder</span>':''}</td></tr>`).join('')}</tbody></table>`;
+  if(UI.btab==='gift')body=`<div class="bar"><span class="grow sub">Sell a gift card from New sale. Patients redeem it as a payment method.</span><button class="btn" data-act="sale" data-p="">Sell gift card</button></div>
+   <table class="stack"><thead><tr><th>Code</th><th>For</th><th>Issued</th><th class="n">Original</th><th class="n">Balance</th></tr></thead><tbody>${D.gift.map(g=>`<tr><td><b>${esc(g.code)}</b></td><td>${esc(g.to)||'—'}</td><td>${fmtD(g.issued)}</td><td class="n">${money(g.orig)}</td><td class="n">${money(g.bal)}</td></tr>`).join('')}</tbody></table>`;
+  return`<div class="bar" style="margin-top:0"><div class="grow"><h1>Billing</h1><p class="sub">Invoices, payments, insurance and sales</p></div><button class="btn p" data-act="sale" data-p="">New sale</button></div>
+   <div class="kpis"><div class="kpi ${owing.length?'alert':''}"><b>${money(owing.reduce((s,i)=>s+invDue(i),0))}</b><span>owed by patients</span></div><div class="kpi"><b>${money(ins.reduce((s,i)=>s+i.claim.amt,0))}</b><span>owed by insurers</span></div><div class="kpi"><b>${money(coll)}</b><span>collected this month</span></div></div>
+   <div class="tabs">${tabs.map(([k,l])=>`<button class="${UI.btab===k?'on':''}" data-act="billTab" data-t="${k}">${l}</button>`).join('')}</div>${body}`;
+};
+ACT.payDay=el=>{UI.payDay=el.value||TODAY;render()};
+ACT.bulkPayReq=()=>{const ids=[...new Set(D.invoices.filter(i=>invDue(i)>0&&i.pid).map(i=>i.pid))];ids.forEach(pid=>send('Payment request','Email',pid,fillTpl(D.notif.tpl.payment,{pid,date:TODAY},{amount:money(ptBalance(pid)),link:'virtualphysio.ca/pay'})));save();toast(ids.length+' payment requests sent')};
+ACT.addProduct=()=>{D.products.push({id:uid(),name:'New product',sku:'',price:0,stock:0,low:2});save();render()};
+ACT.editPkg=el=>{const k=PKG(el.dataset.k)||{name:'',type:'package',svc:[],count:5,price:0,days:180};
+  drawer(k.id?'Edit package':'New package or membership',`<label for="pkN">Name</label><input id="pkN" value="${esc(k.name)}">
+   <label>Type</label><div class="seg"><button class="${k.type==='package'?'on':''}" data-act="pkType" data-v="package">Package (prepaid visits)</button><button class="${k.type==='membership'?'on':''}" data-act="pkType" data-v="membership">Membership (monthly)</button></div><input type="hidden" id="pkT" value="${k.type}">
+   <label>Covers these services</label>${D.services.map(v=>`<label class="chk"><input type="checkbox" class="pkS" value="${v.id}" ${k.svc.includes(v.id)?'checked':''}> ${esc(v.name)} (${money(v.price)})</label>`).join('')}
+   <div class="row"><div><label for="pkC">Visits ${k.type==='membership'?'per month':'included'}</label><input type="number" min="1" id="pkC" value="${k.count}"></div><div><label for="pkP">Price ($)</label><input type="number" min="0" id="pkP" value="${k.price}"></div><div><label for="pkD">Valid for (days)</label><input type="number" min="1" id="pkD" value="${k.days}"></div></div>`,
+   `<button class="btn p" data-act="savePkg" data-k="${k.id||''}">Save</button>`)};
+ACT.pkType=el=>{$('#pkT').value=el.dataset.v;el.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el))};
+ACT.savePkg=el=>{let k=PKG(el.dataset.k);if(!k){k={id:uid()};D.packages.push(k)}Object.assign(k,{name:$('#pkN').value.trim()||'Package',type:$('#pkT').value,svc:$$('.pkS:checked').map(x=>x.value),count:Math.max(1,+$('#pkC').value||1),price:Math.max(0,+$('#pkP').value||0),days:Math.max(1,+$('#pkD').value||30)});save();ACT.closeDrawer();render();toast('Saved')};
+
+/* ---------- reports ---------- */
+function rangeOf(r){const d=new Date();const y=d.getFullYear(),m=d.getMonth();
+  if(r==='month')return[ymd(new Date(y,m,1)),TODAY,'This month'];
+  if(r==='last')return[ymd(new Date(y,m-1,1)),ymd(new Date(y,m,0)),'Last month'];
+  if(r==='30')return[addDays(TODAY,-29),TODAY,'Last 30 days'];
+  if(r==='week')return[addDays(TODAY,-((dow(TODAY)+6)%7)),TODAY,'This week'];
+  return[y+'-01-01',TODAY,'This year']}
+VIEW.reports=()=>{
+  if(!can('reports'))return'<h1>Reports</h1><div class="note">Your role cannot see reports.</div>';
+  const[from,to,label]=rangeOf(UI.rrange),inR=d=>d>=from&&d<=to;
+  const aps=D.appts.filter(a=>inR(a.date)),seen=aps.filter(a=>a.status==='arrived'),ns=aps.filter(a=>a.status==='noshow'),cx=aps.filter(a=>a.status==='cancelled');
+  const invs=D.invoices.filter(i=>inR(i.date)),sales=invs.reduce((s,i)=>s+i.total,0);
+  const pays=[];D.invoices.forEach(i=>i.pays.filter(p=>inR(p.date)).forEach(p=>pays.push({i,p})));
+  const coll=pays.reduce((s,x)=>s+x.p.amt,0)+D.invoices.filter(i=>i.claim&&i.claim.status==='paid'&&inR(i.claim.at||i.date)).reduce((s,i)=>s+i.claim.amt,0);
+  const newPts=D.patients.filter(p=>inR(p.created)).length;
+  const online=aps.filter(a=>a.via==='online').length;
+  let avail=0,booked=0;for(let d=from;d<=to;d=addDays(d,1))D.staff.filter(s=>s.bookable).forEach(s=>{const sh=s.shifts[dow(d)];if(sh&&!s.off.includes(d))avail+=toMin(sh.e)-toMin(sh.s)-(sh.bs?toMin(sh.be)-toMin(sh.bs):0)});
+  aps.filter(a=>apLive(a)).forEach(a=>booked+=SV(a.sid).mins);
+  const bars=(rows,fmt)=>{const mx=Math.max(1,...rows.map(r=>r[1]));return rows.map(([l,v])=>`<div class="barrow"><span>${esc(l)}</span><div class="tr"><i style="width:${v/mx*100}%"></i></div><span class="v">${fmt(v)}</span></div>`).join('')||'<p class="sub">No data.</p>'};
+  const byStaff=D.staff.filter(s=>s.bookable).map(s=>[s.name.replace(/^Sample:\s*/,''),invs.filter(i=>{const a=AP(i.aid);return a&&a.stid===s.id}).reduce((t,i)=>t+i.total,0)]);
+  const bySvc=D.services.map(v=>[v.name,seen.filter(a=>a.sid===v.id).length]).filter(r=>r[1]).sort((a,b)=>b[1]-a[1]);
+  const byM={};pays.forEach(({p})=>byM[p.m]=(byM[p.m]||0)+p.amt);
+  const byDay=[1,2,3,4,5,6,0].map(d=>[DAYS[d],seen.filter(a=>dow(a.date)===d).length]);
+  const aging=[[0,30],[31,60],[61,90],[91,9999]].map(([a,b])=>[b>9000?'91+ days':a+'–'+b+' days',D.invoices.filter(i=>{const age=(new Date(TODAY)-new Date(i.date))/864e5;return invDue(i)>0&&age>=a&&age<=b}).reduce((s,i)=>s+invDue(i),0)]);
+  const stars=D.reviews.length?D.reviews.reduce((s,r)=>s+r.stars,0)/D.reviews.length:0;
+  return`<div class="bar" style="margin-top:0"><div class="grow"><h1>Reports</h1><p class="sub">${label}: ${fmtD(from)} – ${fmtD(to)}</p></div>
+   <div class="seg">${[['week','Week'],['month','This month'],['last','Last month'],['30','30 days'],['year','Year']].map(([k,l])=>`<button class="${UI.rrange===k?'on':''}" data-act="rrange" data-v="${k}">${l}</button>`).join('')}</div>
+   <button class="btn" data-act="csv">Copy appointments as CSV</button></div>
+  <div class="kpis"><div class="kpi"><b>${money(coll)}</b><span>collected</span></div><div class="kpi"><b>${money(sales)}</b><span>invoiced</span></div><div class="kpi"><b>${seen.length}</b><span>visits completed</span></div><div class="kpi"><b>${seen.length?money(sales/seen.length):'$0'}</b><span>average per visit</span></div>
+   <div class="kpi"><b>${avail?Math.round(booked/avail*100):0}%</b><span>of practitioner hours booked</span></div><div class="kpi ${ns.length?'alert':''}"><b>${aps.length?Math.round(ns.length/aps.length*100):0}%</b><span>no-show rate (${ns.length})</span></div><div class="kpi"><b>${aps.length?Math.round(cx.length/aps.length*100):0}%</b><span>cancelled (${cx.length})</span></div><div class="kpi"><b>${newPts}</b><span>new patients</span></div><div class="kpi"><b>${aps.length?Math.round(online/aps.length*100):0}%</b><span>booked online</span></div><div class="kpi"><b>${stars.toFixed(1)} / 5</b><span>${D.reviews.length} reviews</span></div></div>
+  <div class="grid g2"><div class="card"><h3>Sales by practitioner</h3>${bars(byStaff,money)}</div><div class="card"><h3>Visits by service</h3>${bars(bySvc,v=>v)}</div>
+   <div class="card"><h3>Payments by method</h3>${bars(Object.entries(byM),money)}</div><div class="card"><h3>Visits by weekday</h3>${bars(byDay,v=>v)}</div>
+   <div class="card"><h3>Patient balances by age</h3>${bars(aging,money)}<p class="hint">Older balances are harder to collect. Use Billing › Owing to send payment requests.</p></div>
+   <div class="card"><h3>Retention</h3>${(()=>{const seenP=[...new Set(seen.map(a=>a.pid))],re=seenP.filter(pid=>nextVisit(pid));return`<p style="margin:0"><b style="font-size:24px">${seenP.length?Math.round(re.length/seenP.length*100):0}%</b> of patients seen in this period have a future visit booked.</p><p class="hint">${seenP.length-re.length} have nothing booked. Return-visit reminders can bring them back.</p>`})()}</div></div>`;
+};
+ACT.rrange=el=>{UI.rrange=el.dataset.v;render()};
+ACT.csv=()=>{const[from,to]=rangeOf(UI.rrange);const rows=[['Date','Time','Patient','Service','Practitioner','Status','Booked via','Invoice','Total']].concat(D.appts.filter(a=>a.date>=from&&a.date<=to).map(a=>{const i=INV(a.inv);return[a.date,a.start,pname(PT(a.pid)),SV(a.sid).name,stName(a.stid),STAGE[apStage(a)][0],a.via,i?i.num:'',i?i.total:'']}));
+  copyText(rows.map(r=>r.map(c=>/[",\n]/.test(String(c))?'"'+String(c).replace(/"/g,'""')+'"':c).join(',')).join('\n'))};

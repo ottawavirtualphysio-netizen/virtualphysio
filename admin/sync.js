@@ -1,0 +1,153 @@
+/* sync: sign-in with two-step verification, loading data, saving changes, live updates */
+var SYNC=(()=>{
+  const SB_URL='https://urecpzainasjfyhfqqpa.supabase.co', SB_KEY='sb_publishable_Vy-FNQ-0RKTYVi7dgNi0-g_oQdwVqSd';
+  const START_HASH=location.hash;
+  const linkType=(START_HASH.match(/type=(invite|recovery|signup|magiclink)/)||[])[1]||'';
+  const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'}});
+  const COLLS=['staff','rooms','services','templates','forms','packages','products','patients','policies','appts','charts','invoices','ppk','gift','waitlist','messages','tasks','outbox','responses','reviews'];
+  const CONFIG=['settings','staff','rooms','services','templates','forms','packages'];
+  const idOf=(c,x)=>c==='gift'?x.code:x.id;
+  const snap=new Map();
+  let timer=null,saving=false,again=false,dirty=false,status='saved',lastErr='',idleT=null,user=null;
+
+  const stable=v=>{if(Array.isArray(v))return'['+v.map(stable).join(',')+']';if(v&&typeof v==='object')return'{'+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}';return JSON.stringify(v===undefined?null:v)};
+  const writable=c=>D.role==='admin'||(!CONFIG.includes(c)&&(c!=='charts'||D.role==='practitioner'));
+  function settingsItems(){return[['clinic',D.clinic],['notif',D.notif],['phrases',{list:D.phrases}]]}
+
+  /* ---------- auth screens ---------- */
+  const box=()=>$('#auth');
+  function screen(html){$('.shell').style.display='none';box().style.display='grid';box().innerHTML=`<div class="authcard"><div class="logo" style="padding:0 0 14px"><i></i><span>Virtual Physio · Clinic</span></div>${html}</div>`;const f=box().querySelector('input');if(f)f.focus()}
+  const msg=(t,bad)=>{const m=$('#authMsg');if(m){m.textContent=t;m.className='note'+(bad?' warn':'');m.style.display=t?'block':'none'}};
+  function showLogin(note){
+    screen(`<h1>Staff sign in</h1><p class="sub">For Virtual Physio staff only.</p>
+     <form id="loginF"><label for="lE">Email</label><input id="lE" type="email" autocomplete="username" required>
+     <label for="lP">Password</label><input id="lP" type="password" autocomplete="current-password" required>
+     <div id="authMsg" class="note" style="display:none;margin-top:12px"></div>
+     <button class="btn p big" style="width:100%;margin-top:16px" type="submit">Sign in</button></form>
+     <p style="text-align:center"><button class="link" id="forgot">Forgot password?</button></p>`);
+    if(note)msg(note);
+    $('#loginF').onsubmit=async e=>{e.preventDefault();msg('Signing in…');
+      const{error}=await sb.auth.signInWithPassword({email:$('#lE').value.trim(),password:$('#lP').value});
+      if(error)return msg(error.message==='Invalid login credentials'?'Email or password is not right.':error.message,true);
+      mfaStep()};
+    $('#forgot').onclick=async()=>{const em=$('#lE').value.trim();if(!em)return msg('Type your email above first, then click Forgot password.',true);
+      const{error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+'/admin/'});msg(error?error.message:'If that email has a staff account, a reset link is on its way.',!!error)};
+  }
+  function showSetPassword(){
+    screen(`<h1>${linkType==='invite'?'Welcome! Choose your password':'Choose a new password'}</h1><p class="sub">At least 12 characters. You'll set up two-step verification next.</p>
+     <form id="pwF"><label for="p1">New password</label><input id="p1" type="password" autocomplete="new-password" minlength="12" required>
+     <label for="p2">Type it again</label><input id="p2" type="password" autocomplete="new-password" minlength="12" required>
+     <div id="authMsg" class="note" style="display:none;margin-top:12px"></div><button class="btn p big" style="width:100%;margin-top:16px" type="submit">Save password</button></form>`);
+    $('#pwF').onsubmit=async e=>{e.preventDefault();if($('#p1').value!==$('#p2').value)return msg('The two passwords do not match.',true);
+      const{error}=await sb.auth.updateUser({password:$('#p1').value});if(error)return msg(error.message,true);mfaStep()};
+  }
+  async function mfaStep(){
+    const{data:lvl}=await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+    if(lvl&&lvl.currentLevel==='aal2')return afterAuth();
+    const{data:f,error}=await sb.auth.mfa.listFactors();if(error)return showLogin(error.message);
+    const ok=(f.totp||[]).find(x=>x.status==='verified');
+    if(ok)return showChallenge(ok.id);
+    for(const x of (f.all||[]).filter(x=>x.status!=='verified'))await sb.auth.mfa.unenroll({factorId:x.id});
+    const{data:en,error:e2}=await sb.auth.mfa.enroll({factorType:'totp',friendlyName:'Authenticator app'});
+    if(e2)return showLogin(e2.message);
+    screen(`<h1>Set up two-step verification</h1><p class="sub">Patient records need a second step at sign-in. Open an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or 1Password), tap add, and scan this code.</p>
+     <div style="text-align:center;margin:14px 0"><img src="${esc(en.totp.qr_code)}" alt="QR code for your authenticator app" width="190" height="190" style="background:#fff;padding:8px;border-radius:10px"></div>
+     <p class="hint" style="text-align:center">Can't scan? Enter this key instead:<br><code style="font-size:14px">${esc(en.totp.secret)}</code></p>
+     <form id="mfaF"><label for="mc">6-digit code from the app</label><input id="mc" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+     <div id="authMsg" class="note" style="display:none;margin-top:12px"></div><button class="btn p big" style="width:100%;margin-top:16px" type="submit">Turn on and continue</button></form>`);
+    $('#mfaF').onsubmit=async e=>{e.preventDefault();const{error}=await sb.auth.mfa.challengeAndVerify({factorId:en.id,code:$('#mc').value.trim()});if(error)return msg('That code did not work. Check the time on your phone and try the newest code.',true);afterAuth()};
+  }
+  function showChallenge(fid){
+    screen(`<h1>Enter your code</h1><p class="sub">Open your authenticator app and type the 6-digit code for Virtual Physio.</p>
+     <form id="mfaF"><label for="mc">Code</label><input id="mc" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+     <div id="authMsg" class="note" style="display:none;margin-top:12px"></div><button class="btn p big" style="width:100%;margin-top:16px" type="submit">Continue</button></form>
+     <p style="text-align:center"><button class="link" id="other">Sign in as someone else</button></p><p class="hint" style="text-align:center">Lost your phone? Ask the clinic admin to reset your two-step verification.</p>`);
+    $('#mfaF').onsubmit=async e=>{e.preventDefault();const{error}=await sb.auth.mfa.challengeAndVerify({factorId:fid,code:$('#mc').value.trim()});if(error)return msg('That code did not work. Try the newest one.',true);afterAuth()};
+    $('#other').onclick=signOut;
+  }
+  async function afterAuth(){
+    const{data:{user:u}}=await sb.auth.getUser();user=u;
+    const{data:rows,error}=await sb.from('staff_users').select('staff_id,role').eq('user_id',u.id);
+    if(error||!rows||!rows.length)return screen(`<h1>Not linked yet</h1><p>Your sign-in works, but it isn't connected to a staff profile. Ask the clinic admin to add you in Setup › Staff.</p><button class="btn" id="so">Sign out</button>`),$('#so').onclick=signOut;
+    screen('<h1>Loading the clinic…</h1><p class="sub" id="ldp">Opening records</p>');
+    D=emptyD();D.me=rows[0].staff_id;D.role=rows[0].role;
+    try{await loadAll()}catch(e){return screen(`<h1>Couldn't load</h1><div class="note warn">${esc(e.message)}</div><button class="btn" onclick="location.reload()">Try again</button>`)}
+    if(!ST(D.me))D.staff.push({id:D.me,name:u.email,title:'',reg:'',access:D.role,color:'#5b6676',bookable:false,online:false,email:u.email,bio:'',shifts:{},off:[]});
+    subscribe();idle();
+    box().style.display='none';$('.shell').style.display='';
+    if(linkType&&!/^#[a-z-]+$/.test(location.hash))history.replaceState(null,'',location.pathname+'#today');
+    UI.topDirty=true;render();
+    audit('Signed in');
+  }
+  async function signOut(){try{await sb.auth.signOut()}catch(e){}location.href=location.pathname}
+
+  /* ---------- load ---------- */
+  async function loadAll(){
+    snap.clear();let from=0;const P=1000;
+    for(;;){const{data,error}=await sb.from('records').select('coll,id,data').order('coll').order('id').range(from,from+P-1);
+      if(error)throw error;
+      data.forEach(r=>{snap.set(r.coll+'|'+r.id,stable(r.data));put(r.coll,r.id,r.data)});
+      const l=$('#ldp');if(l)l.textContent=(from+data.length)+' records';
+      if(data.length<P)break;from+=P}
+    D.outbox.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+    if(D.role==='admin'){const{data}=await sb.from('audit_log').select('at,who,what,pid').order('at',{ascending:false}).limit(400);
+      D.audit=(data||[]).map(x=>({at:ymd(new Date(x.at))+' '+pad(new Date(x.at).getHours())+':'+pad(new Date(x.at).getMinutes()),who:x.who||'',what:x.what,pid:x.pid||''}))}
+  }
+  function put(coll,id,data){
+    if(coll==='settings'){if(id==='clinic')D.clinic={...emptyD().clinic,...data,policy:{...emptyD().clinic.policy,...(data.policy||{})}};if(id==='notif')D.notif=data;if(id==='phrases')D.phrases=data.list||[];return}
+    if(!D[coll])return;
+    const i=D[coll].findIndex(x=>idOf(coll,x)===id);if(i>=0)D[coll][i]=data;else D[coll].push(data);
+  }
+
+  /* ---------- save ---------- */
+  function queue(){dirty=true;setStatus('saving');clearTimeout(timer);timer=setTimeout(flush,350)}
+  async function flush(){
+    if(saving){again=true;return}saving=true;again=false;
+    const ups=[],dels=[],seen=new Set();
+    if(D.role==='admin')settingsItems().forEach(([id,obj])=>{const k='settings|'+id,s=stable(obj);seen.add(k);if(snap.get(k)!==s)ups.push({coll:'settings',id,data:obj,_s:s})});
+    COLLS.filter(writable).forEach(c=>D[c].forEach(x=>{const id=idOf(c,x);if(!id)return;const k=c+'|'+id,s=stable(x);seen.add(k);if(snap.get(k)!==s)ups.push({coll:c,id,data:JSON.parse(s),_s:s})}));
+    for(const k of snap.keys()){const[c,id]=k.split('|');if(!seen.has(k)&&(c==='settings'?D.role==='admin':writable(c))&&!['charts','invoices','patients','settings'].includes(c))dels.push([c,id])}
+    try{
+      for(let i=0;i<ups.length;i+=200){const part=ups.slice(i,i+200);
+        const{error}=await sb.from('records').upsert(part.map(({coll,id,data})=>({coll,id,data})));if(error)throw error;
+        part.forEach(u=>snap.set(u.coll+'|'+u.id,u._s))}
+      const by={};dels.forEach(([c,id])=>(by[c]=by[c]||[]).push(id));
+      for(const c in by){const{error}=await sb.from('records').delete().eq('coll',c).in('id',by[c]);if(error)throw error;by[c].forEach(id=>snap.delete(c+'|'+id))}
+      dirty=false;lastErr='';setStatus('saved');
+    }catch(e){lastErr=e.message||String(e);setStatus('error');setTimeout(()=>{if(dirty)flush()},5000)}
+    saving=false;if(again)flush();
+  }
+  function setStatus(s){status=s;const el=$('#syncState');if(!el)return;
+    el.textContent=s==='saving'?'Saving…':s==='error'?'Not saved, retrying':'All changes saved';el.className='sync '+s;el.title=lastErr}
+  addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+
+  /* ---------- live updates from other staff ---------- */
+  function subscribe(){
+    sb.channel('records-live').on('postgres_changes',{event:'*',schema:'public',table:'records'},p=>{
+      if(p.eventType==='DELETE'){const o=p.old||{};if(!o.coll)return;const k=o.coll+'|'+o.id;if(!snap.has(k))return;snap.delete(k);
+        if(D[o.coll])D[o.coll]=D[o.coll].filter(x=>idOf(o.coll,x)!==o.id)}
+      else{const n=p.new;const k=n.coll+'|'+n.id,s=stable(n.data);if(snap.get(k)===s)return;snap.set(k,s);put(n.coll,n.id,n.data)}
+      softRender()}).subscribe();
+  }
+  function softRender(){const f=document.activeElement;if(drawerOpen()||(f&&/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName))){UI.pendingRender=true;return}render()}
+
+  /* ---------- sign out when idle ---------- */
+  function idle(){const reset=()=>{clearTimeout(idleT);idleT=setTimeout(async()=>{if(dirty)await flush();await sb.auth.signOut();location.href=location.pathname+'?idle=1'},15*60*1000)};
+    ['click','keydown','mousemove','touchstart','scroll'].forEach(ev=>addEventListener(ev,reset,{passive:true}));reset()}
+
+  /* ---------- helpers used by the app ---------- */
+  async function nextInv(){const{data,error}=await sb.rpc('next_invoice_number');if(error){toast('Could not get an invoice number: '+error.message);return'INV-'+Date.now()}return'INV-'+data}
+  function auditRemote(e){sb.from('audit_log').insert({who:e.who,what:e.what,pid:e.pid||null,user_id:user?user.id:undefined}).then(({error})=>{if(error)console.warn('audit',error.message)})}
+  async function staffUsers(){const{data}=await sb.from('staff_users').select('user_id,staff_id,role,email');return data||[]}
+  async function access(body){const{data,error}=await sb.functions.invoke('staff-access',{body:{...body,redirect:location.origin+'/admin/'}});
+    if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m}catch(x){}throw new Error(m)}return data}
+
+  async function boot(){
+    const wasIdle=new URLSearchParams(location.search).get('idle');if(wasIdle)history.replaceState(null,'',location.pathname);
+    const{data:{session}}=await sb.auth.getSession();
+    if(!session)return showLogin(wasIdle?'You were signed out after 15 minutes without activity.':'');
+    if(linkType==='invite'||linkType==='recovery')return showSetPassword();
+    mfaStep();
+  }
+  return{boot,queue,flush,audit:auditRemote,nextInv,signOut,staffUsers,access,status:()=>status,sb};
+})();

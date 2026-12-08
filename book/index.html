@@ -144,7 +144,24 @@ function help(){const c=C.clinic||{};return`<div class="help"><span><b>Need help
 
 /* ---------- booking steps ---------- */
 function step(){return B.done?5:!B.mode?2:!B.time?3:4}
+function waitView(){const v=svc(),all=whoFor(v);
+  if(B.waitDone)return`<div class="panel done"><div class="tick">✓</div><h1>You're on the waitlist</h1><p style="font-size:18px">${esc(v.name)}</p><p class="desc" style="margin:0 auto 20px">If a spot opens that suits you before ${fmtD(B.waitDone.until,{month:'long',day:'numeric'})}, we'll contact you right away. You can still book any open time in the meantime.</p><a class="btn" href="/">Back to website</a> <button class="btn" data-a="again">Book an open time</button></div>`;
+  const worked=[0,1,2,3,4,5,6].filter(d=>all.some(id=>{const s=staffBy(id);return s.shifts&&s.shifts[d]}));
+  return`<div class="panel"><button class="btn s" data-a="unwait">‹ Back to times</button>
+   <h2 style="margin-top:14px">Join the waitlist</h2><p class="desc">Tell us when you could come in. If someone cancels and a spot fits, we'll contact you so you can take it.</p>
+   <div class="sum"><div class="m"><b>${esc(v.name)}</b> · ${v.mins} min${B.mode?' · '+esc(MODE[B.mode][0]):''}</div></div>
+   <form id="wf" novalidate><input class="hp" id="hp_company" tabindex="-1" autocomplete="new-password" aria-hidden="true">
+   ${all.length>1?`<label for="wT">Therapist</label><select id="wT"><option value="any">Any therapist</option>${all.map(id=>`<option value="${esc(id)}" ${B.who===id?'selected':''}>${esc(staffBy(id).name)}</option>`).join('')}</select>`:''}
+   <label>Days that work for you</label><div class="chips">${worked.map(d=>`<label class="chip" style="cursor:pointer"><input type="checkbox" class="wD" value="${d}" checked style="width:18px;height:18px"> ${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d]}</label>`).join('')}</div>
+   <div class="row"><div><label for="wTm">Best time of day</label><select id="wTm"><option value="any">Any time</option><option value="morning">Morning (before noon)</option><option value="afternoon">Afternoon (noon to 5)</option><option value="evening">Evening (after 5)</option></select></div>
+   <div><label for="wU">I can wait until</label><input type="date" id="wU" min="${C.now.date}" value="${addDays(C.now.date,30)}"></div></div>
+   <div class="row"><div><label for="fF">First name</label><input id="fF" autocomplete="given-name"></div><div><label for="fL">Last name</label><input id="fL" autocomplete="family-name"></div></div>
+   <div class="row"><div><label for="fE">Email</label><input id="fE" type="email" autocomplete="email"></div><div><label for="fP">Mobile phone</label><input id="fP" type="tel" autocomplete="tel"></div></div>
+   <div class="row"><div><label for="fD">Date of birth</label><input id="fD" type="date" max="${C.now.date}"></div><div><label for="wN">Anything we should know? (optional)</label><input id="wN" placeholder="e.g. can do short notice"></div></div>
+   ${err?`<div class="err" role="alert">${esc(err)}</div>`:''}
+   <div style="margin-top:18px;max-width:420px"><button class="btn p big" type="submit" ${busyNow?'disabled':''}>${busyNow?'Saving…':'Join the waitlist'}</button></div></form>${help()}</div>`}
 function flow(){
+  if(B.wait)return waitView();
   const v=svc(),st=step(),labels=['Treatment','Visit type','Day & time','Your details'];
   let h='';
   if(st<5)h+=`<div class="panel"><button class="btn s" data-a="back">‹ Back</button><div class="steps">${labels.map((l,i)=>`<span class="${i+1<st?'done':i+1===st?'on':''}">${l}</span>`).join('')}</div>
@@ -155,12 +172,14 @@ function flow(){
     const has=d=>who.some(s=>slots(s,d,v.mins).length);
     if(!B.date||!has(B.date))B.date=days.find(has)||'';
     h+=`<h2>Pick a day and time</h2>${all.length>1?`<div class="chips" role="group" aria-label="Therapist"><button class="chip ${!B.who||B.who==='any'?'on':''}" data-a="who" data-v="any">Any therapist</button>${all.map(id=>{const s=staffBy(id);return`<button class="chip ${B.who===id?'on':''}" data-a="who" data-v="${esc(id)}"><i style="background:${s.photo?`url('${esc(s.photo)}')`:esc(s.color||'#1f47c8')}">${s.photo?'':esc(initials(s.name))}</i>${esc(s.name)}</button>`}).join('')}</div>`:''}`;
-    if(!B.date)h+=`<p class="note">No open times in the coming weeks${B.who&&B.who!=='any'?' with '+esc(staffBy(B.who).name)+'. Try "Any therapist"':''}. Or <a href="/booking">contact us</a> and we'll find you a time.</p>`;
+    if(err)h+=`<div class="err" role="alert">${esc(err)}</div>`;
+    if(!B.date)h+=`<p class="note">No open times in the coming weeks${B.who&&B.who!=='any'?' with '+esc(staffBy(B.who).name)+'. Try "Any therapist"':''}.</p>`;
     else{const map={};who.forEach(s=>slots(s,B.date,v.mins).forEach(t=>{(map[t]=map[t]||[]).push(s)}));const ts=Object.keys(map).sort(),multi=who.length>1;
       h+=`<div class="days">${days.map(d=>{const ok=has(d);return`<button class="${d===B.date?'on':''}" data-a="date" data-v="${d}" ${ok?'':'disabled'} aria-label="${fmtD(d)}"><small>${fmtD(d,{weekday:'short'})}</small><b>${+d.slice(8)}</b><small>${fmtD(d,{month:'short'})}</small></button>`}).join('')}</div>
-      <h3 style="margin-top:16px;color:var(--ink);font-size:17px">${fmtD(B.date)}</h3>${[['Morning',t=>toMin(t)<720],['Afternoon',t=>toMin(t)>=720&&toMin(t)<1020],['Evening',t=>toMin(t)>=1020]].map(([l,f])=>{const g=ts.filter(f);return g.length?`<p style="margin:12px 0 0;font-weight:600;color:var(--mute)">${l}</p><div class="slots">${g.map(t=>`<button data-a="time" data-v="${t}|${esc(map[t][0])}">${fmtT(t)}${multi&&map[t].length===1?`<small>${esc(staffBy(map[t][0]).name.split(' ')[0])}</small>`:''}</button>`).join('')}</div>`:''}).join('')}`}}
+      <h3 style="margin-top:16px;color:var(--ink);font-size:17px">${fmtD(B.date)}</h3>${[['Morning',t=>toMin(t)<720],['Afternoon',t=>toMin(t)>=720&&toMin(t)<1020],['Evening',t=>toMin(t)>=1020]].map(([l,f])=>{const g=ts.filter(f);return g.length?`<p style="margin:12px 0 0;font-weight:600;color:var(--mute)">${l}</p><div class="slots">${g.map(t=>`<button data-a="time" data-v="${t}|${esc(map[t][0])}">${fmtT(t)}${multi&&map[t].length===1?`<small>${esc(staffBy(map[t][0]).name.split(' ')[0])}</small>`:''}</button>`).join('')}</div>`:''}).join('')}`}
+    h+=`<div class="note" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:22px"><span style="flex:1;min-width:200px"><b style="color:var(--ink)">Can't find a time that works?</b><br>Join the waitlist and we'll contact you if an earlier spot opens up.</span><button class="btn" data-a="wait">Join the waitlist</button></div>`}
   if(st===4){const f=C.form;
-    h+=`<form id="f" novalidate><input class="hp" name="website" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    h+=`<form id="f" novalidate><input class="hp" name="hp_company" id="hp_company" tabindex="-1" autocomplete="new-password" aria-hidden="true">
     <h2>Your details</h2><div class="row"><div><label for="fF">First name</label><input id="fF" required autocomplete="given-name"></div><div><label for="fL">Last name</label><input id="fL" required autocomplete="family-name"></div></div>
     <div class="row"><div><label for="fE">Email</label><input id="fE" type="email" required autocomplete="email"></div><div><label for="fP">Mobile phone</label><input id="fP" type="tel" required autocomplete="tel"></div></div>
     <div class="row"><div><label for="fD">Date of birth</label><input id="fD" type="date" required max="${C.now.date}"></div><div><label for="fI">Insurance company (optional)</label><input id="fI" placeholder="e.g. Sun Life"></div></div>
@@ -199,8 +218,10 @@ document.addEventListener('click',e=>{
   if(a==='mode')B.mode=v;
   if(a==='who'){B.who=v;delete B.date}
   if(a==='date'){B.date=v;render();return}
-  if(a==='time'){const[t,s]=v.split('|');B.time=t;B.stid=s}
-  if(a==='again'){B={}}
+  if(a==='time'){const[t,s]=v.split('|');recheck(t,s);return}
+  if(a==='wait'){B.wait=true}
+  if(a==='unwait'){B.wait=false}
+  if(a==='again'){B=B.waitDone?{sid:B.sid,mode:B.mode,who:B.who}:{}}
   if(a==='back'){if(B.time){delete B.time}else if(B.mode&&svc().modes.length>1){delete B.mode;delete B.date}else B={}}
   render();window.scrollTo({top:0,behavior:'smooth'});
 });
@@ -212,16 +233,39 @@ document.addEventListener('submit',async e=>{
   if(need.length){err='Please add your '+need.map(x=>x[1]).join(', ')+'.';render();return restore(keep)}
   if(!$('#fC').checked){err='Please tick the consent box to continue.';render();return restore(keep)}
   const answers={};(C.form?C.form.qs:[]).forEach(q=>answers[q.id]=g('q_'+q.id));
-  const body={sid:B.sid,stid:B.stid,mode:B.mode,date:B.date,start:B.time,first:g('fF'),last:g('fL'),email:g('fE'),phone:g('fP'),dob:g('fD'),address:g('fA'),insurer:g('fI'),sms:$('#fS').checked,consent:true,answers,website:g('website')};
+  const body={sid:B.sid,stid:B.stid,mode:B.mode,date:B.date,start:B.time,first:g('fF'),last:g('fL'),email:g('fE'),phone:g('fP'),dob:g('fD'),address:g('fA'),insurer:g('fI'),sms:$('#fS').checked,consent:true,answers,hp_company:g('hp_company')};
   busyNow=true;render();restore(keep);
   try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify(body)});const j=await r.json();
     busyNow=false;
     if(!r.ok||!j.ok){err=j.error||'Something went wrong. Please try again.';if(r.status===409){delete B.time;await load();return}render();restore(keep);return}
+    if(!j.booking){err='Something went wrong. Please try again.';render();restore(keep);return}
     B={sid:B.sid,done:j.booking};render();window.scrollTo({top:0,behavior:'smooth'});
   }catch(x){busyNow=false;err='We couldn’t reach the booking system. Check your connection and try again.';render();restore(keep)}
 });
 function restore(k){for(const id in k){const x=document.getElementById(id);if(!x)continue;if(x.type==='checkbox')x.checked=k[id];else x.value=k[id]}
   document.querySelectorAll('.scale').forEach(s=>{const v=s.querySelector('input').value;s.querySelectorAll('button').forEach(b=>b.classList.toggle('on',v!==''&&b.dataset.v===v))});const e=$('.err');if(e)e.scrollIntoView({block:'center'})}
+async function fresh(){const r=await fetch(API,{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)throw 0;C=await r.json()}
+async function recheck(t,s){const v=svc();
+  document.querySelectorAll('.slots button').forEach(b=>b.disabled=true);
+  try{await fresh()}catch(e){}
+  if(!slots(s,B.date,v.mins).includes(t)){err='Sorry, '+fmtT(t)+' was just taken or blocked. Here are the times still open.';render();const e=$('.err');if(e)e.scrollIntoView({block:'center'});return}
+  B.time=t;B.stid=s;err='';render();window.scrollTo({top:0,behavior:'smooth'})}
+/* keep open times current while someone is choosing */
+setInterval(async()=>{if(!C||busyNow||document.hidden)return;if(B.sid&&(step()!==3||B.wait))return;const y=scrollY;try{await fresh();render();scrollTo(0,y)}catch(e){}},60000);
+document.addEventListener('submit',async e=>{
+  if(e.target.id!=='wf')return;e.preventDefault();
+  const g=id=>{const x=$('#'+id);return x?x.value.trim():''};
+  const keep={};document.querySelectorAll('#wf input,#wf select').forEach(x=>{if(x.id)keep[x.id]=x.type==='checkbox'?x.checked:x.value});
+  const days=[...document.querySelectorAll('.wD:checked')].map(x=>+x.value);
+  const need=[['fF','first name'],['fL','last name'],['fE','email'],['fP','mobile phone'],['fD','date of birth']].filter(([id])=>!g(id));
+  if(need.length){err='Please add your '+need.map(x=>x[1]).join(', ')+'.';render();return restore(keep)}
+  if(!days.length){err='Pick at least one day that works for you.';render();return restore(keep)}
+  busyNow=true;render();restore(keep);
+  try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify({action:'waitlist',sid:B.sid,stid:g('wT')||B.who||'any',mode:B.mode,days,time:g('wTm'),until:g('wU'),first:g('fF'),last:g('fL'),email:g('fE'),phone:g('fP'),dob:g('fD'),note:g('wN'),hp_company:g('hp_company')})});const j=await r.json();
+    busyNow=false;if(!r.ok||!j.ok){err=j.error||'Something went wrong. Please try again.';render();return restore(keep)}
+    B.waitDone=j.waitlist;err='';render();scrollTo({top:0,behavior:'smooth'})}
+  catch(x){busyNow=false;err='We couldn\u2019t reach the booking system. Check your connection and try again.';render();restore(keep)}
+});
 addEventListener('hashchange',()=>{if(!C)return;B={};readHash();render()});
 load();
 }

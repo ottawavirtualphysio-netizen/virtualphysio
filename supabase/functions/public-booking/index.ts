@@ -42,6 +42,20 @@ async function busyFor(from: string, to: string, services: Any[], buffer: number
 const publicStaff = (s: Any) => ({ id: s.id, name: s.name, title: s.title, bio: s.bio, color: s.color, photo: typeof s.photo === 'string' && s.photo.startsWith('data:image/') ? s.photo : '', shifts: s.shifts, off: s.off || [] });
 const publicService = (v: Any) => ({ id: v.id, name: v.name, cat: v.cat, mins: v.mins, price: v.price, staff: v.staff, modes: v.modes, desc: v.desc });
 
+const mode0 = (v: Any, m: string) => (v.modes.includes(m) ? m : v.modes[0]);
+// match an existing patient only on email AND date of birth, so nobody is attached to the wrong file
+async function findOrCreatePatient(b: Any, n: Any, cfg: Any, mode: string): Promise<{ p: Any; isNew: boolean } | { error: string }> {
+  const first = clip(b.first, 60), last = clip(b.last, 60), email = clip(b.email, 120).toLowerCase(), phone = clip(b.phone, 30), dob = clip(b.dob, 10), address = clip(b.address, 200);
+  if (!first || !last || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || phone.replace(/\D/g, '').length < 10 || !/^\d{4}-\d{2}-\d{2}$/.test(dob)) return { error: 'Please fill in your name, email, mobile number and date of birth.' };
+  const { data: found } = await db.from('records').select('data').eq('coll', 'patients').eq('data->>email', email).eq('data->>dob', dob).limit(1);
+  if (found && found[0]) return { p: found[0].data, isNew: false };
+  if (cfg.pol.newPatientsOnline === false) return { error: 'New patients, please call us to book your first visit.' };
+  const p = { id: 'w' + uid(), first, last, pref: '', dob, sex: '', email, phone, address: mode === 'in-home' ? address : '', emerg: '', alert: '', tags: [], remind: { email: true, sms: !!b.sms }, card: '', created: n.date, plan: null, files: [], family: '' };
+  const { error } = await db.from('records').insert({ coll: 'patients', id: p.id, data: p });
+  if (error) throw error;
+  return { p, isNew: true };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return out('ok');
   try {
@@ -65,7 +79,27 @@ Deno.serve(async (req) => {
     if (req.method !== 'POST') return out({ error: 'Method not allowed' }, 405);
 
     const b: Any = await req.json().catch(() => ({}));
-    if (b.website) return out({ ok: true }); // honeypot: bots fill hidden fields
+    if (b.hp_company) return out({ ok: false, error: 'Please try again.' }, 400); // honeypot: bots fill hidden fields
+    if (b.action === 'waitlist') {
+      const v = services.find((x: Any) => x.id === b.sid);
+      if (!v) return out({ error: 'That service is not available online. Please call us.' }, 400);
+      const stid = b.stid === 'any' || !b.stid ? 'any' : (v.staff.includes(b.stid) && staff.some((x: Any) => x.id === b.stid) ? b.stid : 'any');
+      const days = Array.isArray(b.days) ? [...new Set(b.days.map(Number).filter((d: number) => d >= 0 && d <= 6))] : [];
+      if (!days.length) return out({ error: 'Pick at least one day that works for you.' }, 400);
+      const time = ['any', 'morning', 'afternoon', 'evening'].includes(b.time) ? b.time : 'any';
+      let until = clip(b.until, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(until) || until < n.date) until = addDays(n.date, 30);
+      if (until > addDays(n.date, 120)) until = addDays(n.date, 120);
+      const pr = await findOrCreatePatient(b, n, cfg, mode0(v, b.mode));
+      if ('error' in pr) return out({ error: pr.error }, 400);
+      const p = pr.p;
+      const w = { id: 'w' + uid(), pid: p.id, sid: v.id, stid, days, time, until, note: clip(b.note, 300) + (b.mode ? (b.note ? ' · ' : '') + 'Prefers ' + (b.mode === 'virtual' ? 'video' : b.mode === 'in-home' ? 'home visit' : b.mode) : ''), notified: '', via: 'online', created: n.date };
+      const task = { id: 'w' + uid(), text: `Waitlist request: ${p.first} ${p.last} for ${v.name} (${stid === 'any' ? 'any therapist' : (staff.find((x: Any) => x.id === stid) || {}).name}), until ${until}`, due: n.date, who: stid === 'any' ? v.staff[0] : stid, done: false, pid: p.id };
+      const { error } = await db.from('records').insert([{ coll: 'waitlist', id: w.id, data: w }, { coll: 'tasks', id: task.id, data: task }]);
+      if (error) throw error;
+      await db.from('audit_log').insert({ who: 'Patient (online booking)', what: 'Joined waitlist', pid: p.id });
+      return out({ ok: true, waitlist: { service: v.name, until } });
+    }
     const v = services.find((x: Any) => x.id === b.sid);
     const s = staff.find((x: Any) => x.id === b.stid);
     if (!v || !s || !v.staff.includes(s.id)) return out({ error: 'That service is not available online. Please call us.' }, 400);
@@ -81,22 +115,12 @@ Deno.serve(async (req) => {
     const busy = await busyFor(date, date, cfg.services, Number(cfg.pol.buffer) || 0);
     if (busy.some((x) => x.stid === s.id && t < x.e && t + v.mins > x.s)) return out({ error: 'Sorry, that time was just taken. Please pick another.' }, 409);
 
-    const first = clip(b.first, 60), lastName = clip(b.last, 60), email = clip(b.email, 120).toLowerCase(), phone = clip(b.phone, 30), dob = clip(b.dob, 10);
-    const address = clip(b.address, 200);
-    if (!first || !lastName || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || phone.replace(/\D/g, '').length < 10 || !/^\d{4}-\d{2}-\d{2}$/.test(dob)) return out({ error: 'Please fill in your name, email, mobile number and date of birth.' }, 400);
-    if (mode === 'in-home' && address.length < 6) return out({ error: 'Please add the address for your home visit.' }, 400);
+    if (mode === 'in-home' && clip(b.address, 200).length < 6) return out({ error: 'Please add the address for your home visit.' }, 400);
     if (!b.consent) return out({ error: 'Please accept the consent to continue.' }, 400);
-
-    // match an existing patient only on email AND date of birth, so nobody is attached to the wrong file
-    const { data: found } = await db.from('records').select('data').eq('coll', 'patients').eq('data->>email', email).eq('data->>dob', dob).limit(1);
-    let p: Any = found && found[0] ? found[0].data : null;
-    const isNew = !p;
-    if (isNew) {
-      if (cfg.pol.newPatientsOnline === false) return out({ error: 'New patients, please call us to book your first visit.' }, 400);
-      p = { id: 'w' + uid(), first, last: lastName, pref: '', dob, sex: '', email, phone, address, emerg: '', alert: '', tags: [], remind: { email: true, sms: !!b.sms }, card: '', created: n.date, plan: null, files: [], family: '' };
-      const { error } = await db.from('records').insert({ coll: 'patients', id: p.id, data: p });
-      if (error) throw error;
-    }
+    const pr = await findOrCreatePatient(b, n, cfg, mode);
+    if ('error' in pr) return out({ error: pr.error }, 400);
+    const p = pr.p, isNew = pr.isNew;
+    const first = p.first, lastName = p.last, phone = clip(b.phone, 30), address = clip(b.address, 200);
     const changed = !isNew && (p.phone !== phone || (address && p.address !== address)) ? `Online booking gave phone ${phone}${address ? ', address ' + address : ''}` : '';
     const a = { id: 'w' + uid(), pid: p.id, sid: v.id, stid: s.id, date, start, mode, room: '', status: 'booked', inv: '', notes: [changed, clip(b.note, 500)].filter(Boolean).join(' · '), via: 'online', created: n.date, grp: '', address: mode === 'in-home' ? address : '' };
     const rows: Any[] = [{ coll: 'appts', id: a.id, data: a }];

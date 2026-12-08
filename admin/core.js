@@ -36,7 +36,7 @@ var ICONS={
 var icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]||''}</svg>`;
 
 /* ---------- clinic data (loaded from the database after sign-in) ---------- */
-function emptyD(){return{v:3,role:'',me:'',clinic:{name:'Virtual Physio',tagline:'',phone:'',email:'',address:'',color:'#1f47c8',policy:{cancelHrs:24,lateFee:0,noShowFee:0,leadHrs:12,maxDays:60,slotStep:15,buffer:15,cardRequired:false,showPrices:false,newPatientsOnline:true,text:''}},
+function emptyD(){return{v:3,role:'',me:'',clinic:{schedColor:'service',name:'Virtual Physio',tagline:'',phone:'',email:'',address:'',color:'#1f47c8',policy:{cancelHrs:24,lateFee:0,noShowFee:0,leadHrs:12,maxDays:60,slotStep:15,buffer:15,cardRequired:false,showPrices:false,newPatientsOnline:true,text:''}},
   notif:{confirm:{on:true,email:true,sms:false},reminder:{on:true,emailHrs:24,smsHrs:2},intake:{on:true},rebook:{on:false,weeks:4},payment:{on:false,days:7},review:{on:false,link:''},waitlist:{on:true},tpl:{confirm:'',reminder:'',sms:'',intake:'',rebook:'',payment:'',review:'',waitlist:''}},
   phrases:[],staff:[],rooms:[],services:[],templates:[],forms:[],packages:[],products:[],patients:[],policies:[],appts:[],charts:[],invoices:[],ppk:[],gift:[],waitlist:[],messages:[],tasks:[],outbox:[],responses:[],reviews:[],blocks:[],audit:[]}}
 var D=emptyD();
@@ -52,6 +52,15 @@ var MODE={virtual:'Video','in-home':'In home','in-person':'In clinic'};var modeL
 async function nextInvNum(){return window.SYNC?await SYNC.nextInv():'INV-'+Date.now()}
 function audit(what,pid){const e={at:nowStamp(),who:me().name+' ('+D.role+')',what,pid:pid||''};D.audit.unshift(e);if(D.audit.length>400)D.audit.length=400;if(window.SYNC)SYNC.audit(e)}
 function send(kind,ch,pid,body){D.outbox.unshift({id:uid(),at:nowStamp(),ch,to:pid,kind,body,status:'queued'})}
+/* appointment colours: by treatment (default), payer or therapist */
+var SVC_PALETTE=['#2a9d8f','#3b6fd8','#8e5bd0','#e07a5f','#c9961a','#4f9d3a','#c2477c','#5b7690'];
+function svColor(v){if(v&&v.color)return v.color;const n=((v&&v.name)||'').toLowerCase();
+  if(/\bmva\b|motor vehicle/.test(n))return'#d1477a';if(/wsib/.test(n))return'#e07a1f';if(/acupunct|needl/.test(n))return'#8e5bd0';if(/pelvic/.test(n))return'#e07a5f';if(/assess|initial/.test(n))return'#2a9d8f';if(/follow|subsequent|treatment/.test(n))return'#3b6fd8';
+  const i=Math.max(0,D.services.findIndex(x=>x.id===(v&&v.id)));return SVC_PALETTE[i%SVC_PALETTE.length]}
+var PAYER={mva:['MVA (auto insurance)','#d1477a'],wsib:['WSIB','#e07a1f'],ins:['Insurance on file','#3b6fd8'],self:['Self-pay','#7a8699']};
+function payerOf(a){const v=SV(a.sid)||{},n=(v.name||'')+' '+(v.cat||'');if(/\bmva\b|motor vehicle|auto accident/i.test(n))return'mva';if(/\bwsib\b/i.test(n))return'wsib';return D.policies.some(x=>x.pid===a.pid)?'ins':'self'}
+var colorBy=()=>D.clinic.schedColor||'service';
+function apColor(a){const m=colorBy();if(m==='staff')return(ST(a.stid)||{}).color||'#5b6676';if(m==='payer')return PAYER[payerOf(a)][1];return svColor(SV(a.sid))}
 var site=()=>String((D.clinic&&D.clinic.website)||'virtualphysio.ca').trim().replace(/^https?:\/\//,'').replace(/\/+$/,'');
 function fillTpl(t,a,extra){const p=PT(a.pid)||{},v=SV(a.sid)||{};return t.replace(/\{(\w+)\}/g,(m,k)=>({first:p.pref||p.first,service:v.name,practitioner:stName(a.stid),date:fmtD(a.date),time:fmtT(a.start||'09:00'),link:site()+'/book',...(extra||{})})[k]??m)}
 

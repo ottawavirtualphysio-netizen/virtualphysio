@@ -67,6 +67,27 @@ function openGapsToday(){
   return out;
 }
 
+/* small icons on appointment blocks (hover shows what they mean) */
+var IC={video:'<path d="M2 6h9v8H2zM11 9l5-3v8l-5-3"/>',new:'<path d="M9 2l2 5h5l-4 3 2 5-5-3-5 3 2-5-4-3h5z"/>',owing:'<path d="M10 2v16M14 5H8a3 3 0 000 6h4a3 3 0 010 6H5"/>',note:'<path d="M3 4h14v9H8l-4 3v-3H3z"/>',ins:'<path d="M3 7h14v9H3zM7 7V4h6v3"/>',form:'<path d="M5 3h10v15H5zM8 7h4M8 10h4M8 13h2"/>',chart:'<path d="M4 16l1-4 8-8 3 3-8 8zM12 5l3 3"/>'};
+function apIcons(a,st,i,ch){const L=[];
+  if(a.mode==='virtual')L.push(['video','Video visit']);
+  if(isFirstVisit(a))L.push(['new','New patient']);
+  if(D.policies.some(x=>x.pid===a.pid))L.push(['ins','Insurance on file']);
+  if(i&&invDue(i)>0)L.push(['owing','Money owing']);
+  if(a.notes)L.push(['note','Has a note']);
+  if(D.responses.some(r=>r.pid===a.pid&&r.status==='sent'))L.push(['form','Intake form not done']);
+  if(st==='arrived'&&!ch)L.push(['chart','Chart note needed']);
+  return{t:L.map(x=>x[1]),h:L.map(([k,t])=>`<svg viewBox="0 0 20 20" aria-label="${t}"><title>${t}</title>${IC[k]}</svg>`).join('')}}
+function schedLegend(cols){const m=colorBy();let items=[];
+  if(m==='service'){const ids=[...new Set(D.appts.filter(a=>cols.some(c=>c.date===a.date&&c.st.id===a.stid)).map(a=>a.sid))];const list=(ids.length?ids.map(SV):D.services).filter(Boolean);items=list.map(v=>[svColor(v),v.name])}
+  else if(m==='payer')items=Object.values(PAYER).map(([n,c])=>[c,n]);
+  else items=D.staff.filter(s=>s.bookable).map(s=>[s.color,s.name]);
+  return`<div class="legend2"><div class="lg"><b>${m==='service'?'Treatments':m==='payer'?'Payer':'Therapists'}</b>${items.map(([c,n])=>`<span><i style="background:${esc(c)}"></i>${esc(n)}</span>`).join('')}</div>
+   <div class="lg"><b>Status</b><span><i class="dot" style="background:#9aa5b5"></i>Booked</span><span><i class="dot" style="background:#2f9e44"></i>Arrived (green outline)</span><span><i class="dot" style="background:#5b6676"></i>Checked out (faded)</span><span><i class="dot" style="background:var(--coral)"></i>No-show</span></div>
+   <div class="lg"><b>Icons</b>${[['video','Video'],['new','New patient'],['ins','Insurance'],['owing','Owing'],['note','Note'],['form','Intake not done'],['chart','Chart needed']].map(([k,t])=>`<span><svg class="lgi" viewBox="0 0 20 20" aria-hidden="true">${IC[k]}</svg>${t}</span>`).join('')}</div>
+   <div class="lg lgr"><label for="colBy">Colour by</label><select id="colBy" data-act="colBy" ${D.role==='admin'?'':'disabled title="Only an admin can change this"'}><option value="service" ${m==='service'?'selected':''}>Treatment</option><option value="payer" ${m==='payer'?'selected':''}>Payer</option><option value="staff" ${m==='staff'?'selected':''}>Therapist</option></select>
+   <label class="chk" style="margin:0;font-size:13px"><input type="checkbox" data-act="toggleCancelled" ${UI.showCancelled?'checked':''}> Show cancelled</label></div></div>`}
+ACT.colBy=el=>{D.clinic.schedColor=el.value;save();render()};
 /* ---------- Schedule ---------- */
 VIEW.schedule=()=>{
   const S=UI.sched,isDay=S.view==='day';
@@ -87,8 +108,8 @@ VIEW.schedule=()=>{
       for(let m=toMin(sh.s);m<toMin(sh.e);m+=15)if(!(sh.bs&&m>=toMin(sh.bs)&&m<toMin(sh.be)))bg+=`<button class="slotbtn" style="top:${y(m)}px;height:${15*PX}px" data-act="book" data-s="${s.id}" data-d="${c.date}" data-t="${toT(m)}" aria-label="Book ${esc(s.name)} ${fmtD(c.date)} ${fmtT(toT(m))}"></button>`}
     const aps=D.appts.filter(a=>a.stid===s.id&&a.date===c.date&&(a.status!=='cancelled'||UI.showCancelled)).map(a=>{
       const v=SV(a.sid),p=PT(a.pid),h=v.mins*PX-2,st=apStage(a),i=INV(a.inv),ch=chartOf(a.id);
-      const flags=[a.mode==='virtual'?'Video':'',isFirstVisit(a)?'New':'',i&&invDue(i)>0?'Owing':'',st==='arrived'&&!ch?'Chart':''].filter(Boolean).join(' · ');
-      return`<button class="ap st-${st}" style="--c:${esc(s.color)};top:${y(toMin(a.start))}px;height:${h}px" data-act="appt" data-a="${a.id}">${h>34?`<span class="ic">${esc(flags)}</span><b>${esc(pname(p))}</b>${fmtT(a.start)} · ${esc(v.name)}`:`<b style="display:inline">${esc(pname(p))}</b> · ${fmtT(a.start)}`}</button>`}).join('');
+      const ics=apIcons(a,st,i,ch);
+      return`<button class="ap st-${st}" style="--c:${esc(apColor(a))};top:${y(toMin(a.start))}px;height:${h}px" data-act="appt" data-a="${a.id}" title="${esc(pname(p)+' · '+fmtT(a.start)+' · '+v.name+(ics.t.length?' · '+ics.t.join(', '):''))}">${h>34?`<span class="ics">${ics.h}</span><b>${esc(pname(p))}</b><span class="apl">${fmtT(a.start)} · ${esc(v.name)}</span>`:`<span class="ics">${ics.h}</span><b style="display:inline">${esc(pname(p))}</b> · ${fmtT(a.start)}`}</button>`}).join('');
     const blks=blocksFor(s.id,c.date).map(b=>{const bs=b.all?toMin(sh?sh.s:'09:00'):toMin(b.s),be=b.all?toMin(sh?sh.e:'17:00'):toMin(b.e),h=(be-bs)*PX-2;
       return`<button class="blk" style="top:${y(bs)}px;height:${h}px" data-act="openBlock" data-b="${b.id}"><b>${esc(b.reason||'Blocked')}</b>${h>30?(b.all?'All day':fmtT(b.s)+'–'+fmtT(b.e)):''}</button>`}).join('');
     const nowLine=c.date===TODAY&&nowM>lo&&nowM<hi?`<div class="now" style="top:${y(nowM)}px"></div>`:'';
@@ -105,8 +126,7 @@ VIEW.schedule=()=>{
   <div class="sched" id="schedGrid" style="grid-template-columns:62px repeat(${cols.length},minmax(${isDay?170:120}px,1fr))">
    <div class="hd" style="border-left:0;left:0;z-index:4"></div>${cols.map(c=>`<div class="hd ${c.today?'today':''}">${isDay?`<span class="dot" style="background:${esc(c.st.color)}"></span> `:''}${c.title}<small>${esc(c.sub)}</small>${waitChips(c.date,c.st.id)}</div>`).join('')}
    <div class="times" style="height:${H}px">${times}</div>${body}</div>
-  <div class="legend"><span><i style="background:var(--blueBg)"></i>Booked</span><span><i style="background:var(--warnBg)"></i>Arrived</span><span><i style="background:var(--okBg)"></i>Checked out</span><span><i style="background:var(--coralBg)"></i>No-show</span><span><i style="background:repeating-linear-gradient(135deg,var(--soft) 0 4px,transparent 4px 8px);border:1px solid var(--line)"></i>Not working</span>
-   <label class="chk" style="margin:0 0 0 auto;font-size:13px"><input type="checkbox" data-act="toggleCancelled" ${UI.showCancelled?'checked':''}> Show cancelled</label></div>`;
+  ${schedLegend(cols)}`;
 };
 VIEW.schedule.after=()=>{const g=$('#schedGrid');if(g&&!UI.schedScrolled){const S=UI.sched;let target=0;if(S.date===TODAY){const n=new Date();target=n.getHours()*60-60}
   const lo=UI.schedLo||0;g.scrollTop=Math.max(0,(target-lo)*1.25-10);UI.schedScrolled=true}};

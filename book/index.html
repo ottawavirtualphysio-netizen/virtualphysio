@@ -217,14 +217,21 @@ document.addEventListener('click',e=>{
   if(a==='sid')pick(v,el.dataset.s);
   if(a==='mode')B.mode=v;
   if(a==='who'){B.who=v;delete B.date}
-  if(a==='date'){B.date=v;render();return}
+  if(a==='date'){B.date=v;render();liveCheck();return}
   if(a==='time'){const[t,s]=v.split('|');recheck(t,s);return}
   if(a==='wait'){B.wait=true}
   if(a==='unwait'){B.wait=false}
   if(a==='again'){B=B.waitDone?{sid:B.sid,mode:B.mode,who:B.who}:{}}
   if(a==='back'){if(B.time){delete B.time}else if(B.mode&&svc().modes.length>1){delete B.mode;delete B.date}else B={}}
   render();window.scrollTo({top:0,behavior:'smooth'});
+  if(a!=='scale')liveCheck();
 });
+/* every click re-checks the schedule, so times blocked or booked by the clinic disappear right away */
+let lastSig='',checking=false;
+async function liveCheck(){if(checking||busyNow||!C)return;checking=true;
+  try{const before=JSON.stringify([C.busy,C.services,C.staff]);await fresh();const after=JSON.stringify([C.busy,C.services,C.staff]);
+    if(before!==after&&!(B.sid&&step()===4)&&!B.wait){const y=scrollY;if(B.sid&&!svc())B={};render();scrollTo(0,y)}}catch(e){}
+  checking=false}
 document.addEventListener('submit',async e=>{
   if(e.target.id!=='f')return;e.preventDefault();
   const g=id=>{const x=$('#'+id);return x?x.value.trim():''};

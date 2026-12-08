@@ -41,8 +41,8 @@ VIEW.today=()=>{
   </div>
   <div class="grid todaygrid">
    <div><div class="bar"><h2 style="margin:0" class="grow">Today's patients</h2>${me().bookable?`<div class="seg"><button class="${mine?'':'on'}" data-act="todayMine" data-v="0">Everyone</button><button class="${mine?'on':''}" data-act="todayMine" data-v="1">Mine</button></div>`:''}</div>
-   <div class="list">${list.map(a=>{const p=PT(a.pid),v=SV(a.sid),na=nextAction(a),s=ST(a.stid);
-     return`<div class="item" style="box-shadow:inset 4px 0 0 ${esc(s.color)},var(--shadow)"><div class="t">${fmtT(a.start)}</div>${av(pname(p),s.color)}<div class="m"><button class="link" data-act="appt" data-a="${a.id}">${esc(pname(p))}</button> ${stageTag(a)} ${a.mode==='virtual'?'<span class="tag">Video</span>':a.mode==='in-home'?'<span class="tag">Home visit</span>':''} ${isFirstVisit(a)?'<span class="tag t-warn">New patient</span>':''}${p.alert?` <span class="tag t-bad">${esc(p.alert)}</span>`:''}${D.responses.some(r=>r.pid===a.pid&&r.status==='complete')?` <button class="link" style="font-size:13px" data-act="viewForms" data-p="${a.pid}">Intake</button>`:''}<small>${esc(v.name)} · ${esc(s.name)}${a.room?' · '+esc((ROOM(a.room)||{}).name||''):''}${a.mode==='in-home'&&(a.address||p.address)?' · '+esc(a.address||p.address):''}</small></div><div>${na.b}</div></div>`}).join('')||`<div class="empty card"><b style="display:block;color:var(--ink);font-size:17px;margin-bottom:4px">No appointments today</b>Enjoy the breathing room, or book someone in.<div style="margin-top:12px"><button class="btn p" data-act="book" data-s="${(D.staff.find(s=>s.bookable)||{}).id||''}" data-d="${TODAY}" data-t="">New appointment</button></div></div>`}</div></div>
+   <div class="list">${todayRows(list,mine,a=>{const p=PT(a.pid),v=SV(a.sid),na=nextAction(a),s=ST(a.stid);
+     return`<div class="item" style="box-shadow:inset 4px 0 0 ${esc(s.color)},var(--shadow)"><div class="t">${fmtT(a.start)}</div>${av(pname(p),s.color)}<div class="m"><button class="link" data-act="appt" data-a="${a.id}">${esc(pname(p))}</button> ${stageTag(a)} ${a.mode==='virtual'?'<span class="tag">Video</span>':a.mode==='in-home'?'<span class="tag">Home visit</span>':''} ${isFirstVisit(a)?'<span class="tag t-warn">New patient</span>':''}${p.alert?` <span class="tag t-bad">${esc(p.alert)}</span>`:''}${D.responses.some(r=>r.pid===a.pid&&r.status==='complete')?` <button class="link" style="font-size:13px" data-act="viewForms" data-p="${a.pid}">Intake</button>`:''}<small>${esc(v.name)} · ${esc(s.name)}${a.room?' · '+esc((ROOM(a.room)||{}).name||''):''}${a.mode==='in-home'&&(a.address||p.address)?' · '+esc(a.address||p.address):''}</small></div><div>${na.b}</div></div>`})||`<div class="empty card"><b style="display:block;color:var(--ink);font-size:17px;margin-bottom:4px">No appointments today</b>Enjoy the breathing room, or book someone in.<div style="margin-top:12px"><button class="btn p" data-act="book" data-s="${(D.staff.find(s=>s.bookable)||{}).id||''}" data-d="${TODAY}" data-t="">New appointment</button></div></div>`}</div></div>
    <div>
     <div class="card"><h3>Needs attention</h3>
      ${unsigned.length&&can('chart')?`<p><button class="link" data-act="go" data-r="charts">${unsigned.length} chart note${unsigned.length>1?'s':''} to sign</button></p>`:''}
@@ -88,6 +88,27 @@ function schedLegend(cols){const m=colorBy();let items=[];
    <div class="lg lgr"><label for="colBy">Colour by</label><select id="colBy" data-act="colBy" ${D.role==='admin'?'':'disabled title="Only an admin can change this"'}><option value="service" ${m==='service'?'selected':''}>Treatment</option><option value="payer" ${m==='payer'?'selected':''}>Payer</option><option value="staff" ${m==='staff'?'selected':''}>Therapist</option></select>
    <label class="chk" style="margin:0;font-size:13px"><input type="checkbox" data-act="toggleCancelled" ${UI.showCancelled?'checked':''}> Show cancelled</label></div></div>`}
 ACT.colBy=el=>{D.clinic.schedColor=el.value;save();render()};
+
+/* Today list: appointments plus open time and blocked time between them, per therapist */
+function todayRows(list,mine,item){
+  const nowM=new Date().getHours()*60+new Date().getMinutes(),step=+D.clinic.policy.slotStep||15;
+  const people=D.staff.filter(s=>s.bookable&&(!mine||s.id===D.me)&&s.shifts[dow(TODAY)]&&!s.off.includes(TODAY));
+  const multi=people.length>1,rows=list.map(a=>({t:toMin(a.start),k:0,h:item(a)}));
+  const fmtLen=m=>m>=60?Math.floor(m/60)+' h'+(m%60?' '+(m%60)+' min':''):m+' min';
+  people.forEach(s=>{const sh=s.shifts[dow(TODAY)];let busy=D.appts.filter(a=>a.stid===s.id&&a.date===TODAY&&apLive(a)&&a.status!=='noshow').map(a=>[toMin(a.start),apEnd(a),'a']);
+    blocksFor(s.id,TODAY).forEach(b=>busy.push(b.all?[toMin(sh.s),toMin(sh.e),'b',b]:[toMin(b.s),toMin(b.e),'b',b]));
+    if(sh.bs&&sh.be)busy.push([toMin(sh.bs),toMin(sh.be),'b',{reason:'Break'}]);
+    busy.sort((x,y)=>x[0]-y[0]);
+    busy.filter(x=>x[2]==='b'&&x[1]>nowM).forEach(([b0,b1,,b])=>rows.push({t:b0,k:1,h:`<div class="item gaprow blkrow"><div class="t">${fmtT(toT(b0))}</div><div class="gapic"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M7 4v12M13 4v12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></div><div class="m"><b>${esc(b.reason||'Blocked')}</b>${multi?` · ${esc(s.name)}`:''}<small>${fmtT(toT(b0))}–${fmtT(toT(b1))}</small></div><div></div></div>`}));
+    let cur=Math.max(toMin(sh.s),nowM-(nowM%step)+(nowM%step?step:0)),end=toMin(sh.e);
+    const add=(g0,g1)=>{if(g1-g0<step)return;const free=freeSlots(s.id,TODAY,step).filter(t=>toMin(t)>=g0&&toMin(t)<g1);if(!free.length)return;
+      const wl=waitMatches(TODAY,toT(g0),g1-g0,s.id).length;
+      rows.push({t:g0,k:2,h:`<div class="item gaprow"><div class="t">${fmtT(toT(g0))}</div><div class="gapic">+</div><div class="m"><b>Open · ${fmtLen(g1-g0)}</b>${multi?` · ${esc(s.name)}`:''}<small>${fmtT(toT(g0))}–${fmtT(toT(g1))}${wl?` · <button class="link" data-act="gapWait" data-s="${s.id}" data-t="${toT(g0)}" data-m="${g1-g0}">${wl} on the waitlist could fit</button>`:''}</small></div><div class="gapbtns"><button class="btn s p" data-act="book" data-s="${s.id}" data-d="${TODAY}" data-t="${toT(g0)}">Book</button><button class="btn s" data-act="gapBlock" data-s="${s.id}" data-t="${toT(g0)}" data-e="${toT(g1)}">Block</button></div></div>`})};
+    busy.forEach(([b0,b1])=>{if(b1<=cur)return;if(b0>cur)add(cur,Math.min(b0,end));cur=Math.max(cur,b1)});
+    if(cur<end)add(cur,end)});
+  return rows.sort((x,y)=>x.t-y.t||x.k-y.k).map(r=>r.h).join('')}
+ACT.gapBlock=el=>{const{s,t,e}=el.dataset;bookDrawer({kind:'block',stid:s,date:TODAY,start:t,bs:t,be:e})};
+ACT.gapWait=el=>{const{s,t,m}=el.dataset;waitlistOffer(TODAY,t,s,+m,'')};
 /* ---------- Schedule ---------- */
 VIEW.schedule=()=>{
   const S=UI.sched,isDay=S.view==='day';
@@ -207,7 +228,7 @@ ACT.book=el=>bookDrawer({stid:el.dataset.s,date:el.dataset.d||UI.sched.date,star
 ACT.bookNext=el=>{const a=AP(el.dataset.a);bookDrawer({stid:a.stid,date:addDays(a.date>=TODAY?a.date:TODAY,7),start:a.start,pid:a.pid,sid:a.sid==='v1'?'v2':a.sid,mode:a.mode})};
 ACT.reschedule=el=>{const a=AP(el.dataset.a);bookDrawer({stid:a.stid,date:a.date,start:a.start,pid:a.pid,sid:a.sid,mode:a.mode,resched:a.id})};
 function bookDrawer(o){
-  UI.bk={kind:o.kind||'appt',bs:'',be:'',reason:'Break',all:false,stid:o.stid||D.staff.find(s=>s.bookable).id,date:o.date||TODAY,start:o.start||'',pid:o.pid||'',sid:o.sid||'',mode:o.mode||'',resched:o.resched||'',newPt:false,rep:'none',repN:6};
+  UI.bk={kind:o.kind||'appt',bs:o.bs||'',be:o.be||'',reason:'Break',all:false,stid:o.stid||D.staff.find(s=>s.bookable).id,date:o.date||TODAY,start:o.start||'',pid:o.pid||'',sid:o.sid||'',mode:o.mode||'',resched:o.resched||'',newPt:false,rep:'none',repN:6};
   const B=UI.bk;if(!B.sid||!SV(B.sid).staff.includes(B.stid))B.sid=(D.services.find(v=>v.staff.includes(B.stid))||D.services[0]).id;
   if(!B.mode||!SV(B.sid).modes.includes(B.mode))B.mode=SV(B.sid).modes[0];
   drawBook();

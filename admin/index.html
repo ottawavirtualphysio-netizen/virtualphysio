@@ -343,6 +343,13 @@ td .av{width:32px;height:32px;font-size:12px;display:inline-grid;vertical-align:
 .legend2 i{width:12px;height:12px;border-radius:3px;display:inline-block}.legend2 i.dot{width:9px;height:9px;border-radius:50%}
 .legend2 .lgi{width:14px;height:14px;fill:none;stroke:var(--mute);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .legend2 .lgr{margin-left:auto;gap:8px}.legend2 .lgr label{margin:0;font-size:13px}.legend2 select{height:32px;width:auto;padding:0 8px}
+.gaprow{background:transparent!important;box-shadow:none!important;border:1.5px dashed #c9d3e3!important;padding:9px 14px!important}
+.gaprow .t{color:var(--mute);font-weight:600}
+.gaprow .m b{color:#2f7d32;font-size:14.5px}.gaprow .m small{display:block;color:var(--mute)}
+.gapic{width:40px;height:40px;flex:none;border-radius:50%;display:grid;place-items:center;background:#e8f5e9;color:#2f7d32;font-size:20px;font-weight:700}
+.gapbtns{display:flex;gap:6px}
+.blkrow{border-style:solid!important;border-color:var(--line)!important;background:repeating-linear-gradient(135deg,var(--soft,#f3f5f9) 0 6px,transparent 6px 12px)!important}
+.blkrow .gapic{background:#eef1f6;color:var(--mute);font-size:15px}.blkrow .m b{color:var(--ink)}
 input.swatch{height:40px;padding:3px;width:64px;cursor:pointer}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -359,15 +366,15 @@ input.swatch{height:40px;padding:3px;width:64px;cursor:pointer}
 <div class="scrim" id="scrim" data-act="closeDrawer"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true"></aside>
 <div class="toast" id="toast" role="status"></div>
-<script src="vendor/supabase.js?v=20261208m"></script>
-<script src="core.js?v=20261208m"></script>
-<script src="schedule.js?v=20261208m"></script>
-<script src="clinical.js?v=20261208m"></script>
-<script src="money.js?v=20261208m"></script>
-<script src="comms.js?v=20261208m"></script>
-<script src="setup.js?v=20261208m"></script>
-<script src="portal.js?v=20261208m"></script>
-<script src="sync.js?v=20261208m"></script>
-<script src="app.js?v=20261208m"></script>
+<script src="vendor/supabase.js?v=20261208n"></script>
+<script src="core.js?v=20261208n"></script>
+<script src="schedule.js?v=20261208n"></script>
+<script src="clinical.js?v=20261208n"></script>
+<script src="money.js?v=20261208n"></script>
+<script src="comms.js?v=20261208n"></script>
+<script src="setup.js?v=20261208n"></script>
+<script src="portal.js?v=20261208n"></script>
+<script src="sync.js?v=20261208n"></script>
+<script src="app.js?v=20261208n"></script>
 </body>
 </html>

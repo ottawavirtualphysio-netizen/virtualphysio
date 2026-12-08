@@ -27,7 +27,7 @@ input[type=checkbox]{width:22px;height:22px;padding:0;flex:none;accent-color:var
 h1{font-size:clamp(24px,4vw,30px);line-height:1.15;margin:0 0 4px}
 h2{font-size:18px;margin:22px 0 10px}
 .sub{color:var(--mute);margin:0}
-.steps{display:flex;gap:6px;margin:16px 0 6px}.steps span{flex:1;font-size:12.5px;color:var(--mute);border-top:4px solid var(--line);padding-top:5px}
+.steps{display:flex;gap:8px;margin:16px 0 6px}.steps span{overflow-wrap:anywhere}.steps span{flex:1;font-size:12.5px;color:var(--mute);border-top:4px solid var(--line);padding-top:5px}
 .steps span.on{border-color:var(--blue);color:var(--blue);font-weight:700}.steps span.done{border-color:var(--ok);color:var(--ok)}
 .opts{display:grid;gap:10px}
 .opt{display:flex;gap:14px;align-items:center;width:100%;text-align:left;padding:15px 16px;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer;min-height:52px}
@@ -94,24 +94,26 @@ function slots(stid,date,mins){
 }
 const svc=()=>C.services.find(v=>v.id===B.sid);
 function whoFor(v){return v.staff.filter(id=>C.staff.some(s=>s.id===id))}
-function step(){return B.done?5:!B.sid?1:!B.mode?2:!B.time?3:4}
+function step(){return B.done?6:!B.sid?1:!B.mode?2:!B.who?3:!B.time?4:5}
 function render(){
-  const st=step(),labels=['Service','Visit type','Time','Your details'];
+  const st=step(),labels=['Service','Visit type','Therapist','Time','Details'];
   let h='';
-  if(st<5)h+=`<h1>${['','What would you like to book?','How would you like to be seen?','Pick a day and time','Almost done'][st]}</h1><div class="steps">${labels.map((l,i)=>`<span class="${i+1<st?'done':i+1===st?'on':''}">${l}</span>`).join('')}</div>${st>1?'<button class="btn s" data-a="back" style="margin-top:8px">‹ Back</button>':''}`;
+  if(st<6)h+=`<h1>${['','What would you like to book?','How would you like to be seen?','Who would you like to see?','Pick a day and time','Almost done'][st]}</h1><div class="steps">${labels.map((l,i)=>`<span class="${i+1<st?'done':i+1===st?'on':''}">${l}</span>`).join('')}</div>${st>1?'<button class="btn s" data-a="back" style="margin-top:8px">‹ Back</button>':''}`;
   if(st===1){if(!C.services.length)h+='<p class="note">No services are open for online booking right now. Please contact us.</p>';
     const cats=[...new Set(C.services.map(v=>v.cat||''))];
     h+=cats.map(c=>`${cats.length>1&&c?`<h2>${esc(c)}</h2>`:''}<div class="opts" style="margin-top:12px">${C.services.filter(v=>(v.cat||'')===c).map(v=>`<button class="opt" data-a="sid" data-v="${esc(v.id)}"><span class="m"><b>${esc(v.name)}</b><small>${esc(v.desc||'')}</small></span><span class="r">${v.price>0?`<b style="color:var(--ink)">${money(v.price)}</b>`:''}${v.mins} min</span></button>`).join('')}</div>`).join('')}
   if(st===2){const v=svc();h+=`<div class="seg" style="margin-top:14px">${v.modes.map(m=>`<button class="opt" data-a="mode" data-v="${esc(m)}"><span class="m"><b>${esc((MODE[m]||[m])[0])}</b><small>${esc((MODE[m]||['',''])[1])}</small></span></button>`).join('')}</div>`}
   if(st===3){const v=svc(),who=whoFor(v);
+    h+=`<div class="opts" style="margin-top:14px">${who.length>1?`<button class="opt" data-a="who" data-v="any"><span class="m"><b>First available</b><small>The soonest opening with any of our therapists</small></span></button>`:''}${who.map(id=>{const s=C.staff.find(x=>x.id===id);return`<button class="opt" data-a="who" data-v="${esc(id)}"><span class="av" style="width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;flex:none;background:${esc(s.color||'#1f47c8')}">${esc((s.name||'?').split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase())}</span><span class="m"><b>${esc(s.name)}</b><small>${esc(s.title||'')}${s.bio?' · '+esc(s.bio):''}</small></span></button>`}).join('')}</div>`}
+  if(st===4){const v=svc(),who=B.who==='any'?whoFor(v):[B.who];
     const days=[...Array(Math.min(+C.policy.maxDays||60,60))].map((_,i)=>addDays(C.now.date,i));
     const has=d=>who.some(s=>slots(s,d,v.mins).length);
     if(!B.date||!has(B.date))B.date=days.find(has)||'';
     if(!B.date)h+='<p class="note">No open times in the coming weeks. Please contact us and we\'ll find you a time.</p>';
     else{const map={};who.forEach(s=>slots(s,B.date,v.mins).forEach(t=>{(map[t]=map[t]||[]).push(s)}));const ts=Object.keys(map).sort();
       h+=`<div class="days" style="margin-top:14px">${days.map(d=>{const ok=has(d);return`<button class="${d===B.date?'on':''}" data-a="date" data-v="${d}" ${ok?'':'disabled'} aria-label="${fmtD(d)}"><small>${fmtD(d,{weekday:'short'})}</small><b>${+d.slice(8)}</b><small>${fmtD(d,{month:'short'})}</small></button>`}).join('')}</div>
-      <h2>${fmtD(B.date)}</h2>${[['Morning',t=>toMin(t)<720],['Afternoon',t=>toMin(t)>=720&&toMin(t)<1020],['Evening',t=>toMin(t)>=1020]].map(([l,f])=>{const g=ts.filter(f);return g.length?`<p class="sub" style="margin-top:12px;font-weight:600">${l}</p><div class="slots">${g.map(t=>`<button data-a="time" data-v="${t}|${esc(map[t][0])}">${fmtT(t)}</button>`).join('')}</div>`:''}).join('')}`}}
-  if(st===4){const v=svc(),s=C.staff.find(x=>x.id===B.stid),f=C.form;
+      <h2>${fmtD(B.date)}${B.who!=='any'?' · '+esc((C.staff.find(x=>x.id===B.who)||{}).name||''):''}</h2>${[['Morning',t=>toMin(t)<720],['Afternoon',t=>toMin(t)>=720&&toMin(t)<1020],['Evening',t=>toMin(t)>=1020]].map(([l,f])=>{const g=ts.filter(f);return g.length?`<p class="sub" style="margin-top:12px;font-weight:600">${l}</p><div class="slots">${g.map(t=>`<button data-a="time" data-v="${t}|${esc(map[t][0])}">${fmtT(t)}</button>`).join('')}</div>`:''}).join('')}`}}
+  if(st===5){const v=svc(),s=C.staff.find(x=>x.id===B.stid),f=C.form;
     h+=`<div class="sum" style="margin-top:14px"><div class="m"><b>${esc(v.name)}</b><br>${fmtD(B.date)} at ${fmtT(B.time)}<br>${esc(s.name)} · ${esc((MODE[B.mode]||[B.mode])[0])}${v.price>0?' · '+money(v.price)+', paid after your visit':''}</div><button class="btn s" data-a="time" data-v="">Change</button></div>
     <form id="f" novalidate><input class="hp" name="website" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
     <h2>Your details</h2><div class="row"><div><label for="fF">First name</label><input id="fF" required autocomplete="given-name"></div><div><label for="fL">Last name</label><input id="fL" required autocomplete="family-name"></div></div>
@@ -124,7 +126,7 @@ function render(){
     ${C.policy.text?`<div class="note">${esc(C.policy.text)}</div>`:''}
     ${err?`<div class="err" role="alert">${esc(err)}</div>`:''}
     <div style="margin-top:18px"><button class="btn p big" type="submit" ${busyNow?'disabled':''}>${busyNow?'Booking…':'Confirm booking'}</button></div></form>`}
-  if(st===5){const b=B.done;h+=`<div class="done"><div class="tick">✓</div><h1>You're booked!</h1><p style="font-size:18px">${esc(b.service)} with ${esc(b.practitioner)}<br><b>${fmtD(b.date)} at ${fmtT(b.start)}</b><br>${esc((MODE[b.mode]||[b.mode])[0])}</p>
+  if(st===6){const b=B.done;h+=`<div class="done"><div class="tick">✓</div><h1>You're booked!</h1><p style="font-size:18px">${esc(b.service)} with ${esc(b.practitioner)}<br><b>${fmtD(b.date)} at ${fmtT(b.start)}</b><br>${esc((MODE[b.mode]||[b.mode])[0])}</p>
     <p class="sub">${b.mode==='virtual'?'We’ll send you the video link before your visit.':b.mode==='in-home'?'Your physiotherapist will come to the address you gave.':''} Need to change it? Contact us at least ${+C.policy.cancelHrs||24} hours before.</p>
     <p style="margin-top:20px"><a class="btn" href="/">Back to website</a></p></div>`}
   $('#app').innerHTML=h;
@@ -138,11 +140,12 @@ function qInput(q){const id='q_'+esc(q.id);
 document.addEventListener('click',e=>{
   const el=e.target.closest('[data-a]');if(!el)return;const a=el.dataset.a,v=el.dataset.v;err='';
   if(a==='scale'){const box=el.parentNode;box.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el));box.querySelector('input').value=v;return}
-  if(a==='sid'){B={sid:v};const m=svc().modes;if(m.length===1)B.mode=m[0]}
+  if(a==='sid'){B={sid:v};const m=svc().modes;if(m.length===1)B.mode=m[0];const w=whoFor(svc());if(w.length===1)B.who=w[0]}
   if(a==='mode')B.mode=v;
+  if(a==='who'){B.who=v;delete B.date}
   if(a==='date'){B.date=v;render();return}
   if(a==='time'){if(!v)delete B.time;else{const[t,s]=v.split('|');B.time=t;B.stid=s}}
-  if(a==='back'){if(B.time)delete B.time;else if(B.mode&&svc().modes.length>1){delete B.mode;delete B.date}else B={}}
+  if(a==='back'){if(B.time)delete B.time;else if(B.who&&whoFor(svc()).length>1){delete B.who;delete B.date}else if(B.mode&&svc().modes.length>1){delete B.mode;delete B.who;delete B.date}else B={}}
   render();window.scrollTo({top:0,behavior:'smooth'});
 });
 document.addEventListener('submit',async e=>{

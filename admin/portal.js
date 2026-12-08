@@ -42,7 +42,7 @@ VIEW.booking=()=>{
     <p class="sub">We've emailed your confirmation. You'll get a reminder ${D.notif.reminder.emailHrs} hours before. Change or cancel anytime in your patient portal.</p>
     <div class="bar" style="justify-content:center"><button class="btn" data-act="pbAgain">Book another</button><button class="btn" data-act="toPortal" data-p="${a.pid}">Open patient portal</button><button class="btn p" data-act="toSched" data-d="${a.date}">Staff view: see it on the schedule</button></div></div>`}
   const labels=['Service','Practitioner','Time','Your details'];
-  return`<div class="pub"><p class="hint" style="margin:0">Patient view · this is the booking page on virtualphysio.ca</p>${brand()}
+  return`<div class="pub"><p class="hint" style="margin:0">Patient view · this is the booking page on ${esc(site())}</p>${brand()}
    ${step<5?`<div class="steps">${labels.map((l,i)=>`<span class="${i+1<step?'done':i+1===step?'on':''}">${l}</span>`).join('')}</div>${step>1?'<button class="btn s" data-act="pbBack" style="margin-top:8px">‹ Back</button>':''}`:''}${body}</div>`;
 };
 function qInput(q,val){const id='q_'+q.id;

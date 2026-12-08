@@ -36,7 +36,7 @@ var ICONS={
 var icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]||''}</svg>`;
 
 /* ---------- clinic data (loaded from the database after sign-in) ---------- */
-function emptyD(){return{v:3,role:'',me:'',clinic:{name:'Virtual Physio',tagline:'',phone:'',email:'',address:'',color:'#1f47c8',policy:{cancelHrs:24,lateFee:0,noShowFee:0,leadHrs:12,maxDays:60,slotStep:15,buffer:15,cardRequired:false,newPatientsOnline:true,text:''}},
+function emptyD(){return{v:3,role:'',me:'',clinic:{schedColor:'service',name:'Virtual Physio',tagline:'',phone:'',email:'',address:'',color:'#1f47c8',policy:{cancelHrs:24,lateFee:0,noShowFee:0,leadHrs:12,maxDays:60,slotStep:15,buffer:15,cardRequired:false,showPrices:false,newPatientsOnline:true,text:''}},
   notif:{confirm:{on:true,email:true,sms:false},reminder:{on:true,emailHrs:24,smsHrs:2},intake:{on:true},rebook:{on:false,weeks:4},payment:{on:false,days:7},review:{on:false,link:''},waitlist:{on:true},tpl:{confirm:'',reminder:'',sms:'',intake:'',rebook:'',payment:'',review:'',waitlist:''}},
   phrases:[],staff:[],rooms:[],services:[],templates:[],forms:[],packages:[],products:[],patients:[],policies:[],appts:[],charts:[],invoices:[],ppk:[],gift:[],waitlist:[],messages:[],tasks:[],outbox:[],responses:[],reviews:[],blocks:[],audit:[]}}
 var D=emptyD();
@@ -52,7 +52,31 @@ var MODE={virtual:'Video','in-home':'In home','in-person':'In clinic'};var modeL
 async function nextInvNum(){return window.SYNC?await SYNC.nextInv():'INV-'+Date.now()}
 function audit(what,pid){const e={at:nowStamp(),who:me().name+' ('+D.role+')',what,pid:pid||''};D.audit.unshift(e);if(D.audit.length>400)D.audit.length=400;if(window.SYNC)SYNC.audit(e)}
 function send(kind,ch,pid,body){D.outbox.unshift({id:uid(),at:nowStamp(),ch,to:pid,kind,body,status:'queued'})}
-function fillTpl(t,a,extra){const p=PT(a.pid)||{},v=SV(a.sid)||{};return t.replace(/\{(\w+)\}/g,(m,k)=>({first:p.pref||p.first,service:v.name,practitioner:stName(a.stid),date:fmtD(a.date),time:fmtT(a.start||'09:00'),link:'virtualphysio.ca/book',...(extra||{})})[k]??m)}
+/* appointment colours: by treatment (default), payer or therapist */
+var SVC_PALETTE=['#2a9d8f','#3b6fd8','#8e5bd0','#e07a5f','#c9961a','#4f9d3a','#c2477c','#5b7690'];
+function svColor(v){if(v&&v.color)return v.color;const n=((v&&v.name)||'').toLowerCase();
+  if(/\bmva\b|motor vehicle/.test(n))return'#d1477a';if(/wsib/.test(n))return'#e07a1f';if(/acupunct|needl/.test(n))return'#8e5bd0';if(/pelvic/.test(n))return'#e07a5f';if(/assess|initial/.test(n))return'#2a9d8f';if(/follow|subsequent|treatment/.test(n))return'#3b6fd8';
+  const i=Math.max(0,D.services.findIndex(x=>x.id===(v&&v.id)));return SVC_PALETTE[i%SVC_PALETTE.length]}
+var PAYER={mva:['MVA (auto insurance)','#d1477a'],wsib:['WSIB','#e07a1f'],ins:['Insurance on file','#3b6fd8'],self:['Self-pay','#7a8699']};
+function payerOf(a){const v=SV(a.sid)||{},n=(v.name||'')+' '+(v.cat||'');if(/\bmva\b|motor vehicle|auto accident/i.test(n))return'mva';if(/\bwsib\b/i.test(n))return'wsib';return D.policies.some(x=>x.pid===a.pid)?'ins':'self'}
+var colorBy=()=>D.clinic.schedColor||'service';
+function apColor(a){const m=colorBy();if(m==='staff')return(ST(a.stid)||{}).color||'#5b6676';if(m==='payer')return PAYER[payerOf(a)][1];return svColor(SV(a.sid))}
+/* staff emails about schedule changes. No patient name or health details, only the time and visit type. */
+var STAFF_EV={online:'New booking made online by a patient',staff:'New booking made by staff',resched:'Appointment moved',cancel:'Appointment cancelled'};
+var STAFF_EV_DEF={t:{online:true,staff:true,resched:true,cancel:true},c:{online:true,staff:false,resched:false,cancel:false}};
+function staffEv(who,ev){const m=(((D.notif||{}).staff||{}).ev||{})[who]||{};return m[ev]!==undefined?!!m[ev]:STAFF_EV_DEF[who][ev]}
+function staffNotify(kind,list,old){const ev=kind==='book'?'staff':kind;list=[].concat(list).filter(Boolean);if(!list.length)return;
+  const a=list[0],v=SV(a.sid)||{},when=x=>fmtD(x.date,{weekday:'short',month:'short',day:'numeric'})+' at '+fmtT(x.start),by=me().name+(D.role==='frontdesk'?' (front desk)':'');
+  const what=`${v.name||'Appointment'} (${modeLabel(a.mode)}, ${v.mins||''} min)`,more=list.length>1?` (${list.length} visits)`:'';
+  const head={book:'New booking',resched:'Appointment moved',cancel:'Appointment cancelled'}[kind];
+  const body=who=>`${head} for ${who}: ${when(a)}${more}. ${what}.${kind==='resched'&&old?` Was ${when(old)}${old.stid!==a.stid?' with '+stName(old.stid):''}.`:''}\n${kind==='cancel'?'Cancelled':kind==='resched'?'Moved':'Booked'} by ${by}.\n\nOpen the admin to see the details: ${site()}/admin/`;
+  const q=(toStaff,who)=>D.outbox.unshift({id:uid(),at:nowStamp(),ch:'Email',to:'',toStaff,kind:'Staff · '+head,subject:`${head}: ${when(a)}`,body:body(who),status:'queued'});
+  const ids=[...new Set([a.stid,old&&old.stid].filter(Boolean))];
+  if(staffEv('t',ev))ids.forEach(id=>{const s=ST(id);if(s&&s.email&&s.notify!==false&&id!==D.me)q(id,s.name)});
+  const inbox=String(D.clinic.email||(D.mail||{}).user||'').toLowerCase(),mine=String(me().email||'').toLowerCase();
+  if(staffEv('c',ev)&&!(inbox&&mine&&inbox===mine))q('clinic',stName(a.stid))}
+var site=()=>String((D.clinic&&D.clinic.website)||'virtualphysio.ca').trim().replace(/^https?:\/\//,'').replace(/\/+$/,'');
+function fillTpl(t,a,extra){const p=PT(a.pid)||{},v=SV(a.sid)||{};return t.replace(/\{(\w+)\}/g,(m,k)=>({first:p.pref||p.first,service:v.name,practitioner:stName(a.stid),date:fmtD(a.date),time:fmtT(a.start||'09:00'),link:site()+'/book',...(extra||{})})[k]??m)}
 
 /* invoices */
 var invPaid=i=>i.pays.reduce((s,p)=>s+p.amt,0);
@@ -98,14 +122,19 @@ function clash(stid,date,start,mins,ignore){
 
 /* ---------- UI plumbing ---------- */
 var ACT={},VIEW={},UI={route:'today',drawer:null};
-function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)}
+function toast(m,ms){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',ms||2600)}
 function drawer(title,body,foot,wide){
   const d=$('#drawer');d.classList.toggle('wide',!!wide);
   d.innerHTML=`<div class="dh"><h2>${title}</h2><button class="btn s" data-act="closeDrawer">Close</button></div><div class="db">${body}</div>${foot?`<div class="df">${foot}</div>`:''}`;
   d.classList.add('on');$('#scrim').classList.add('on');d.scrollTop=0;
 }
 ACT.closeDrawer=()=>{$('#drawer').classList.remove('on');$('#scrim').classList.remove('on');UI.drawer=null;if(UI.pendingRender){UI.pendingRender=false;render()}};
-var NOTSENT='<div class="livenote">Emails and texts are not being sent yet. They are listed here so you can see what will go out once an email and SMS service is connected.</div>';
+function mailOn(){const m=D.mail;return !!(m&&(m.configured||m.active)&&!m.error)}
+function notSent(){const m=D.mail||{};
+  if(m.error)return`<div class="livenote" style="border-color:var(--coral);background:var(--coralBg);color:var(--ink)"><b>Emails have stopped.</b> ${esc(m.error)}</div>`;
+  if(mailOn())return`<div class="livenote" style="border-color:var(--ok);background:var(--okBg);color:var(--ink)"><b>Emails are on.</b> Confirmations, reminders and receipts go out from ${esc(m.user||'your Gmail')} within a few minutes. Texts are not connected, so text messages are skipped.</div>`;
+  return'<div class="livenote">Emails and texts are not being sent yet. They are listed here so you can see what will go out once email is switched on.</div>'}
+Object.defineProperty(window,'NOTSENT',{get:notSent,configurable:true});
 var drawerOpen=()=>$('#drawer').classList.contains('on');
 function av(name,color){return`<span class="av" style="background:${esc(color||'#5b6676')}">${esc(initials(name))}</span>`}
 function ptOptions(sel){return D.patients.slice().sort((a,b)=>pname(a).localeCompare(pname(b))).map(p=>`<option value="${p.id}" ${p.id===sel?'selected':''}>${esc(pname(p))} · ${esc(p.phone)}</option>`).join('')}

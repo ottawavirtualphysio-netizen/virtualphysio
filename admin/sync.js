@@ -16,15 +16,27 @@ var SYNC=(()=>{
 
   /* ---------- auth screens ---------- */
   const box=()=>$('#auth');
-  function screen(html){$('.shell').style.display='none';box().style.display='grid';box().innerHTML=`<div class="authcard"><div class="logo" style="padding:0 0 14px"><i></i><span>Virtual Physio · Clinic</span></div>${html}</div>`;const f=box().querySelector('input');if(f)f.focus()}
+  /* sign-in branding: change these three for another clinic's copy */
+  const BRAND={name:'Virtual Physio',logo:'/Logo.png',site:'/'};
+  function screen(html){$('.shell').style.display='none';box().style.display='grid';
+    box().innerHTML=`<aside class="authside"><div class="authbrand"><span class="authlogo"><img src="${BRAND.logo}" alt=""></span><b>${esc(BRAND.name)}</b></div>
+      <div class="authpitch"><h2>Your clinic, in one place.</h2><p>Schedule, online booking, charting and billing for the ${esc(BRAND.name)} team.</p>
+      <ul><li><i>✓</i>Patient records stay encrypted and in Canada</li><li><i>✓</i>Two-step verification on every account</li><li><i>✓</i>Automatic sign-out after 15 minutes idle</li></ul></div>
+      <p class="authfoot">© ${new Date().getFullYear()} ${esc(BRAND.name)} · <a href="${BRAND.site}">Back to website</a></p></aside>
+      <main class="authmain"><div class="authcard"><div class="authbrand mob"><span class="authlogo"><img src="${BRAND.logo}" alt=""></span><b>${esc(BRAND.name)}</b></div>${html}
+      <p class="authsecure"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4zm0 10.9h7c-.5 4.1-3.3 7.8-7 8.9v-8.9H5V6.3l7-3.1v8.7z"/></svg> Secure staff area. Your connection is encrypted.</p></div></main>`;
+    box().querySelectorAll('input[type=password]').forEach(i=>{const w=document.createElement('div');w.className='pwwrap';i.parentNode.insertBefore(w,i);w.appendChild(i);
+      const b=document.createElement('button');b.type='button';b.className='pweye';b.textContent='Show';b.setAttribute('aria-label','Show password');
+      b.onclick=()=>{const s=i.type==='password';i.type=s?'text':'password';b.textContent=s?'Hide':'Show';b.setAttribute('aria-label',s?'Hide password':'Show password')};w.appendChild(b)});
+    const f=box().querySelector('input');if(f)f.focus()}
   const msg=(t,bad)=>{const m=$('#authMsg');if(m){m.textContent=t;m.className='note'+(bad?' warn':'');m.style.display=t?'block':'none'}};
   function showLogin(note){
-    screen(`<h1>Staff sign in</h1><p class="sub">For Virtual Physio staff only.</p>
+    screen(`<h1>Welcome back</h1><p class="sub">Sign in to your staff account.</p>
      <form id="loginF"><label for="lE">Email</label><input id="lE" type="email" autocomplete="username" required>
      <label for="lP">Password</label><input id="lP" type="password" autocomplete="current-password" required>
      <div id="authMsg" class="note" style="display:none;margin-top:12px"></div>
      <button class="btn p big" style="width:100%;margin-top:16px" type="submit">Sign in</button></form>
-     <p style="text-align:center"><button class="link" id="forgot">Forgot password?</button></p>`);
+     <p style="text-align:center;margin-bottom:0"><button class="link" id="forgot">Forgot your password?</button></p>`);
     if(note)msg(note);
     $('#loginF').onsubmit=async e=>{e.preventDefault();msg('Signing in…');
       const{error}=await sb.auth.signInWithPassword({email:$('#lE').value.trim(),password:$('#lP').value});
@@ -58,7 +70,7 @@ var SYNC=(()=>{
     $('#mfaF').onsubmit=async e=>{e.preventDefault();const{error}=await sb.auth.mfa.challengeAndVerify({factorId:en.id,code:$('#mc').value.trim()});if(error)return msg('That code did not work. Check the time on your phone and try the newest code.',true);afterAuth()};
   }
   function showChallenge(fid){
-    screen(`<h1>Enter your code</h1><p class="sub">Open your authenticator app and type the 6-digit code for Virtual Physio.</p>
+    screen(`<h1>Enter your code</h1><p class="sub">Open your authenticator app and type the 6-digit code for ${esc(BRAND.name)}.</p>
      <form id="mfaF"><label for="mc">Code</label><input id="mc" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
      <div id="authMsg" class="note" style="display:none;margin-top:12px"></div><button class="btn p big" style="width:100%;margin-top:16px" type="submit">Continue</button></form>
      <p style="text-align:center"><button class="link" id="other">Sign in as someone else</button></p><p class="hint" style="text-align:center">Lost your phone? Ask the clinic admin to reset your two-step verification.</p>`);
@@ -94,7 +106,7 @@ var SYNC=(()=>{
       D.audit=(data||[]).map(x=>({at:ymd(new Date(x.at))+' '+pad(new Date(x.at).getHours())+':'+pad(new Date(x.at).getMinutes()),who:x.who||'',what:x.what,pid:x.pid||''}))}
   }
   function put(coll,id,data){
-    if(coll==='settings'){if(id==='clinic')D.clinic={...emptyD().clinic,...data,policy:{...emptyD().clinic.policy,...(data.policy||{})}};if(id==='notif')D.notif=data;if(id==='phrases')D.phrases=data.list||[];return}
+    if(coll==='settings'){if(id==='clinic')D.clinic={...emptyD().clinic,...data,policy:{...emptyD().clinic.policy,...(data.policy||{})}};if(id==='notif')D.notif=data;if(id==='phrases')D.phrases=data.list||[];if(id==='mail')D.mail=data;return}
     if(!D[coll])return;
     const i=D[coll].findIndex(x=>idOf(coll,x)===id);if(i>=0)D[coll][i]=data;else D[coll].push(data);
   }

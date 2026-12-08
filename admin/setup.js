@@ -1,7 +1,7 @@
 /* setup: clinic, staff, services, rooms, templates, forms, notifications, security */
 UI.stab='clinic';
 var getPath=(o,p)=>p.split('.').reduce((x,k)=>x==null?x:x[k],o);
-function setPath(o,p,v){const ks=p.split('.'),last=ks.pop();const t=ks.reduce((x,k)=>x[k],o);t[last]=v}
+function setPath(o,p,v){const ks=p.split('.'),last=ks.pop();const t=ks.reduce((x,k)=>(x[k]=x[k]&&typeof x[k]==='object'?x[k]:{}),o);t[last]=v}
 
 VIEW.setup=()=>{
   if(!can('setup'))return'<h1>Setup</h1><div class="note">Only admins can change clinic setup. Switch role at the top to see it.</div>';
@@ -16,22 +16,23 @@ const chk=(path,label)=>`<label class="chk"><input type="checkbox" data-path="${
 STAB.clinic=()=>`<div class="grid g2"><div class="card"><h3>Clinic details</h3>
   <label>Clinic name</label>${inp('clinic.name')}<label>Tagline on booking page</label>${inp('clinic.tagline')}
   <div class="row"><div><label>Phone</label>${inp('clinic.phone','tel')}</div><div><label>Email</label>${inp('clinic.email','email')}</div></div>
+  <label>Website</label>${inp('clinic.website','text')}<p class="hint">Used for links in emails and on invoices, e.g. virtualphysio.ca</p>
   <label>Address</label>${inp('clinic.address')}<label>Minutes between visits (travel time for home visits)</label>${inp('clinic.policy.buffer','number','min="0" step="5"')}<label>Brand colour</label>${inp('clinic.color','color','style="height:44px;width:90px;padding:4px"')}</div>
  <div class="card"><h3>Online booking rules</h3>
   <div class="row"><div><label>Earliest booking (hours ahead)</label>${inp('clinic.policy.leadHrs','number','min="0"')}</div><div><label>Book up to (days ahead)</label>${inp('clinic.policy.maxDays','number','min="1"')}</div><div><label>Time slots every (min)</label>${inp('clinic.policy.slotStep','number','min="5" step="5"')}</div></div>
-  ${chk('clinic.policy.newPatientsOnline','New patients can book online')}${chk('clinic.policy.cardRequired','Ask for a card on file when booking online')}
+  ${chk('clinic.policy.showPrices','Show prices on the online booking page')}${chk('clinic.policy.newPatientsOnline','New patients can book online')}${chk('clinic.policy.cardRequired','Ask for a card on file when booking online')}
   <h3>Cancellation policy</h3><div class="row"><div><label>Notice needed (hours)</label>${inp('clinic.policy.cancelHrs','number','min="0"')}</div><div><label>Late cancel fee ($)</label>${inp('clinic.policy.lateFee','number','min="0"')}</div><div><label>No-show fee ($)</label>${inp('clinic.policy.noShowFee','number','min="0"')}</div></div>
   <label>Policy shown to patients</label><textarea data-path="clinic.policy.text">${esc(D.clinic.policy.text)}</textarea></div>
- <div class="card"><h3>Add booking to your website</h3><p class="sub">Put this button on virtualphysio.ca. It opens the booking page.</p><pre>&lt;a href="https://virtualphysio.ca/book" class="book-btn"&gt;Book online&lt;/a&gt;</pre><button class="btn s" data-act="copyEmbed">Copy code</button></div>
+ <div class="card"><h3>Add booking to your website</h3><p class="sub">Put this button on ${esc(site())}. It opens the booking page.</p><pre>&lt;a href="https://virtualphysio.ca/book" class="book-btn"&gt;Book online&lt;/a&gt;</pre><button class="btn s" data-act="copyEmbed">Copy code</button></div>
  <div class="card"><h3>Calendar sync</h3><p class="sub">Each practitioner can subscribe to their schedule in Google Calendar or Apple Calendar. Patient names are hidden in the feed for privacy.</p>${D.staff.filter(s=>s.bookable).map(s=>`<p style="margin:6px 0">${esc(s.name)} <button class="link" data-act="copyIcal" data-s="${s.id}">Copy calendar link</button></p>`).join('')}</div></div>`;
-ACT.copyEmbed=()=>copyText('<a href="https://virtualphysio.ca/book" class="book-btn">Book online</a>');
-ACT.copyIcal=el=>copyText('https://virtualphysio.ca/cal/'+el.dataset.s+'-'+uid()+'.ics');
+ACT.copyEmbed=()=>copyText('<a href="https://'+site()+'/book" class="book-btn">Book online</a>');
+ACT.copyIcal=el=>copyText('https://'+site()+'/cal/'+el.dataset.s+'-'+uid()+'.ics');
 
 STAB.staff=()=>{if(!UI.staffUsers&&!UI.suLoading){UI.suLoading=true;SYNC.staffUsers().then(l=>{UI.staffUsers=l;UI.suLoading=false;if(UI.stab==='staff')render()})}
  return`<div class="bar"><span class="grow sub">Hours set here decide what patients can book online.</span><button class="btn" data-act="addStaff">Add staff member</button></div>
  ${D.staff.map(s=>`<div class="card" style="margin-bottom:14px"><div class="bar" style="margin:0 0 6px">${av(s.name,s.color)}<h3 class="grow" style="margin:0">${esc(s.name)}</h3><span class="tag">${cap(s.access)}</span></div>
   <div class="row"><div><label>Name</label><input data-edit="staff|${s.id}|name" value="${esc(s.name)}"></div><div><label>Title</label><input data-edit="staff|${s.id}|title" value="${esc(s.title)}"></div><div><label>College registration #</label><input data-edit="staff|${s.id}|reg" value="${esc(s.reg)}" placeholder="Printed on receipts"></div></div>
-  <div class="row"><div><label>Email</label><input type="email" data-edit="staff|${s.id}|email" value="${esc(s.email)}"></div><div><label>Access</label><select data-act="setAccess" data-s="${s.id}" ${s.id===D.me?'disabled title="You cannot change your own access"':''}>${['admin','practitioner','frontdesk','billing'].map(r=>`<option value="${r}" ${r===s.access?'selected':''}>${r==='frontdesk'?'Front desk':cap(r)}</option>`).join('')}</select></div><div><label>Calendar colour</label><input type="color" data-edit="staff|${s.id}|color" value="${esc(s.color)}" style="height:42px;padding:3px"></div></div>
+  <div class="row"><div><label>Email</label><input type="email" data-edit="staff|${s.id}|email" value="${esc(s.email)}"><label class="chk" style="margin-top:6px;font-weight:500"><input type="checkbox" data-edit="staff|${s.id}|notify|b" ${s.notify!==false?'checked':''}> Email them when their bookings change</label></div><div><label>Access</label><select data-act="setAccess" data-s="${s.id}" ${s.id===D.me?'disabled title="You cannot change your own access"':''}>${['admin','practitioner','frontdesk','billing'].map(r=>`<option value="${r}" ${r===s.access?'selected':''}>${r==='frontdesk'?'Front desk':cap(r)}</option>`).join('')}</select></div><div><label>Calendar colour</label><input type="color" data-edit="staff|${s.id}|color" value="${esc(s.color)}" style="height:42px;padding:3px"></div></div>
   ${loginBlock(s)}
   <label class="chk"><input type="checkbox" data-edit="staff|${s.id}|bookable|b" ${s.bookable?'checked':''}> Sees patients (has a schedule)</label>
   <label class="chk"><input type="checkbox" data-edit="staff|${s.id}|online|b" ${s.online?'checked':''}> Shown on online booking</label>
@@ -60,8 +61,10 @@ ACT.addOff=el=>{const v=$('#off_'+el.dataset.s).value;if(!v)return toast('Pick a
 ACT.delOff=el=>{const s=ST(el.dataset.s);s.off=s.off.filter(d=>d!==el.dataset.d);save();render()};
 
 STAB.services=()=>`<div class="bar"><span class="grow sub">What patients can book, how long it takes and what it costs. Services are grouped on the booking page by category.</span><button class="btn" data-act="addService">Add service</button></div>
+ <div class="card" style="margin-bottom:14px"><div class="bar" style="margin:0"><div class="grow"><h3 style="margin:0">Schedule colours</h3><p class="hint" style="margin:4px 0 0">Each treatment's colour is set below. You can also colour the schedule by payer (MVA, WSIB, insurance, self-pay) or by therapist.</p></div>
+  <select data-path="clinic.schedColor" style="width:auto"><option value="service" ${colorBy()==='service'?'selected':''}>Colour by treatment</option><option value="payer" ${colorBy()==='payer'?'selected':''}>Colour by payer</option><option value="staff" ${colorBy()==='staff'?'selected':''}>Colour by therapist</option></select></div></div>
  <div class="card" style="margin-bottom:14px"><h3>Category descriptions on the booking page</h3>${[...new Set(D.services.map(v=>v.cat||'Services'))].map(c=>`<label>${esc(c)}</label><textarea data-act="catDesc" data-c="${esc(c)}" style="min-height:58px" placeholder="A sentence or two about this kind of care">${esc((D.clinic.cats||{})[c]||'')}</textarea>`).join('')}</div>
- ${D.services.map(v=>`<div class="card" style="margin-bottom:12px"><div class="row"><div style="grid-column:span 2"><label>Service name</label><input data-edit="services|${v.id}|name" value="${esc(v.name)}"></div><div><label>Category</label><input data-edit="services|${v.id}|cat" value="${esc(v.cat)}"></div><div><label>Minutes</label><input type="number" step="5" min="5" data-edit="services|${v.id}|mins|n" value="${v.mins}"></div><div><label>Price ($)</label><input type="number" min="0" data-edit="services|${v.id}|price|n" value="${v.price}"></div></div>
+ ${D.services.map(v=>`<div class="card" style="margin-bottom:12px"><div class="row"><div style="grid-column:span 2"><label>Service name</label><input data-edit="services|${v.id}|name" value="${esc(v.name)}"></div><div><label>Category</label><input data-edit="services|${v.id}|cat" value="${esc(v.cat)}"></div><div><label>Minutes</label><input type="number" step="5" min="5" data-edit="services|${v.id}|mins|n" value="${v.mins}"></div><div><label>Price ($)</label><input type="number" min="0" data-edit="services|${v.id}|price|n" value="${v.price}"></div><div><label>Colour</label><input type="color" class="swatch" data-edit="services|${v.id}|color" value="${svColor(v)}" title="Colour on the schedule"></div></div>
   <label>Description on booking page</label><input data-edit="services|${v.id}|desc" value="${esc(v.desc)}">
   <div class="row"><div><label>Who offers it</label>${D.staff.filter(s=>s.bookable).map(s=>`<label class="chk"><input type="checkbox" data-act="svStaff" data-v="${v.id}" data-s="${s.id}" ${v.staff.includes(s.id)?'checked':''}> ${esc(s.name)}</label>`).join('')}</div>
    <div><label>Visit types</label>${['in-home','virtual','in-person'].map(m=>`<label class="chk"><input type="checkbox" data-act="svMode" data-v="${v.id}" data-m="${m}" ${v.modes.includes(m)?'checked':''}> ${modeLabel(m)}</label>`).join('')}</div>
@@ -115,8 +118,41 @@ ACT.fmAdd=()=>{UI.formEdit.qs.push({id:uid(),q:'New question',t:'short'});drawFo
 ACT.fmDel=el=>{UI.formEdit.qs.splice(+el.dataset.i,1);drawForm()};
 ACT.fmSave=()=>{const f=UI.formEdit;if(!f.id){f.id=uid();D.forms.push(f)}else D.forms[D.forms.findIndex(x=>x.id===f.id)]=f;save();ACT.closeDrawer();render();toast('Form saved')};
 
+/* email sending account: entered here, kept encrypted on the server, never readable by the website */
+function mailCard(){const m=D.mail||{},set=m.configured||m.active,adm=D.role==='admin',ed=UI.mailEdit||!set;
+  const state=m.error?`<span class="tag t-bad">Stopped</span> ${esc(m.error)}`:set?`<span class="tag t-ok">On</span> Sending from <b>${esc(m.user||'')}</b>${m.lastRun?` · last checked ${esc(m.lastRun)}`:''}`:'<span class="tag">Off</span> No email account connected yet';
+  return`<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">Email sending account</h3><p style="margin:4px 0 10px">${state}</p>
+   ${!adm?'<p class="hint">Only an admin can change the email account.</p>':ed?`
+   <p class="hint">Use a Gmail address. In that Google account, turn on 2-Step Verification, then create an app password at <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords</a> and paste the 16 letters here. It's stored encrypted and can't be viewed again, only replaced.</p>
+   <div class="row"><div><label for="mlU">Gmail address</label><input id="mlU" type="email" autocomplete="off" value="${esc(m.user||D.clinic.email||'')}"></div>
+   <div><label for="mlP">App password</label><input id="mlP" type="password" autocomplete="new-password" placeholder="16 letters" spellcheck="false"></div></div>
+   <div class="bar" style="margin-top:12px"><button class="btn p" data-act="mailSave">Save and send test email</button>${set?'<button class="btn" data-act="mailCancel">Cancel</button>':''}</div>`
+   :`<div class="bar"><button class="btn" data-act="mailTest">Send test email</button><button class="btn" data-act="mailChange">Change email account</button><button class="btn d" data-act="mailOff">Turn off email</button></div>`}</div>`}
+ACT.staffEv=el=>{const n=D.notif.staff=D.notif.staff||{};n.ev=n.ev||{};n.ev[el.dataset.w]=n.ev[el.dataset.w]||{};n.ev[el.dataset.w][el.dataset.e]=el.checked;save()};
+ACT.mailChange=()=>{UI.mailEdit=true;render()};
+ACT.mailCancel=()=>{UI.mailEdit=false;render()};
+async function mailTestRun(){const{data,error}=await SYNC.sb.functions.invoke('send-mail',{body:{test:true}});
+  let j=data;if(error){try{j=await error.context.json()}catch(e){j={error:error.message}}}
+  if(j&&j.ok)return toast('Test email sent to '+((D.mail||{}).user||'your inbox')+'. Check your inbox.');
+  toast((j&&(j.error||j.note))||'Test email failed',5000)}
+ACT.mailSave=async el=>{const u=$('#mlU').value.trim(),pw=$('#mlP').value.replace(/\s/g,'');
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(u))return toast('Enter the Gmail address');
+  if(pw.length!==16)return toast('The app password is 16 letters (spaces are fine)');
+  el.disabled=true;el.textContent='Saving…';
+  const{error}=await SYNC.sb.rpc('set_mail_login',{p_user:u,p_pass:pw});
+  if(error){el.disabled=false;el.textContent='Save and send test email';return toast(error.message,5000)}
+  $('#mlP').value='';D.mail={...(D.mail||{}),user:u,configured:true,error:undefined};UI.mailEdit=false;audit('Changed the email sending account to '+u);render();
+  await mailTestRun()};
+ACT.mailTest=()=>mailTestRun();
+ACT.mailOff=async()=>{if(!confirm('Turn off email? Confirmations, reminders and receipts will stop until you connect an account again.'))return;
+  const{error}=await SYNC.sb.rpc('clear_mail_login');if(error)return toast(error.message,5000);
+  D.mail={...(D.mail||{}),active:false,configured:false};audit('Turned off email sending');render();toast('Email turned off')};
 STAB.notif=()=>{const N='notif',_n=NOTSENT,row=(k,title,desc,extra,tpls)=>`<div class="card" style="margin-bottom:12px"><label class="chk" style="font-weight:700"><input type="checkbox" data-path="${N}.${k}.on|b" ${D.notif[k].on?'checked':''}> ${title}</label><p class="hint">${desc}</p>${extra||''}${(tpls||[]).map(([t,l])=>`<label>${l}</label><textarea data-path="${N}.tpl.${t}" style="min-height:58px">${esc(D.notif.tpl[t])}</textarea>`).join('')}</div>`;
- return`${_n}<p class="sub">Placeholders: {first} {service} {practitioner} {date} {time} {link} {amount}. Texts go only to patients who allow them.</p>
+ return`${_n}${mailCard()}<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">Staff notifications</h3>
+   <p class="hint">Choose which schedule changes send an email, and to whom. Nobody is emailed about a change they made themselves. Emails show only the time and visit type, never the patient's name or health details.</p>
+   <table class="evtable"><thead><tr><th></th><th>Therapist</th><th>Clinic inbox</th></tr></thead><tbody>${Object.entries(STAFF_EV).map(([k,l])=>`<tr><td>${l}</td>${['t','c'].map(w=>`<td><input type="checkbox" aria-label="${l}: ${w==='t'?'therapist':'clinic inbox'}" data-act="staffEv" data-w="${w}" data-e="${k}" ${staffEv(w,k)?'checked':''}></td>`).join('')}</tr>`).join('')}</tbody></table>
+   <p class="hint" style="margin-bottom:0">Therapist emails go to the address in Setup › Staff (each person can also be turned off there). Clinic inbox: ${esc(D.clinic.email||(D.mail||{}).user||'the sending Gmail')}.</p></div>
+ <p class="sub">Placeholders: {first} {service} {practitioner} {date} {time} {link} {amount}. Texts go only to patients who allow them.</p>
  ${row('confirm','Booking confirmation','Sent as soon as a visit is booked, by staff or online.',chk('notif.confirm.sms','Also send by text'),[['confirm','Email']])}
  ${row('reminder','Appointment reminders','The biggest cut to no-shows.',`<div class="row"><div><label>Email, hours before</label>${inp('notif.reminder.emailHrs','number','min="1"')}</div><div><label>Text, hours before</label>${inp('notif.reminder.smsHrs','number','min="1"')}</div></div>`,[['reminder','Email'],['sms','Text']])}
  ${row('intake','Unfinished intake form nudge','Sent the day before if the form is still not done.','',[['intake','Email']])}

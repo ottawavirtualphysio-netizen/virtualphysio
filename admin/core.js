@@ -1,0 +1,114 @@
+/* core: helpers, data, store, shell */
+var $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+var esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+var pad=n=>String(n).padStart(2,'0');
+var ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+var addDays=(s,n)=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return ymd(d)};
+var dow=s=>new Date(s+'T12:00').getDay();
+var toMin=t=>{const[h,m]=String(t).split(':').map(Number);return h*60+(m||0)};
+var toT=m=>pad(Math.floor(m/60))+':'+pad(m%60);
+var fmtT=t=>{let[h,m]=String(t).split(':').map(Number);const ap=h>=12?'pm':'am';h=h%12||12;return h+':'+pad(m)+' '+ap};
+var fmtD=(s,o)=>s?new Date(s+'T12:00').toLocaleDateString('en-CA',o||{weekday:'short',month:'short',day:'numeric'}):'—';
+var fmtDL=s=>fmtD(s,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+var money=n=>(n<0?'-$':'$')+Math.abs(Number(n)||0).toLocaleString('en-CA',{minimumFractionDigits:2,maximumFractionDigits:2});
+var uid=()=>Math.random().toString(36).slice(2,9);
+var nowStamp=()=>{const d=new Date();return ymd(d)+' '+pad(d.getHours())+':'+pad(d.getMinutes())};
+var TODAY=ymd(new Date());
+var DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+var initials=n=>String(n||'?').replace(/^Sample:\s*/,'').split(/\s+/).map(x=>x[0]).slice(0,2).join('').toUpperCase();
+var cap=s=>s?s[0].toUpperCase()+s.slice(1):'';
+
+var ICONS={
+ today:'<path d="M3 12l9-8 9 8M5 10v10h14V10"/>',
+ schedule:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+ patients:'<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 100-6M22 20c0-3-2-5-5-5"/>',
+ messages:'<path d="M4 5h16v11H8l-4 4z"/>',
+ waitlist:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+ billing:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',
+ reports:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+ telehealth:'<rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3"/>',
+ setup:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+ booking:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+ portal:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+ checkin:'<path d="M4 12l5 5L20 6"/>',
+ search:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>'
+};
+var icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]||''}</svg>`;
+
+/* ---------- clinic data (loaded from the database after sign-in) ---------- */
+function emptyD(){return{v:3,role:'',me:'',clinic:{name:'Virtual Physio',tagline:'',phone:'',email:'',address:'',color:'#1f47c8',policy:{cancelHrs:24,lateFee:0,noShowFee:0,leadHrs:12,maxDays:60,slotStep:15,buffer:15,cardRequired:false,newPatientsOnline:true,text:''}},
+  notif:{confirm:{on:true,email:true,sms:false},reminder:{on:true,emailHrs:24,smsHrs:2},intake:{on:true},rebook:{on:false,weeks:4},payment:{on:false,days:7},review:{on:false,link:''},waitlist:{on:true},tpl:{confirm:'',reminder:'',sms:'',intake:'',rebook:'',payment:'',review:'',waitlist:''}},
+  phrases:[],staff:[],rooms:[],services:[],templates:[],forms:[],packages:[],products:[],patients:[],policies:[],appts:[],charts:[],invoices:[],ppk:[],gift:[],waitlist:[],messages:[],tasks:[],outbox:[],responses:[],reviews:[],audit:[]}}
+var D=emptyD();
+function save(){if(window.SYNC)SYNC.queue()}
+var ST=id=>D.staff.find(x=>x.id===id), SV=id=>D.services.find(x=>x.id===id)||(id?{id,name:'Removed service',cat:'',mins:30,price:0,staff:[],modes:['in-home'],online:false,room:false,tpl:'t2',desc:''}:undefined), PT=id=>D.patients.find(x=>x.id===id),
+    AP=id=>D.appts.find(x=>x.id===id), INV=id=>D.invoices.find(x=>x.id===id), TPL=id=>D.templates.find(x=>x.id===id),
+    ROOM=id=>D.rooms.find(x=>x.id===id), PKG=id=>D.packages.find(x=>x.id===id), POL=id=>D.policies.find(x=>x.id===id);
+var pname=p=>p?(p.pref||p.first)+' '+p.last:'Unknown';
+var stName=id=>(ST(id)||{}).name||'—';
+var me=()=>ST(D.me)||D.staff[0]||{id:'',name:'Staff',bookable:false,color:'#5b6676'};
+var can=what=>(({admin:['chart','billing','setup','reports','audit'],practitioner:['chart','billing','reports'],frontdesk:['billing'],billing:['billing','reports']})[D.role]||[]).includes(what);
+var MODE={virtual:'Video','in-home':'In home','in-person':'In clinic'};var modeLabel=m=>MODE[m]||m;
+async function nextInvNum(){return window.SYNC?await SYNC.nextInv():'INV-'+Date.now()}
+function audit(what,pid){const e={at:nowStamp(),who:me().name+' ('+D.role+')',what,pid:pid||''};D.audit.unshift(e);if(D.audit.length>400)D.audit.length=400;if(window.SYNC)SYNC.audit(e)}
+function send(kind,ch,pid,body){D.outbox.unshift({id:uid(),at:nowStamp(),ch,to:pid,kind,body,status:'queued'})}
+function fillTpl(t,a,extra){const p=PT(a.pid)||{},v=SV(a.sid)||{};return t.replace(/\{(\w+)\}/g,(m,k)=>({first:p.pref||p.first,service:v.name,practitioner:stName(a.stid),date:fmtD(a.date),time:fmtT(a.start||'09:00'),link:'virtualphysio.ca/book',...(extra||{})})[k]??m)}
+
+/* invoices */
+var invPaid=i=>i.pays.reduce((s,p)=>s+p.amt,0);
+var claimAmt=i=>i.claim&&i.claim.status!=='rejected'?i.claim.amt:0;
+var invDue=i=>+(i.total-claimAmt(i)-invPaid(i)).toFixed(2);
+var invState=i=>invDue(i)<=0.004?(i.claim&&i.claim.status==='submitted'?'insurer':'paid'):invPaid(i)>0?'partial':'unpaid';
+var stateTag=s=>({paid:'<span class="tag t-ok">Paid</span>',partial:'<span class="tag t-warn">Partly paid</span>',unpaid:'<span class="tag t-bad">Owing</span>',insurer:'<span class="tag t-blue">Waiting on insurer</span>'})[s];
+var ptBalance=pid=>D.invoices.filter(i=>i.pid===pid).reduce((s,i)=>s+Math.max(0,invDue(i)),0);
+
+/* appointments */
+var apEnd=a=>toMin(a.start)+(SV(a.sid)||{mins:30}).mins;
+var apLive=a=>a.status!=='cancelled';
+function apStage(a){if(a.status==='cancelled')return'cancelled';if(a.status==='noshow')return'noshow';if(a.inv)return'done';if(a.status==='arrived')return'arrived';return'booked'}
+var STAGE={booked:['Booked','t-blue'],arrived:['Arrived','t-warn'],done:['Checked out','t-ok'],noshow:['No-show','t-bad'],cancelled:['Cancelled','t-bad']};
+var stageTag=a=>{const[l,c]=STAGE[apStage(a)];return`<span class="tag ${c}">${l}</span>`};
+var chartOf=aid=>D.charts.find(c=>c.aid===aid);
+
+/* availability */
+function freeSlots(stid,date,mins,opt){
+  opt=opt||{};const s=ST(stid);if(!s||!s.bookable)return[];
+  const sh=s.shifts[dow(date)];if(!sh||s.off.includes(date))return[];
+  const buf=+(D.clinic.policy.buffer||0);const busy=D.appts.filter(a=>a.stid===stid&&a.date===date&&apLive(a)&&a.status!=='noshow'&&a.id!==opt.ignore).map(a=>[toMin(a.start)-buf,apEnd(a)+buf]);
+  if(sh.bs&&sh.be)busy.push([toMin(sh.bs),toMin(sh.be)]);
+  const out=[],n=new Date(),step=opt.step||D.clinic.policy.slotStep;
+  let earliest=-1;
+  if(date===TODAY)earliest=n.getHours()*60+n.getMinutes()+(opt.online?D.clinic.policy.leadHrs*60:0);
+  for(let m=toMin(sh.s);m+mins<=toMin(sh.e);m+=step){
+    if(m<=earliest)continue;
+    if(busy.some(([a,b])=>m<b&&m+mins>a))continue;
+    out.push(toT(m));
+  }
+  return out;
+}
+function freeRoom(date,start,mins,ignore){
+  const s=toMin(start);
+  return D.rooms.find(r=>!D.appts.some(a=>a.room===r.id&&a.date===date&&apLive(a)&&a.id!==ignore&&s<apEnd(a)&&s+mins>toMin(a.start)));
+}
+function clash(stid,date,start,mins,ignore){
+  const s=toMin(start);
+  return D.appts.find(a=>a.stid===stid&&a.date===date&&apLive(a)&&a.id!==ignore&&s<apEnd(a)&&s+mins>toMin(a.start));
+}
+
+/* ---------- UI plumbing ---------- */
+var ACT={},VIEW={},UI={route:'today',drawer:null};
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)}
+function drawer(title,body,foot,wide){
+  const d=$('#drawer');d.classList.toggle('wide',!!wide);
+  d.innerHTML=`<div class="dh"><h2>${title}</h2><button class="btn s" data-act="closeDrawer">Close</button></div><div class="db">${body}</div>${foot?`<div class="df">${foot}</div>`:''}`;
+  d.classList.add('on');$('#scrim').classList.add('on');d.scrollTop=0;
+}
+ACT.closeDrawer=()=>{$('#drawer').classList.remove('on');$('#scrim').classList.remove('on');UI.drawer=null;if(UI.pendingRender){UI.pendingRender=false;render()}};
+var NOTSENT='<div class="livenote">Emails and texts are not being sent yet. They are listed here so you can see what will go out once an email and SMS service is connected.</div>';
+var drawerOpen=()=>$('#drawer').classList.contains('on');
+function av(name,color){return`<span class="av" style="background:${esc(color||'#5b6676')}">${esc(initials(name))}</span>`}
+function ptOptions(sel){return D.patients.slice().sort((a,b)=>pname(a).localeCompare(pname(b))).map(p=>`<option value="${p.id}" ${p.id===sel?'selected':''}>${esc(pname(p))} · ${esc(p.phone)}</option>`).join('')}
+function stOptions(sel,onlyBookable){return D.staff.filter(s=>!onlyBookable||s.bookable).map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${esc(s.name)}</option>`).join('')}
+function svOptions(sel,stid){return D.services.filter(v=>!stid||v.staff.includes(stid)).map(v=>`<option value="${v.id}" ${v.id===sel?'selected':''}>${esc(v.name)} · ${v.mins} min · ${money(v.price)}</option>`).join('')}
+function timeOptions(sel,from,to){let o='';for(let m=toMin(from||'07:00');m<=toMin(to||'21:00');m+=15)o+=`<option value="${toT(m)}" ${toT(m)===sel?'selected':''}>${fmtT(toT(m))}</option>`;return o}
+function copyText(txt){try{navigator.clipboard.writeText(txt).then(()=>toast('Copied'),()=>toast('Copy blocked: select the text and copy it'))}catch(e){toast('Copy blocked: select the text and copy it')}}

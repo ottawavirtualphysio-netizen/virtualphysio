@@ -91,3 +91,16 @@
   to = "/"
   status = 404
   force = true
+
+# Clinic system: staff app is private, never indexed or framed
+[[headers]]
+  for = "/admin/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Cache-Control = "no-cache"
+
+[[redirects]]
+  from = "/supabase/*"
+  to = "/"
+  status = 404
+  force = true

@@ -1,0 +1,83 @@
+/* app: shell, routing, events */
+var NAV=[['Clinic'],['today','Today'],['schedule','Schedule'],['patients','Patients'],['charts','Charts'],['messages','Messages'],['waitlist','Waitlist'],['billing','Billing'],['reports','Reports'],['telehealth','Video visits'],['Admin'],['setup','Setup'],['Patient view'],['/book','Online booking page'],['checkin','Self check-in']];
+var ICONMAP={charts:'billing',telehealth:'telehealth'};
+ICONS.charts='<path d="M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6"/>';
+var ROUTES=['today','schedule','patients','patient','charts','messages','waitlist','billing','reports','telehealth','setup','checkin'];
+ICONS['/book']=ICONS.booking;
+function route(){const h=location.hash.slice(1);return ROUTES.includes(h)?h:'today'}
+
+function drawSide(){
+  const r=route(),unread=D.messages.filter(m=>m.from==='patient'&&!m.read).length,uns=D.charts.filter(c=>!c.signed).length,wl=D.waitlist.filter(w=>w.until>=TODAY).length;
+  const badge={messages:unread,charts:can('chart')?uns:0};
+  $('#side').innerHTML=`<div class="logo"><i></i><span>${esc(D.clinic.name)}</span></div>`+NAV.map(n=> n.length===1?`<div class="sec">${n[0]}</div>`:`<a href="${n[0][0]==='/'?n[0]:'#'+n[0]}"${n[0][0]==='/'?' target="_blank" rel="noopener"':''} class="${r===n[0]||(r==='patient'&&n[0]==='patients')?'on':''}" title="${n[1]}">${icon(n[0])}<span class="lbl">${n[1]}</span>${badge[n[0]]?`<span class="badge">${badge[n[0]]}</span>`:''}</a>`).join('')+`<div class="prodemo">Signed in as ${esc(me().name)}<br><button class="link" data-act="signOut">Sign out</button></div>`;
+}
+function drawTop(){
+  const pub=route()==='checkin';
+  $('#top').innerHTML=`<div class="search">${icon('search')}<input id="gsearch" placeholder="Find a patient" autocomplete="off" data-live="gsearch" aria-label="Find a patient"><div class="results" id="gres" hidden></div></div>
+   <span class="grow"></span>
+   ${pub?'':`<div class="menu" id="newMenu"><button class="btn p" data-act="newMenu">+ New</button><div class="pop">
+    <button data-act="book" data-s="${(D.staff.find(s=>s.bookable)||D.staff[0]).id}" data-d="${TODAY}" data-t="">Appointment</button><button data-act="editPatient" data-p="">Patient</button><button data-act="sale" data-p="">Sale or gift card</button><button data-act="editWait" data-w="">Waitlist entry</button><button data-act="newTask">Task</button></div></div>`}
+   <span class="sync saved" id="syncState">All changes saved</span>
+   <span class="who">${esc(me().name)} · ${D.role==='frontdesk'?'Front desk':cap(D.role)}</span><button class="btn s" data-act="signOut">Sign out</button>`;
+}
+function render(){
+  const r=route();UI.route=r;
+  drawSide();
+  if(!$('#gsearch')||UI.lastTopRoute!==(r==='checkin')||UI.topDirty){drawTop();UI.lastTopRoute=r==='checkin';UI.topDirty=false}
+  const y=window.scrollY,same=UI.lastRoute===r;
+  try{$('#view').innerHTML=VIEW[r]()}catch(e){$('#view').innerHTML=`<div class="note warn">Something went wrong drawing this page: ${esc(e.message)}</div>`;console.error(e)}
+  if(VIEW[r].after)VIEW[r].after();
+  if(same)window.scrollTo(0,y);else window.scrollTo(0,0);
+  UI.lastRoute=r;
+}
+function refresh(){render();if(UI.drawer&&UI.drawer[0]==='appt')openAppt(UI.drawer[1])}
+ACT.go=el=>{let r=el.dataset.r;if(r==='forms'){UI.ctab='forms';r='charts'}if(r==='charts'&&el.dataset.r==='charts')UI.ctab='unsigned';if(drawerOpen())ACT.closeDrawer();if(location.hash==='#'+r)render();else location.hash=r};
+ACT.newMenu=()=>$('#newMenu').classList.toggle('on');
+ACT.signOut=async()=>{if(SYNC.status()!=='saved')await SYNC.flush();SYNC.signOut()};
+ACT.role=el=>{const s=ST(el.value);D.me=s.id;D.role=s.access;save();ACT.closeDrawer();UI.topDirty=true;render();toast('Now viewing as '+s.name.replace(/^Sample:\s*/,'')+' ('+(s.access==='frontdesk'?'front desk':s.access)+')')};
+
+function searchResults(q){
+  const box=$('#gres');q=q.trim().toLowerCase();
+  if(!q){box.hidden=true;return}
+  const l=D.patients.filter(p=>(pname(p)+' '+p.first+' '+p.last+' '+p.email+' '+p.phone).toLowerCase().includes(q)).slice(0,8);
+  box.innerHTML=l.map(p=>{const nx=nextVisit(p.id);return`<button data-act="patient" data-p="${p.id}"><b>${esc(pname(p))}</b><small>${esc(p.phone)} · ${nx?'Next '+fmtD(nx.date):'No visit booked'}</small></button>`}).join('')||`<div class="empty" style="padding:14px">No match. <button class="link" data-act="editPatient" data-p="">Add a new patient</button></div>`;
+  box.hidden=false;
+}
+
+/* ---------- events ---------- */
+const FIELD=x=>/^(INPUT|SELECT|TEXTAREA)$/.test(x.tagName);
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act]');
+  if(!e.target.closest('#newMenu'))$('#newMenu')&&$('#newMenu').classList.remove('on');
+  if(!e.target.closest('.search'))$('#gres')&&($('#gres').hidden=true);
+  if(!el||FIELD(el))return;
+  const fn=ACT[el.dataset.act];if(!fn)return;
+  if(el.tagName==='A'||el.tagName==='TR'||el.type==='submit')e.preventDefault();
+  if(el.closest('#gres')){$('#gres').hidden=true;$('#gsearch').value=''}
+  if(el.closest('#newMenu'))$('#newMenu').classList.remove('on');
+  fn(el,e);
+});
+document.addEventListener('change',e=>{
+  const el=e.target;if(!FIELD(el))return;
+  if(el.dataset.act&&ACT[el.dataset.act])return ACT[el.dataset.act](el,e);
+  if(el.dataset.edit){const[col,id,field,type]=el.dataset.edit.split('|');const o=D[col].find(x=>x.id===id);if(!o)return;
+    o[field]=type==='n'?Math.max(0,+el.value||0):type==='b'?el.checked:el.value;save();
+    if(['name','color','access','bookable'].includes(field)&&col==='staff')UI.topDirty=true;
+    if(col==='staff'&&field==='bookable'||col==='products')render();else drawSide();return}
+  if(el.dataset.path){const[p,type]=el.dataset.path.split('|');setPath(D,p,type==='n'?Math.max(0,+el.value||0):type==='b'?el.checked:el.value);save();drawSide();return}
+});
+document.addEventListener('input',e=>{
+  const el=e.target,k=el.dataset.live;if(!k)return;
+  if(k==='gsearch')return searchResults(el.value);
+  UI[k]=el.value;const pos=el.selectionStart;render();const n=document.querySelector(`[data-live="${k}"]`);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(x){}}
+});
+document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset.submit)return;e.preventDefault();ACT[f.dataset.submit](f,e)});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){if(drawerOpen())ACT.closeDrawer();$('#gres')&&($('#gres').hidden=true)}
+  if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.enter){e.preventDefault();ACT[e.target.dataset.enter](e.target,e)}
+  if(e.key==='Enter'&&e.target.id==='gsearch'){const b=$('#gres button');if(b)b.click()}
+  if(e.key==='/'&&!FIELD(document.activeElement)&&!drawerOpen()){e.preventDefault();$('#gsearch')&&$('#gsearch').focus()}
+});
+addEventListener('hashchange',()=>{if(drawerOpen())ACT.closeDrawer();if(route()==='schedule')UI.schedScrolled=false;render()});
+setInterval(()=>{const n=ymd(new Date());if(n!==TODAY){TODAY=n}if(UI.route==='schedule'&&!drawerOpen()&&document.activeElement.tagName!=='INPUT'){const g=$('#schedGrid'),st=g&&g.scrollTop;render();if(g&&$('#schedGrid'))$('#schedGrid').scrollTop=st}},120000);
+SYNC.boot();

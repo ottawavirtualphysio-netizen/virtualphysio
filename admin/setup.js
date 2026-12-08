@@ -1,0 +1,136 @@
+/* setup: clinic, staff, services, rooms, templates, forms, notifications, security */
+UI.stab='clinic';
+var getPath=(o,p)=>p.split('.').reduce((x,k)=>x==null?x:x[k],o);
+function setPath(o,p,v){const ks=p.split('.'),last=ks.pop();const t=ks.reduce((x,k)=>x[k],o);t[last]=v}
+
+VIEW.setup=()=>{
+  if(!can('setup'))return'<h1>Setup</h1><div class="note">Only admins can change clinic setup. Switch role at the top to see it.</div>';
+  const tabs=[['clinic','Clinic & booking rules'],['staff','Staff & hours'],['services','Services'],['rooms','Rooms'],['templates','Chart templates'],['forms','Intake forms'],['notif','Reminders & notifications'],['security','Permissions & audit'],['data','Data']];
+  return`<h1>Setup</h1><p class="sub">Changes apply right away to the schedule, online booking and reminders.</p>
+   <div class="tabs">${tabs.map(([k,l])=>`<button class="${UI.stab===k?'on':''}" data-act="stab" data-v="${k}">${l}</button>`).join('')}</div>${STAB[UI.stab]()}`;
+};
+ACT.stab=el=>{UI.stab=el.dataset.v;render()};
+var STAB={};
+const inp=(path,type,extra)=>`<input ${type?`type="${type}"`:''} data-path="${path}${type==='number'?'|n':''}" value="${esc(getPath(D,path))}" ${extra||''}>`;
+const chk=(path,label)=>`<label class="chk"><input type="checkbox" data-path="${path}|b" ${getPath(D,path)?'checked':''}> ${label}</label>`;
+STAB.clinic=()=>`<div class="grid g2"><div class="card"><h3>Clinic details</h3>
+  <label>Clinic name</label>${inp('clinic.name')}<label>Tagline on booking page</label>${inp('clinic.tagline')}
+  <div class="row"><div><label>Phone</label>${inp('clinic.phone','tel')}</div><div><label>Email</label>${inp('clinic.email','email')}</div></div>
+  <label>Address</label>${inp('clinic.address')}<label>Minutes between visits (travel time for home visits)</label>${inp('clinic.policy.buffer','number','min="0" step="5"')}<label>Brand colour</label>${inp('clinic.color','color','style="height:44px;width:90px;padding:4px"')}</div>
+ <div class="card"><h3>Online booking rules</h3>
+  <div class="row"><div><label>Earliest booking (hours ahead)</label>${inp('clinic.policy.leadHrs','number','min="0"')}</div><div><label>Book up to (days ahead)</label>${inp('clinic.policy.maxDays','number','min="1"')}</div><div><label>Time slots every (min)</label>${inp('clinic.policy.slotStep','number','min="5" step="5"')}</div></div>
+  ${chk('clinic.policy.newPatientsOnline','New patients can book online')}${chk('clinic.policy.cardRequired','Ask for a card on file when booking online')}
+  <h3>Cancellation policy</h3><div class="row"><div><label>Notice needed (hours)</label>${inp('clinic.policy.cancelHrs','number','min="0"')}</div><div><label>Late cancel fee ($)</label>${inp('clinic.policy.lateFee','number','min="0"')}</div><div><label>No-show fee ($)</label>${inp('clinic.policy.noShowFee','number','min="0"')}</div></div>
+  <label>Policy shown to patients</label><textarea data-path="clinic.policy.text">${esc(D.clinic.policy.text)}</textarea></div>
+ <div class="card"><h3>Add booking to your website</h3><p class="sub">Put this button on virtualphysio.ca. It opens the booking page.</p><pre>&lt;a href="https://virtualphysio.ca/book" class="book-btn"&gt;Book online&lt;/a&gt;</pre><button class="btn s" data-act="copyEmbed">Copy code</button></div>
+ <div class="card"><h3>Calendar sync</h3><p class="sub">Each practitioner can subscribe to their schedule in Google Calendar or Apple Calendar. Patient names are hidden in the feed for privacy.</p>${D.staff.filter(s=>s.bookable).map(s=>`<p style="margin:6px 0">${esc(s.name)} <button class="link" data-act="copyIcal" data-s="${s.id}">Copy calendar link</button></p>`).join('')}</div></div>`;
+ACT.copyEmbed=()=>copyText('<a href="https://virtualphysio.ca/book" class="book-btn">Book online</a>');
+ACT.copyIcal=el=>copyText('https://virtualphysio.ca/cal/'+el.dataset.s+'-'+uid()+'.ics');
+
+STAB.staff=()=>{if(!UI.staffUsers&&!UI.suLoading){UI.suLoading=true;SYNC.staffUsers().then(l=>{UI.staffUsers=l;UI.suLoading=false;if(UI.stab==='staff')render()})}
+ return`<div class="bar"><span class="grow sub">Hours set here decide what patients can book online.</span><button class="btn" data-act="addStaff">Add staff member</button></div>
+ ${D.staff.map(s=>`<div class="card" style="margin-bottom:14px"><div class="bar" style="margin:0 0 6px">${av(s.name,s.color)}<h3 class="grow" style="margin:0">${esc(s.name)}</h3><span class="tag">${cap(s.access)}</span></div>
+  <div class="row"><div><label>Name</label><input data-edit="staff|${s.id}|name" value="${esc(s.name)}"></div><div><label>Title</label><input data-edit="staff|${s.id}|title" value="${esc(s.title)}"></div><div><label>College registration #</label><input data-edit="staff|${s.id}|reg" value="${esc(s.reg)}" placeholder="Printed on receipts"></div></div>
+  <div class="row"><div><label>Email</label><input type="email" data-edit="staff|${s.id}|email" value="${esc(s.email)}"></div><div><label>Access</label><select data-act="setAccess" data-s="${s.id}" ${s.id===D.me?'disabled title="You cannot change your own access"':''}>${['admin','practitioner','frontdesk','billing'].map(r=>`<option value="${r}" ${r===s.access?'selected':''}>${r==='frontdesk'?'Front desk':cap(r)}</option>`).join('')}</select></div><div><label>Calendar colour</label><input type="color" data-edit="staff|${s.id}|color" value="${esc(s.color)}" style="height:42px;padding:3px"></div></div>
+  ${loginBlock(s)}
+  <label class="chk"><input type="checkbox" data-edit="staff|${s.id}|bookable|b" ${s.bookable?'checked':''}> Sees patients (has a schedule)</label>
+  <label class="chk"><input type="checkbox" data-edit="staff|${s.id}|online|b" ${s.online?'checked':''}> Shown on online booking</label>
+  <label>Bio on booking page</label><textarea data-edit="staff|${s.id}|bio">${esc(s.bio)}</textarea>
+  ${s.bookable?`<h3>Weekly hours</h3><table class="stack"><thead><tr><th>Day</th><th>Works</th><th>Start</th><th>End</th><th>Break from</th><th>Break to</th></tr></thead><tbody>${[1,2,3,4,5,6,0].map(d=>{const h=s.shifts[d];return`<tr><td><b>${DAYS[d]}</b></td><td><input type="checkbox" data-act="shiftOn" data-s="${s.id}" data-d="${d}" ${h?'checked':''}></td>
+   ${h?['s','e','bs','be'].map(k=>`<td><select data-act="shiftSet" data-s="${s.id}" data-d="${d}" data-k="${k}">${k[0]==='b'?'<option value="">None</option>':''}${timeOptions(h[k],'06:00','22:00')}</select></td>`).join(''):'<td colspan="4" class="sub">Off</td>'}</tr>`}).join('')}</tbody></table>
+  <h3>Time off</h3><div class="chips">${s.off.map(d=>`<span class="chip">${fmtD(d)} <button class="link" data-act="delOff" data-s="${s.id}" data-d="${d}" aria-label="Remove">✕</button></span>`).join('')||'<span class="sub">None</span>'}</div><div class="bar"><input type="date" id="off_${s.id}" style="width:auto"><button class="btn s" data-act="addOff" data-s="${s.id}">Add day off</button></div>`:''}</div>`).join('')}`};
+ACT.setAccess=async el=>{const s=ST(el.dataset.s),old=s.access;s.access=el.value;save();
+  const u=(UI.staffUsers||[]).find(x=>x.staff_id===s.id);if(!u)return toast('Access saved');
+  try{await SYNC.access({action:'setrole',staff_id:s.id,role:s.access});audit('Changed access for '+s.name+' to '+s.access);UI.staffUsers=null;render();toast('Access updated')}catch(e){s.access=old;save();render();toast(e.message)}};
+function loginBlock(s){const u=(UI.staffUsers||[]).find(x=>x.staff_id===s.id);
+  if(!UI.staffUsers)return'<p class="hint">Checking sign-in access…</p>';
+  if(u)return`<div class="note" style="margin-top:10px">Signs in as <b>${esc(u.email||'')}</b> · ${u.role==='frontdesk'?'Front desk':cap(u.role)} access ${s.id===D.me?'(this is you)':`<button class="link" data-act="accessRemove" data-s="${s.id}" style="margin-left:8px">Remove sign-in</button>`}</div>`;
+  return`<div class="note" style="margin-top:10px">No sign-in yet. Add their email above, then <button class="link" data-act="accessInvite" data-s="${s.id}">send a sign-in invite</button>.</div>`}
+ACT.accessInvite=async el=>{const s=ST(el.dataset.s);if(!s.email)return toast('Add their email first');el.disabled=true;
+  try{const r=await SYNC.access({action:'invite',email:s.email,staff_id:s.id,role:s.access});UI.staffUsers=null;render();toast(r.message||'Invite sent to '+s.email)}catch(e){el.disabled=false;toast(e.message)}};
+ACT.accessRemove=el=>{const s=ST(el.dataset.s);drawer('Remove sign-in?',`<p>${esc(s.name)} will be signed out and can no longer open the clinic system. Their profile, schedule and past notes stay.</p>`,`<button class="btn p" data-act="doAccessRemove" data-s="${s.id}">Remove sign-in</button><button class="btn" data-act="closeDrawer">Cancel</button>`)};
+ACT.doAccessRemove=async el=>{el.disabled=true;try{await SYNC.access({action:'remove',staff_id:el.dataset.s});audit('Removed sign-in for '+stName(el.dataset.s));UI.staffUsers=null;ACT.closeDrawer();render();toast('Sign-in removed')}catch(e){el.disabled=false;toast(e.message)}};
+ACT.addStaff=()=>{D.staff.push({id:uid(),name:'New staff member',title:'Physiotherapist',reg:'',access:'practitioner',color:'#b86b00',bookable:true,online:true,email:'',bio:'',shifts:{1:{s:'09:00',e:'17:00',bs:'12:00',be:'12:30'}},off:[]});save();render()};
+ACT.shiftOn=el=>{const s=ST(el.dataset.s),d=el.dataset.d;if(el.checked)s.shifts[d]={s:'09:00',e:'17:00',bs:'12:00',be:'12:30'};else delete s.shifts[d];save();render()};
+ACT.shiftSet=el=>{const h=ST(el.dataset.s).shifts[el.dataset.d];h[el.dataset.k]=el.value;if(el.dataset.k==='bs'&&!el.value)h.be='';if(toMin(h.e)<=toMin(h.s)){toast('End must be after start');h.e=toT(toMin(h.s)+60)}save();render()};
+ACT.addOff=el=>{const v=$('#off_'+el.dataset.s).value;if(!v)return toast('Pick a date');const s=ST(el.dataset.s);if(!s.off.includes(v))s.off.push(v);s.off.sort();const n=D.appts.filter(a=>a.stid===s.id&&a.date===v&&a.status==='booked').length;save();render();toast(n?`Day off added. ${n} booked visits that day need rescheduling.`:'Day off added')};
+ACT.delOff=el=>{const s=ST(el.dataset.s);s.off=s.off.filter(d=>d!==el.dataset.d);save();render()};
+
+STAB.services=()=>`<div class="bar"><span class="grow sub">What patients can book, how long it takes and what it costs.</span><button class="btn" data-act="addService">Add service</button></div>
+ ${D.services.map(v=>`<div class="card" style="margin-bottom:12px"><div class="row"><div style="grid-column:span 2"><label>Service name</label><input data-edit="services|${v.id}|name" value="${esc(v.name)}"></div><div><label>Category</label><input data-edit="services|${v.id}|cat" value="${esc(v.cat)}"></div><div><label>Minutes</label><input type="number" step="5" min="5" data-edit="services|${v.id}|mins|n" value="${v.mins}"></div><div><label>Price ($)</label><input type="number" min="0" data-edit="services|${v.id}|price|n" value="${v.price}"></div></div>
+  <label>Description on booking page</label><input data-edit="services|${v.id}|desc" value="${esc(v.desc)}">
+  <div class="row"><div><label>Who offers it</label>${D.staff.filter(s=>s.bookable).map(s=>`<label class="chk"><input type="checkbox" data-act="svStaff" data-v="${v.id}" data-s="${s.id}" ${v.staff.includes(s.id)?'checked':''}> ${esc(s.name)}</label>`).join('')}</div>
+   <div><label>Visit types</label>${['in-home','virtual','in-person'].map(m=>`<label class="chk"><input type="checkbox" data-act="svMode" data-v="${v.id}" data-m="${m}" ${v.modes.includes(m)?'checked':''}> ${modeLabel(m)}</label>`).join('')}</div>
+   <div><label>Options</label><label class="chk"><input type="checkbox" data-edit="services|${v.id}|online|b" ${v.online?'checked':''}> Bookable online</label><label class="chk"><input type="checkbox" data-edit="services|${v.id}|room|b" ${v.room?'checked':''}> Needs a room</label></div>
+   <div><label>Chart template</label><select data-edit="services|${v.id}|tpl">${D.templates.map(t=>`<option value="${t.id}" ${t.id===v.tpl?'selected':''}>${esc(t.name)}</option>`).join('')}</select></div></div></div>`).join('')}`;
+ACT.addService=()=>{D.services.push({id:uid(),name:'New service',cat:'Physiotherapy',mins:30,price:60,staff:[D.staff[0].id],modes:['in-home'],online:false,room:false,tpl:'t2',desc:''});save();render()};
+ACT.svStaff=el=>{const v=SV(el.dataset.v),s=el.dataset.s;v.staff=el.checked?[...new Set([...v.staff,s])]:v.staff.filter(x=>x!==s);save()};
+ACT.svMode=el=>{const v=SV(el.dataset.v),m=el.dataset.m;v.modes=el.checked?[...new Set([...v.modes,m])]:v.modes.filter(x=>x!==m);if(!v.modes.length){v.modes=[m];el.checked=true;toast('A service needs at least one visit type')}save()};
+
+STAB.rooms=()=>`<div class="bar"><span class="grow sub">In-person visits are given a free room automatically so two people are never booked into the same room.</span><button class="btn" data-act="addRoom">Add room</button></div>
+ <table class="stack"><thead><tr><th>Room</th><th>Booked today</th><th></th></tr></thead><tbody>${D.rooms.map(r=>`<tr><td><input data-edit="rooms|${r.id}|name" value="${esc(r.name)}"></td><td>${D.appts.filter(a=>a.room===r.id&&a.date===TODAY&&apLive(a)).length} visits</td><td><button class="btn s d" data-act="delRoom" data-r="${r.id}">Remove</button></td></tr>`).join('')}</tbody></table>`;
+ACT.addRoom=()=>{D.rooms.push({id:uid(),name:'New room'});save();render()};
+ACT.delRoom=el=>{D.rooms=D.rooms.filter(r=>r.id!==el.dataset.r);save();render()};
+
+STAB.templates=()=>`<div class="grid g2"><div><div class="bar"><h3 class="grow" style="margin:0">Chart templates</h3><button class="btn s" data-act="editTpl" data-t="">New template</button></div>
+  <div class="list">${D.templates.map(t=>`<div class="item"><div class="m"><b>${esc(t.name)}</b><small>${t.fields.length} fields · used by ${D.services.filter(v=>v.tpl===t.id).map(v=>esc(v.name)).join(', ')||'no service'}</small></div><button class="btn s" data-act="editTpl" data-t="${t.id}">Edit</button></div>`).join('')}</div></div>
+ <div><div class="bar"><h3 class="grow" style="margin:0">Smart phrases</h3><button class="btn s" data-act="addPhrase">Add phrase</button></div><p class="hint">One click inserts these into any chart note.</p>
+  ${D.phrases.map((x,i)=>`<div class="card" style="margin-bottom:8px;padding:12px"><div class="bar" style="margin:0 0 6px"><input data-act="phraseSet" data-i="${i}" data-k="k" value="${esc(x.k)}" style="max-width:200px"><span class="grow"></span><button class="btn s d" data-act="delPhrase" data-i="${i}">Remove</button></div><textarea data-act="phraseSet" data-i="${i}" data-k="t" style="min-height:54px">${esc(x.t)}</textarea></div>`).join('')}</div></div>`;
+ACT.addPhrase=()=>{D.phrases.push({k:'New phrase',t:''});save();render()};
+ACT.delPhrase=el=>{D.phrases.splice(+el.dataset.i,1);save();render()};
+ACT.phraseSet=el=>{D.phrases[+el.dataset.i][el.dataset.k]=el.value;save()};
+var FTYPES={text:'Long text',short:'Short text',scale:'0–10 scale',yesno:'Yes / no',checks:'Checklist'};
+ACT.editTpl=el=>{UI.tplEdit=JSON.parse(JSON.stringify(TPL(el.dataset.t)||{id:'',name:'New template',fields:[{k:'s',l:'Subjective',t:'text'}]}));drawTpl()};
+function drawTpl(){const t=UI.tplEdit;
+  drawer('Chart template',`<label for="tpN">Template name</label><input id="tpN" value="${esc(t.name)}" data-act="tplName">
+   <h3>Fields</h3>${t.fields.map((f,i)=>`<div class="card" style="margin-bottom:8px;padding:12px"><div class="row"><div style="grid-column:span 2"><input value="${esc(f.l)}" data-act="tplF" data-i="${i}" data-k="l" aria-label="Field label"></div><div><select data-act="tplF" data-i="${i}" data-k="t">${Object.entries(FTYPES).map(([k,l])=>`<option value="${k}" ${k===f.t?'selected':''}>${l}</option>`).join('')}</select></div></div>
+    ${f.t==='checks'?`<input style="margin-top:6px" value="${esc((f.o||[]).join(', '))}" data-act="tplF" data-i="${i}" data-k="o" placeholder="Options, comma separated">`:''}
+    <div class="bar" style="margin:6px 0 0"><button class="btn s" data-act="tplMove" data-i="${i}" data-d="-1" ${i?'':'disabled'}>Move up</button><button class="btn s" data-act="tplMove" data-i="${i}" data-d="1" ${i<t.fields.length-1?'':'disabled'}>Move down</button><button class="btn s d" data-act="tplDel" data-i="${i}">Remove</button></div></div>`).join('')}
+   <button class="btn" data-act="tplAdd">Add field</button>`,`<button class="btn p" data-act="tplSave">Save template</button>`)}
+ACT.tplName=el=>{UI.tplEdit.name=el.value};
+ACT.tplF=el=>{const f=UI.tplEdit.fields[+el.dataset.i];if(el.dataset.k==='o')f.o=el.value.split(',').map(s=>s.trim()).filter(Boolean);else f[el.dataset.k]=el.value;if(el.dataset.k==='t'){if(f.t==='checks'&&!f.o)f.o=['Option 1','Option 2'];drawTpl()}};
+ACT.tplAdd=()=>{UI.tplEdit.fields.push({k:'f'+uid(),l:'New field',t:'text'});drawTpl()};
+ACT.tplDel=el=>{UI.tplEdit.fields.splice(+el.dataset.i,1);drawTpl()};
+ACT.tplMove=el=>{const f=UI.tplEdit.fields,i=+el.dataset.i,j=i+ +el.dataset.d;[f[i],f[j]]=[f[j],f[i]];drawTpl()};
+ACT.tplSave=()=>{const t=UI.tplEdit;t.name=$('#tpN').value||t.name;if(!t.id){t.id=uid();D.templates.push(t)}else D.templates[D.templates.findIndex(x=>x.id===t.id)]=t;save();ACT.closeDrawer();render();toast('Template saved')};
+
+STAB.forms=()=>`<div class="bar"><span class="grow sub">Sent automatically when a visit is booked. Answers land in the patient file before they arrive.</span><button class="btn" data-act="editForm" data-f="">New form</button></div>
+ <div class="list">${D.forms.map(f=>`<div class="item"><div class="m"><b>${esc(f.name)}</b><small>${f.qs.length} questions · sent ${f.when==='first'?'before the first visit':f.when==='every'?'before every visit':'when booking '+esc((SV(f.when.split(':')[1])||{}).name||'a service')} · ${D.responses.filter(r=>r.fid===f.id&&r.status==='complete').length} completed</small></div><button class="btn s" data-act="editForm" data-f="${f.id}">Edit</button></div>`).join('')}</div>`;
+var QTYPES={short:'Short answer',long:'Paragraph',choice:'Pick one',scale:'0–10 scale',yesno:'Yes / no'};
+ACT.editForm=el=>{UI.formEdit=JSON.parse(JSON.stringify(D.forms.find(f=>f.id===el.dataset.f)||{id:'',name:'New form',when:'first',consent:'',qs:[{id:uid(),q:'Question',t:'short'}]}));drawForm()};
+function drawForm(){const f=UI.formEdit;
+  drawer('Intake form',`<label for="fmN">Form name</label><input id="fmN" value="${esc(f.name)}" data-act="fmSet" data-k="name">
+   <label for="fmW">Send</label><select id="fmW" data-act="fmSet" data-k="when"><option value="first" ${f.when==='first'?'selected':''}>Before a patient's first visit</option><option value="every" ${f.when==='every'?'selected':''}>Before every visit</option>${D.services.map(v=>`<option value="service:${v.id}" ${f.when==='service:'+v.id?'selected':''}>When booking ${esc(v.name)}</option>`).join('')}</select>
+   <h3>Questions</h3>${f.qs.map((q,i)=>`<div class="card" style="margin-bottom:8px;padding:12px"><div class="row"><div style="grid-column:span 2"><input value="${esc(q.q)}" data-act="fmQ" data-i="${i}" data-k="q"></div><div><select data-act="fmQ" data-i="${i}" data-k="t">${Object.entries(QTYPES).map(([k,l])=>`<option value="${k}" ${k===q.t?'selected':''}>${l}</option>`).join('')}</select></div></div>
+    ${q.t==='choice'?`<input style="margin-top:6px" value="${esc((q.o||[]).join(', '))}" data-act="fmQ" data-i="${i}" data-k="o" placeholder="Choices, comma separated">`:''}<div class="bar" style="margin:6px 0 0"><button class="btn s d" data-act="fmDel" data-i="${i}">Remove</button></div></div>`).join('')}
+   <button class="btn" data-act="fmAdd">Add question</button>
+   <label for="fmC">Consent the patient signs</label><textarea id="fmC" data-act="fmSet" data-k="consent">${esc(f.consent)}</textarea>`,`<button class="btn p" data-act="fmSave">Save form</button>`)}
+ACT.fmSet=el=>{UI.formEdit[el.dataset.k]=el.value};
+ACT.fmQ=el=>{const q=UI.formEdit.qs[+el.dataset.i];if(el.dataset.k==='o')q.o=el.value.split(',').map(s=>s.trim()).filter(Boolean);else q[el.dataset.k]=el.value;if(el.dataset.k==='t'){if(q.t==='choice'&&!q.o)q.o=['Option 1','Option 2'];drawForm()}};
+ACT.fmAdd=()=>{UI.formEdit.qs.push({id:uid(),q:'New question',t:'short'});drawForm()};
+ACT.fmDel=el=>{UI.formEdit.qs.splice(+el.dataset.i,1);drawForm()};
+ACT.fmSave=()=>{const f=UI.formEdit;if(!f.id){f.id=uid();D.forms.push(f)}else D.forms[D.forms.findIndex(x=>x.id===f.id)]=f;save();ACT.closeDrawer();render();toast('Form saved')};
+
+STAB.notif=()=>{const N='notif',_n=NOTSENT,row=(k,title,desc,extra,tpls)=>`<div class="card" style="margin-bottom:12px"><label class="chk" style="font-weight:700"><input type="checkbox" data-path="${N}.${k}.on|b" ${D.notif[k].on?'checked':''}> ${title}</label><p class="hint">${desc}</p>${extra||''}${(tpls||[]).map(([t,l])=>`<label>${l}</label><textarea data-path="${N}.tpl.${t}" style="min-height:58px">${esc(D.notif.tpl[t])}</textarea>`).join('')}</div>`;
+ return`${_n}<p class="sub">Placeholders: {first} {service} {practitioner} {date} {time} {link} {amount}. Texts go only to patients who allow them.</p>
+ ${row('confirm','Booking confirmation','Sent as soon as a visit is booked, by staff or online.',chk('notif.confirm.sms','Also send by text'),[['confirm','Email']])}
+ ${row('reminder','Appointment reminders','The biggest cut to no-shows.',`<div class="row"><div><label>Email, hours before</label>${inp('notif.reminder.emailHrs','number','min="1"')}</div><div><label>Text, hours before</label>${inp('notif.reminder.smsHrs','number','min="1"')}</div></div>`,[['reminder','Email'],['sms','Text']])}
+ ${row('intake','Unfinished intake form nudge','Sent the day before if the form is still not done.','',[['intake','Email']])}
+ ${row('rebook','Return visit reminder','For patients with no future visit booked.',`<label>Weeks after last visit</label>${inp('notif.rebook.weeks','number','min="1"')}`,[['rebook','Email']])}
+ ${row('payment','Payment reminder','For balances still owing.',`<label>Days after the invoice</label>${inp('notif.payment.days','number','min="1"')}`,[['payment','Email']])}
+ ${row('review','Review request','Sent once, after a patient’s first checkout. Helps your Google listing.',`<label>Google review link</label>${inp('notif.review.link','url')}`,[['review','Email']])}
+ ${row('waitlist','Waitlist alerts','Sent to matching waitlisted patients when a spot opens.','',[['waitlist','Email and text']])}`};
+ACT.toggleNotif=el=>{D.notif[el.dataset.k].on=el.checked;save()};
+
+STAB.security=()=>{const caps=[['See schedule and book','✓','✓','✓','✓'],['Check in and check out','✓','✓','✓','✓'],['Read and write chart notes','✓','✓','—','—'],['Billing, invoices, claims','✓','✓','✓','✓'],['Reports','✓','✓','—','✓'],['Clinic setup and staff','✓','—','—','—'],['Audit log','✓','—','—','—']];
+ const log=D.audit.filter(x=>!UI.auditQ||(x.who+x.what+pname(PT(x.pid))).toLowerCase().includes(UI.auditQ.toLowerCase())).slice(0,150);
+ return`<div class="grid g2"><div class="card"><h3>What each role can do</h3><table><thead><tr><th></th><th>Admin</th><th>Practitioner</th><th>Front desk</th><th>Billing</th></tr></thead><tbody>${caps.map(r=>`<tr><td>${r[0]}</td>${r.slice(1).map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table><p class="hint">Set each person's role in Staff & hours.</p></div>
+ <div class="card"><h3>Privacy and security</h3><ul style="margin:0;padding-left:18px"><li>Data stored in Canada (Supabase, Montreal region), encrypted at rest and in transit</li><li>Two-step verification required for every staff sign-in</li><li>Automatic sign-out after 15 minutes without activity</li><li>Front desk and billing roles cannot open chart notes, enforced by the database</li><li>Signed chart notes locked; changes only as addenda. Chart notes, invoices and patients can't be deleted</li><li>Patient record views and changes logged below</li></ul><p class="hint">These support your duties under Ontario's PHIPA and the College's record-keeping standard. Turn on daily backups in Supabase when you move to a paid plan.</p></div></div>
+ <h2>Audit log</h2><input placeholder="Filter by person, action or patient" data-live="auditQ" value="${esc(UI.auditQ||'')}" id="auditQ" style="max-width:380px">
+ <table class="stack" style="margin-top:10px"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Patient</th></tr></thead><tbody>${log.map(x=>`<tr><td style="white-space:nowrap">${esc(x.at)}</td><td>${esc(x.who)}</td><td>${esc(x.what)}</td><td>${x.pid?esc(pname(PT(x.pid))):'—'}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Nothing logged.</td></tr>'}</tbody></table>`};
+
+STAB.data=()=>`<div class="grid g2"><div class="card"><h3>Export everything</h3><p class="sub">Copies all clinic data as JSON, for your own records or a move to other software.</p><button class="btn" data-act="exportAll">Copy all data</button></div>
+ <div class="card"><h3>Moving from Jane</h3><p class="sub">Export your patients, appointments and invoices from Jane as CSV files and send them over. They'll be imported so you start with your full history.</p></div></div>`;
+ACT.exportAll=()=>copyText(JSON.stringify(D,null,1));
+ACT._unusedReset=()=>{drawer('Reset sample data?','<p>This replaces everything in this prototype with fresh sample data.</p>','<button class="btn p" data-act="doReset">Reset</button><button class="btn" data-act="closeDrawer">Cancel</button>')};
+

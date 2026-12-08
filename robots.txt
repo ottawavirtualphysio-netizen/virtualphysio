@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
 Disallow: /_dev/
+Disallow: /admin/
 
 Sitemap: https://virtualphysio.ca/sitemap.xml

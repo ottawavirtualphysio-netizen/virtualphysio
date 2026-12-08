@@ -1,0 +1,276 @@
+/* schedule: today, calendar, appointment flow */
+UI.sched={date:TODAY,view:'day',staff:'all',wstaff:'s1'};
+
+function nextAction(a){
+  const st=apStage(a),v=SV(a.sid),ch=chartOf(a.id);
+  if(st==='booked'){
+    if(a.date>TODAY)return {l:'Upcoming',b:''};
+    return {l:a.mode==='virtual'?'Start the video visit when the patient joins':'Check the patient in when they arrive',b:a.mode==='virtual'?`<button class="btn p" data-act="video" data-a="${a.id}">Start video</button> <button class="btn" data-act="arrive" data-a="${a.id}">Check in</button>`:`<button class="btn p" data-act="arrive" data-a="${a.id}">Check in</button>`};
+  }
+  if(st==='arrived'){
+    const chartBtn=can('chart')?`<button class="btn ${ch&&ch.signed?'':'p'}" data-act="chart" data-a="${a.id}">${ch?(ch.signed?'View chart':'Finish chart'):'Start chart'}</button>`:'';
+    return {l:ch&&ch.signed?'Chart signed. Check the patient out to take payment.':'Write the chart note, then check out.',b:chartBtn+` <button class="btn ${ch&&ch.signed||!can('chart')?'p':''}" data-act="checkout" data-a="${a.id}">Check out</button>`};
+  }
+  if(st==='done'){const i=INV(a.inv);return {l:i?`${i.num} · ${invState(i)==='paid'?'paid in full':money(invDue(i))+' owing'}`:'Done',b:`<button class="btn" data-act="invoice" data-i="${a.inv}">Invoice</button>${ch&&!ch.signed&&can('chart')?` <button class="btn p" data-act="chart" data-a="${a.id}">Sign chart</button>`:''}`};}
+  return {l:st==='noshow'?'Marked as a no-show':'Cancelled'+(a.cancel?': '+esc(a.cancel):''),b:''};
+}
+
+/* ---------- Today ---------- */
+VIEW.today=()=>{
+  const mine=UI.todayMine&&me().bookable;
+  const list=D.appts.filter(a=>a.date===TODAY&&apLive(a)&&(!mine||a.stid===D.me)).sort((a,b)=>a.start.localeCompare(b.start)||a.stid.localeCompare(b.stid));
+  const done=list.filter(a=>a.inv).length,arrived=list.filter(a=>apStage(a)==='arrived').length;
+  const unsigned=D.charts.filter(c=>!c.signed&&(D.role!=='practitioner'||c.by===D.me));
+  const owing=D.invoices.filter(i=>invDue(i)>0);
+  const unread=D.messages.filter(m=>m.from==='patient'&&!m.read);
+  const upcoming=D.appts.filter(a=>a.date>=TODAY&&a.date<=addDays(TODAY,7)&&a.status==='booked');
+  const pending=D.responses.filter(r=>r.status==='sent'&&upcoming.some(a=>a.pid===r.pid));
+  const low=D.products.filter(p=>p.stock<=p.low);
+  const gaps=openGapsToday();
+  const h=new Date().getHours();
+  const tasks=D.tasks.filter(t=>!t.done).sort((a,b)=>a.due.localeCompare(b.due));
+  return `<h1>Good ${h<12?'morning':h<17?'afternoon':'evening'}, ${esc(me().name.replace(/^Sample:\s*/,'').split(' ')[0])}</h1><p class="sub">${fmtDL(TODAY)}</p>
+  <div class="kpis">
+   <div class="kpi"><b>${list.length}</b><span>appointments today</span></div>
+   <div class="kpi"><b>${arrived}</b><span>in clinic now</span></div>
+   <div class="kpi"><b>${done} / ${list.length}</b><span>checked out</span></div>
+   <div class="kpi ${unsigned.length?'alert':''}"><b>${unsigned.length}</b><span>unsigned chart notes</span></div>
+   <div class="kpi ${unread.length?'alert':''}"><b>${unread.length}</b><span>unread messages</span></div>
+  </div>
+  <div class="grid g2" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)">
+   <div><div class="bar"><h2 style="margin:0" class="grow">Today's patients</h2>${me().bookable?`<div class="seg"><button class="${mine?'':'on'}" data-act="todayMine" data-v="0">Everyone</button><button class="${mine?'on':''}" data-act="todayMine" data-v="1">Mine</button></div>`:''}</div>
+   <div class="list">${list.map(a=>{const p=PT(a.pid),v=SV(a.sid),na=nextAction(a),s=ST(a.stid);
+     return`<div class="item" style="border-left:4px solid ${esc(s.color)}"><div class="t">${fmtT(a.start)}</div><div class="m"><button class="link" data-act="appt" data-a="${a.id}">${esc(pname(p))}</button> ${stageTag(a)} ${a.mode==='virtual'?'<span class="tag">Video</span>':a.mode==='in-home'?'<span class="tag">Home visit</span>':''} ${isFirstVisit(a)?'<span class="tag t-warn">New patient</span>':''}${p.alert?` <span class="tag t-bad">${esc(p.alert)}</span>`:''}<small>${esc(v.name)} · ${esc(s.name)}${a.room?' · '+esc((ROOM(a.room)||{}).name||''):''}${a.mode==='in-home'&&(a.address||p.address)?' · '+esc(a.address||p.address):''}</small></div><div>${na.b}</div></div>`}).join('')||'<div class="empty card">No appointments today.</div>'}</div></div>
+   <div>
+    <div class="card"><h3>Needs attention</h3>
+     ${unsigned.length&&can('chart')?`<p><button class="link" data-act="go" data-r="charts">${unsigned.length} chart note${unsigned.length>1?'s':''} to sign</button></p>`:''}
+     ${unread.length?`<p><a href="#messages">${unread.length} unread message${unread.length>1?'s':''}</a></p>`:''}
+     ${owing.length?`<p><button class="link" data-act="billTab" data-t="owing">${owing.length} invoices owing ${money(owing.reduce((s,i)=>s+invDue(i),0))}</button></p>`:''}
+     ${pending.length?`<p><button class="link" data-act="go" data-r="forms">${pending.length} intake form${pending.length>1?'s':''} not done for visits this week</button></p>`:''}
+     ${gaps.length?`<p><a href="#waitlist">${gaps.length} open spot${gaps.length>1?'s':''} today with waitlist matches</a></p>`:''}
+     ${low.length?`<p><button class="link" data-act="billTab" data-t="products">${low.length} product${low.length>1?'s':''} low in stock</button></p>`:''}
+     ${!(unsigned.length||unread.length||owing.length||pending.length||gaps.length||low.length)?'<p class="sub">All caught up.</p>':''}
+    </div>
+    <div class="card" style="margin-top:14px"><div class="bar" style="margin:0 0 6px"><h3 class="grow" style="margin:0">Tasks</h3><button class="btn s" data-act="newTask">Add task</button></div>
+     ${tasks.map(t=>`<label class="chk" style="align-items:flex-start"><input type="checkbox" data-act="taskDone" data-k="${t.id}"> <span>${esc(t.text)}<span class="hint" style="display:block">${t.due<=TODAY?'<b style="color:var(--coral)">Due '+(t.due<TODAY?fmtD(t.due):'today')+'</b>':'Due '+fmtD(t.due)} · ${esc(stName(t.who))}</span></span></label>`).join('')||'<p class="sub">No open tasks.</p>'}
+    </div>
+   </div>
+  </div>`;
+};
+ACT.todayMine=(el)=>{UI.todayMine=el.dataset.v==='1';render()};
+function isFirstVisit(a){return !D.appts.some(x=>x.pid===a.pid&&apLive(x)&&x.status!=='noshow'&&(x.date+x.start)<(a.date+a.start))}
+function openGapsToday(){
+  const out=[];
+  D.staff.filter(s=>s.bookable).forEach(s=>{const fs=freeSlots(s.id,TODAY,45,{step:30});fs.forEach(t=>{if(waitMatches(TODAY,t,45,s.id).length)out.push([s.id,t])})});
+  return out;
+}
+
+/* ---------- Schedule ---------- */
+VIEW.schedule=()=>{
+  const S=UI.sched,isDay=S.view==='day';
+  const staff=D.staff.filter(s=>s.bookable&&(S.staff==='all'||S.staff===s.id));
+  let cols;
+  if(isDay)cols=staff.map(s=>({key:s.id,date:S.date,st:s,title:esc(s.name),sub:(()=>{const sh=s.shifts[dow(S.date)];return s.off.includes(S.date)?'Time off':sh?fmtT(sh.s)+'–'+fmtT(sh.e):'Not working'})()}));
+  else{const st=ST(S.wstaff)||staff[0],start=addDays(S.date,-((dow(S.date)+6)%7));cols=[0,1,2,3,4,5,6].map(i=>{const d=addDays(start,i);return{key:d,date:d,st,title:fmtD(d,{weekday:'short',day:'numeric'}),sub:st.shifts[dow(d)]&&!st.off.includes(d)?fmtT(st.shifts[dow(d)].s)+'–'+fmtT(st.shifts[dow(d)].e):'Off',today:d===TODAY}})}
+  let lo=24*60,hi=0;D.staff.forEach(s=>Object.values(s.shifts).forEach(sh=>{lo=Math.min(lo,toMin(sh.s));hi=Math.max(hi,toMin(sh.e))}));
+  lo=Math.min(lo,8*60)-60;hi=Math.max(hi,18*60)+60;lo=Math.floor(lo/60)*60;
+  const PX=1.25,H=(hi-lo)*PX,y=m=>(m-lo)*PX;
+  let times='',lines='';for(let m=lo+60;m<hi;m+=60){times+=`<div style="top:${y(m)}px">${fmtT(toT(m))}</div>`;lines+=`<div class="hl" style="top:${y(m)}px"></div><div class="hl half" style="top:${y(m-30)}px"></div>`}
+  const n=new Date(),nowM=n.getHours()*60+n.getMinutes();
+  const body=cols.map(c=>{
+    const s=c.st,sh=s.shifts[dow(c.date)],off=!sh||s.off.includes(c.date);
+    let bg='';
+    if(off)bg=`<div class="off" style="top:0;height:${H}px"></div>`;
+    else{bg=`<div class="off" style="top:0;height:${y(toMin(sh.s))}px"></div><div class="off" style="top:${y(toMin(sh.e))}px;height:${H-y(toMin(sh.e))}px"></div>`;
+      if(sh.bs&&sh.be)bg+=`<div class="brk" style="top:${y(toMin(sh.bs))}px;height:${(toMin(sh.be)-toMin(sh.bs))*PX}px">Break</div>`;
+      for(let m=toMin(sh.s);m<toMin(sh.e);m+=15)if(!(sh.bs&&m>=toMin(sh.bs)&&m<toMin(sh.be)))bg+=`<button class="slotbtn" style="top:${y(m)}px;height:${15*PX}px" data-act="book" data-s="${s.id}" data-d="${c.date}" data-t="${toT(m)}" aria-label="Book ${esc(s.name)} ${fmtD(c.date)} ${fmtT(toT(m))}"></button>`}
+    const aps=D.appts.filter(a=>a.stid===s.id&&a.date===c.date&&(a.status!=='cancelled'||UI.showCancelled)).map(a=>{
+      const v=SV(a.sid),p=PT(a.pid),h=v.mins*PX-2,st=apStage(a),i=INV(a.inv),ch=chartOf(a.id);
+      const flags=[a.mode==='virtual'?'Video':'',isFirstVisit(a)?'New':'',i&&invDue(i)>0?'Owing':'',st==='arrived'&&!ch?'Chart':''].filter(Boolean).join(' · ');
+      return`<button class="ap st-${st}" style="--c:${esc(s.color)};top:${y(toMin(a.start))}px;height:${h}px" data-act="appt" data-a="${a.id}">${h>34?`<span class="ic">${esc(flags)}</span><b>${esc(pname(p))}</b>${fmtT(a.start)} · ${esc(v.name)}`:`<b style="display:inline">${esc(pname(p))}</b> · ${fmtT(a.start)}`}</button>`}).join('');
+    const nowLine=c.date===TODAY&&nowM>lo&&nowM<hi?`<div class="now" style="top:${y(nowM)}px"></div>`:'';
+    return`<div class="col" style="height:${H}px">${lines}${bg}${aps}${nowLine}</div>`}).join('');
+  const dayAps=D.appts.filter(a=>(isDay?a.date===S.date:cols.some(c=>c.date===a.date)&&a.stid===cols[0].st.id)&&apLive(a)&&a.status!=='noshow');
+  return `<div class="bar" style="margin-top:0"><div><h1>${isDay?(S.date===TODAY?'Today':fmtD(S.date,{weekday:'long',month:'long',day:'numeric'})):'Week of '+fmtD(cols[0].date,{month:'long',day:'numeric'})}</h1>
+   <p class="sub">${dayAps.length} appointments · ${money(dayAps.reduce((s,a)=>s+SV(a.sid).price,0))} booked</p></div><span class="grow"></span>
+   <button class="btn p" data-act="book" data-s="${isDay?(staff[0]||D.staff[0]).id:cols[0].st.id}" data-d="${S.date}" data-t="">New appointment</button></div>
+  <div class="bar"><button class="btn" data-act="schedNav" data-n="-1" aria-label="Previous">‹</button><button class="btn" data-act="schedNav" data-n="0">Today</button><button class="btn" data-act="schedNav" data-n="1" aria-label="Next">›</button>
+   <input type="date" value="${S.date}" data-act="schedJump" style="width:auto">
+   <div class="seg"><button class="${isDay?'on':''}" data-act="schedView" data-v="day">Day</button><button class="${isDay?'':'on'}" data-act="schedView" data-v="week">Week</button></div>
+   <span class="grow"></span>
+   <div class="chips">${isDay?`<button class="chip ${S.staff==='all'?'on':''}" data-act="schedStaff" data-s="all">Everyone</button>`:''}${D.staff.filter(s=>s.bookable).map(s=>`<button class="chip ${(isDay?S.staff===s.id:cols[0].st.id===s.id)?'on':''}" data-act="schedStaff" data-s="${s.id}"><span class="dot" style="background:${esc(s.color)}"></span>${esc(s.name.replace(/^Sample:\s*/,''))}</button>`).join('')}</div></div>
+  <div class="sched" id="schedGrid" style="grid-template-columns:62px repeat(${cols.length},minmax(${isDay?170:120}px,1fr))">
+   <div class="hd" style="border-left:0;left:0;z-index:4"></div>${cols.map(c=>`<div class="hd ${c.today?'today':''}">${isDay?`<span class="dot" style="background:${esc(c.st.color)}"></span> `:''}${c.title}<small>${esc(c.sub)}</small></div>`).join('')}
+   <div class="times" style="height:${H}px">${times}</div>${body}</div>
+  <div class="legend"><span><i style="background:var(--blueBg)"></i>Booked</span><span><i style="background:var(--warnBg)"></i>Arrived</span><span><i style="background:var(--okBg)"></i>Checked out</span><span><i style="background:var(--coralBg)"></i>No-show</span><span><i style="background:repeating-linear-gradient(135deg,var(--soft) 0 4px,transparent 4px 8px);border:1px solid var(--line)"></i>Not working</span>
+   <label class="chk" style="margin:0 0 0 auto;font-size:13px"><input type="checkbox" data-act="toggleCancelled" ${UI.showCancelled?'checked':''}> Show cancelled</label></div>`;
+};
+VIEW.schedule.after=()=>{const g=$('#schedGrid');if(g&&!UI.schedScrolled){const S=UI.sched;let target=8*60;if(S.date===TODAY){const n=new Date();target=Math.max(8*60,n.getHours()*60-60)}
+  let lo=24*60;D.staff.forEach(s=>Object.values(s.shifts).forEach(sh=>lo=Math.min(lo,toMin(sh.s))));lo=Math.floor((Math.min(lo,480)-60)/60)*60;g.scrollTop=Math.max(0,(target-lo)*1.25-10);UI.schedScrolled=true}};
+ACT.schedNav=el=>{const n=+el.dataset.n,S=UI.sched;S.date=n===0?TODAY:addDays(S.date,n*(S.view==='week'?7:1));UI.schedScrolled=false;render()};
+ACT.schedJump=el=>{if(el.value){UI.sched.date=el.value;UI.schedScrolled=false;render()}};
+ACT.schedView=el=>{UI.sched.view=el.dataset.v;if(el.dataset.v==='week'&&UI.sched.staff!=='all')UI.sched.wstaff=UI.sched.staff;render()};
+ACT.schedStaff=el=>{const s=el.dataset.s;if(UI.sched.view==='week')UI.sched.wstaff=s;else UI.sched.staff=s;render()};
+ACT.toggleCancelled=el=>{UI.showCancelled=el.checked;render()};
+
+/* ---------- appointment drawer ---------- */
+ACT.appt=el=>openAppt(el.dataset.a);
+function openAppt(id){
+  const a=AP(id);if(!a)return;UI.drawer=['appt',id];
+  const p=PT(a.pid),v=SV(a.sid),s=ST(a.stid),na=nextAction(a),st=apStage(a),ch=chartOf(a.id);
+  const resp=D.responses.find(r=>r.pid===a.pid&&r.fid==='f1');
+  const pol=D.policies.filter(x=>x.pid===a.pid);
+  const pk=D.ppk.filter(x=>x.pid===a.pid&&x.left>0);
+  const steps=[['Booked',true],['Arrived',st==='arrived'||st==='done'],['Charted',!!(ch&&ch.signed)],['Paid',st==='done'&&INV(a.inv)&&invDue(INV(a.inv))<=0]];
+  const live=st==='booked'||st==='arrived';
+  drawer(esc(pname(p)),`
+   <p class="sub">${esc(v.name)} · ${v.mins} min · ${money(v.price)}<br><b style="color:var(--ink)">${fmtDL(a.date)}, ${fmtT(a.start)}–${fmtT(toT(apEnd(a)))}</b><br>${esc(s.name)} · ${a.mode==='virtual'?'Video visit':a.mode==='in-home'?'Home visit'+(a.address||p.address?': '+esc(a.address||p.address):''):esc((ROOM(a.room)||{name:'In clinic'}).name)}</p>
+   ${st!=='cancelled'&&st!=='noshow'?`<div class="steps">${steps.map(([l,on],i)=>`<span class="${on?'done':steps.findIndex(x=>!x[1])===i?'on':''}">${l}</span>`).join('')}</div>`:''}
+   ${na.b||st==='cancelled'||st==='noshow'?`<div class="next"><div class="m">${na.l}</div>${na.b}</div>`:''}
+   ${p.alert?`<div class="note warn">Alert: ${esc(p.alert)}</div>`:''}
+   <div class="grid g2" style="margin-top:12px">
+    <div><h3>Patient</h3><p style="margin:0">${esc(p.phone)}<br>${esc(p.email)}<br>${isFirstVisit(a)?'<span class="tag t-warn">First visit</span>':''} ${p.card?'<span class="tag">'+esc(p.card)+' on file</span>':''}</p>
+     <p><button class="link" data-act="patient" data-p="${p.id}">Open patient file</button></p></div>
+    <div><h3>Before the visit</h3><p style="margin:0">Intake form: ${resp?(resp.status==='complete'?'<span class="tag t-ok">Complete</span>':'<span class="tag t-warn">Not done yet</span>'):'<span class="tag t-bad">Not sent</span>'}<br>
+     Insurance: ${pol.length?pol.map(x=>esc(x.insurer)+(x.direct?' (direct bill)':'')).join(', '):'None on file'}<br>
+     ${pk.length?'Package credits: '+pk.map(x=>esc(PKG(x.kid).name)+' ('+x.left+' left)').join(', '):''}</p>
+     ${resp&&resp.status!=='complete'?`<button class="btn s" data-act="resendIntake" data-p="${p.id}">Resend intake form</button>`:''}</div>
+   </div>
+   <label for="apNotes">Appointment notes (front desk, not part of the chart)</label><textarea id="apNotes" data-act="apNotes" data-a="${a.id}" placeholder="e.g. Parking validated, bring MRI report">${esc(a.notes)}</textarea>
+   <p class="hint">Booked ${a.via==='online'?'online by the patient':'by staff'}${a.grp?' · part of a repeating series':''}${a.cancel?' · Reason: '+esc(a.cancel):''}</p>`,
+   `${live?`<button class="btn" data-act="reschedule" data-a="${a.id}">Reschedule</button><button class="btn" data-act="cancelAppt" data-a="${a.id}">Cancel</button>${a.date<=TODAY&&st==='booked'?`<button class="btn d" data-act="noShow" data-a="${a.id}">No-show</button>`:''}`:''}
+    ${st==='arrived'?`<button class="btn" data-act="unarrive" data-a="${a.id}">Undo check-in</button>`:''}
+    <button class="btn" data-act="bookNext" data-a="${a.id}">Book next visit</button><button class="btn" data-act="msgPatient" data-p="${p.id}">Message</button>${a.mode==='virtual'&&live?`<button class="btn" data-act="copyVideo" data-a="${a.id}">Copy video link</button>`:''}`);
+}
+ACT.apNotes=el=>{AP(el.dataset.a).notes=el.value;save()};
+ACT.arrive=el=>{const a=AP(el.dataset.a);a.status='arrived';a.arrivedAt=nowStamp();audit('Checked in patient',a.pid);save();toast(pname(PT(a.pid))+' checked in');refresh()};
+ACT.unarrive=el=>{const a=AP(el.dataset.a);a.status='booked';save();refresh()};
+ACT.resendIntake=el=>{const p=PT(el.dataset.p);const a=D.appts.find(x=>x.pid===p.id&&x.date>=TODAY&&x.status==='booked')||{pid:p.id,date:TODAY};send('Intake form','Email',p.id,fillTpl(D.notif.tpl.intake,a));save();toast('Intake form sent to '+p.email)};
+ACT.copyVideo=el=>{copyText('https://virtualphysio.ca/visit/'+el.dataset.a)};
+ACT.noShow=el=>{
+  const a=AP(el.dataset.a),fee=D.clinic.policy.noShowFee;
+  drawer('Mark as no-show',`<p>${esc(pname(PT(a.pid)))} · ${fmtD(a.date)} ${fmtT(a.start)}</p>
+   ${fee?`<label class="chk"><input type="checkbox" id="nsFee" checked> Charge missed appointment fee (${money(fee)})</label>`:''}
+   <label class="chk"><input type="checkbox" id="nsMsg" checked> Email the patient to rebook</label>`,
+   `<button class="btn p" data-act="doNoShow" data-a="${a.id}">Mark no-show</button><button class="btn" data-act="appt" data-a="${a.id}">Back</button>`);
+};
+ACT.doNoShow=async el=>{el.disabled=true;const a=AP(el.dataset.a);const fee=$('#nsFee')&&$('#nsFee').checked,msg=$('#nsMsg').checked;a.status='noshow';
+  if(fee){const inv={id:uid(),num:await nextInvNum(),pid:a.pid,aid:a.id,date:TODAY,items:[{kind:'fee',desc:'Missed appointment fee',qty:1,price:D.clinic.policy.noShowFee}],disc:0,total:D.clinic.policy.noShowFee,claim:null,pays:[],note:''};D.invoices.push(inv);a.inv=inv.id}
+  if(msg)send('Missed visit','Email',a.pid,fillTpl(D.notif.tpl.rebook,a));
+  audit('Marked no-show',a.pid);save();openAppt(a.id);render();toast('Marked as no-show')};
+ACT.cancelAppt=el=>{
+  const a=AP(el.dataset.a),hrs=(new Date(a.date+'T'+a.start)-new Date())/36e5,late=hrs<D.clinic.policy.cancelHrs&&hrs>-2,fee=D.clinic.policy.lateFee;
+  drawer('Cancel appointment',`<p>${esc(pname(PT(a.pid)))} · ${esc(SV(a.sid).name)}<br>${fmtD(a.date)} at ${fmtT(a.start)}</p>
+   <label for="cR">Reason</label><select id="cR"><option>Patient request</option><option>Patient was sick</option><option>Practitioner unavailable</option><option>Booked in error</option><option>Weather</option><option>Other</option></select>
+   ${late&&fee?`<div class="note warn" style="margin-top:12px">This is inside the ${D.clinic.policy.cancelHrs}-hour cancellation window.</div><label class="chk"><input type="checkbox" id="cFee" checked> Charge late cancellation fee (${money(fee)})</label>`:''}
+   <label class="chk"><input type="checkbox" id="cMsg" checked> Let the patient know by email</label>
+   ${a.grp?`<label class="chk"><input type="checkbox" id="cAll"> Also cancel the rest of this repeating series</label>`:''}`,
+   `<button class="btn p" data-act="doCancel" data-a="${a.id}">Cancel appointment</button><button class="btn" data-act="appt" data-a="${a.id}">Keep it</button>`);
+};
+ACT.doCancel=async el=>{
+  el.disabled=true;const a=AP(el.dataset.a),reason=$('#cR').value,feeOn=$('#cFee')&&$('#cFee').checked,msgOn=$('#cMsg').checked;
+  const set=[a];if($('#cAll')&&$('#cAll').checked)D.appts.filter(x=>x.grp===a.grp&&x.id!==a.id&&x.date>=a.date&&x.status==='booked').forEach(x=>set.push(x));
+  set.forEach(x=>{x.status='cancelled';x.cancel=reason});
+  if(feeOn){const inv={id:uid(),num:await nextInvNum(),pid:a.pid,aid:a.id,date:TODAY,items:[{kind:'fee',desc:'Late cancellation fee',qty:1,price:D.clinic.policy.lateFee}],disc:0,total:D.clinic.policy.lateFee,claim:null,pays:[],note:''};D.invoices.push(inv);a.inv=inv.id}
+  if(msgOn)send('Cancellation','Email',a.pid,'Your '+SV(a.sid).name+' on '+fmtD(a.date)+' at '+fmtT(a.start)+' has been cancelled.');
+  audit('Cancelled appointment ('+reason+')',a.pid);save();render();
+  const m=waitMatches(a.date,a.start,SV(a.sid).mins,a.stid);
+  if(m.length&&a.date>=TODAY&&D.notif.waitlist.on)waitlistOffer(a.date,a.start,a.stid,SV(a.sid).mins,set.length>1?set.length+' appointments cancelled.':'Appointment cancelled.');
+  else{ACT.closeDrawer();toast(set.length>1?set.length+' appointments cancelled':'Appointment cancelled')}
+};
+
+/* ---------- booking drawer ---------- */
+ACT.book=el=>bookDrawer({stid:el.dataset.s,date:el.dataset.d||UI.sched.date,start:el.dataset.t,pid:el.dataset.p});
+ACT.bookNext=el=>{const a=AP(el.dataset.a);bookDrawer({stid:a.stid,date:addDays(a.date>=TODAY?a.date:TODAY,7),start:a.start,pid:a.pid,sid:a.sid==='v1'?'v2':a.sid,mode:a.mode})};
+ACT.reschedule=el=>{const a=AP(el.dataset.a);bookDrawer({stid:a.stid,date:a.date,start:a.start,pid:a.pid,sid:a.sid,mode:a.mode,resched:a.id})};
+function bookDrawer(o){
+  UI.bk={stid:o.stid||D.staff.find(s=>s.bookable).id,date:o.date||TODAY,start:o.start||'',pid:o.pid||'',sid:o.sid||'',mode:o.mode||'',resched:o.resched||'',newPt:false,rep:'none',repN:6};
+  const B=UI.bk;if(!B.sid||!SV(B.sid).staff.includes(B.stid))B.sid=(D.services.find(v=>v.staff.includes(B.stid))||D.services[0]).id;
+  if(!B.mode||!SV(B.sid).modes.includes(B.mode))B.mode=SV(B.sid).modes[0];
+  drawBook();
+}
+function drawBook(){
+  const B=UI.bk,v=SV(B.sid),a=B.resched?AP(B.resched):null;
+  const slots=freeSlots(B.stid,B.date,v.mins,{ignore:B.resched});
+  if(!B.start&&slots.length)B.start=slots[0];
+  const c=B.start?clash(B.stid,B.date,B.start,v.mins,B.resched):null;
+  const sh=ST(B.stid).shifts[dow(B.date)];
+  const outside=B.start&&(!sh||toMin(B.start)<toMin(sh.s)||toMin(B.start)+v.mins>toMin(sh.e));
+  drawer(a?'Reschedule appointment':'New appointment',`
+   ${a?`<p class="sub">${esc(pname(PT(a.pid)))} · currently ${fmtD(a.date)} ${fmtT(a.start)}</p>`:`
+   <div class="bar" style="margin-top:0"><label style="margin:0" class="grow">Patient</label><button class="link" data-act="bkNewPt">${B.newPt?'Choose an existing patient':'+ New patient'}</button></div>
+   ${B.newPt?`<div class="row"><div><label for="nF">First name</label><input id="nF"></div><div><label for="nL">Last name</label><input id="nL"></div></div><div class="row"><div><label for="nE">Email</label><input id="nE" type="email"></div><div><label for="nP">Mobile</label><input id="nP" type="tel"></div></div>`
+    :`<select id="bkPt" data-act="bkSet" data-k="pid"><option value="">Choose a patient…</option>${ptOptions(B.pid)}</select>`}`}
+   <div class="row"><div><label for="bkSt">Practitioner</label><select id="bkSt" data-act="bkSet" data-k="stid">${stOptions(B.stid,true)}</select></div>
+   ${a?'':`<div><label for="bkSv">Service</label><select id="bkSv" data-act="bkSet" data-k="sid">${svOptions(B.sid,B.stid)}</select></div>`}</div>
+   ${a?'':`<label>Visit type</label><div class="seg">${v.modes.map(m=>`<button class="${B.mode===m?'on':''}" data-act="bkMode" data-v="${m}">${modeLabel(m)}</button>`).join('')}</div>`}
+   <div class="row"><div><label for="bkD">Date</label><input type="date" id="bkD" value="${B.date}" data-act="bkSet" data-k="date"></div><div><label for="bkT">Time</label><select id="bkT" data-act="bkSet" data-k="start"><option value="">Pick a time</option>${timeOptions(B.start)}</select></div></div>
+   <label>Open times for ${esc(ST(B.stid).name)} on ${fmtD(B.date)}</label>
+   <div class="chips">${slots.slice(0,40).map(t=>`<button class="chip ${t===B.start?'on':''}" data-act="bkTime" data-v="${t}">${fmtT(t)}</button>`).join('')||'<span class="sub">No openings this day.</span>'}</div>
+   ${c?`<div class="note warn" style="margin-top:12px">Overlaps ${esc(pname(PT(c.pid)))} at ${fmtT(c.start)}. You can still double-book.</div>`:outside?`<div class="note warn" style="margin-top:12px">Outside ${esc(ST(B.stid).name)}'s working hours.</div>`:''}
+   ${a?'':`<label for="bkRep">Repeat</label><div class="row"><select id="bkRep" data-act="bkSet" data-k="rep"><option value="none">Does not repeat</option><option value="7" ${B.rep==='7'?'selected':''}>Every week</option><option value="14" ${B.rep==='14'?'selected':''}>Every 2 weeks</option></select>
+   ${B.rep!=='none'?`<select id="bkRepN" data-act="bkSet" data-k="repN">${[2,3,4,5,6,8,10,12].map(n=>`<option ${+B.repN===n?'selected':''}>${n}</option>`).join('')}</select>`:''}</div>${B.rep!=='none'?'<p class="hint">Number of visits in total. Any that clash are skipped and listed for you.</p>':''}
+   <label for="bkN">Notes</label><input id="bkN" placeholder="Optional">
+   <label class="chk" style="margin-top:14px"><input type="checkbox" id="bkC" checked> Send confirmation (email${D.notif.confirm.sms?' and text':''}) <span class="hint">· queued until email is connected</span></label>
+   <label class="chk"><input type="checkbox" id="bkI" checked> Send intake form if not done</label>`}
+   ${a?`<label class="chk" style="margin-top:14px"><input type="checkbox" id="bkC" checked> Tell the patient about the new time</label>`:''}`,
+   `<button class="btn p big" data-act="bkSave">${a?'Move appointment':'Book appointment'}</button>`);
+}
+ACT.bkNewPt=()=>{UI.bk.newPt=!UI.bk.newPt;drawBook()};
+ACT.bkSet=el=>{const B=UI.bk,k=el.dataset.k;B[k]=el.value;
+  if(k==='stid'&&!SV(B.sid).staff.includes(B.stid))B.sid=(D.services.find(v=>v.staff.includes(B.stid))||D.services[0]).id;
+  if(k==='sid'||k==='stid'){if(!SV(B.sid).modes.includes(B.mode))B.mode=SV(B.sid).modes[0]}
+  if(k==='stid'||k==='date'||k==='sid')B.start='';
+  if(k!=='pid')drawBook()};
+ACT.bkMode=el=>{UI.bk.mode=el.dataset.v;drawBook()};
+ACT.bkTime=el=>{UI.bk.start=el.dataset.v;drawBook()};
+ACT.bkSave=()=>{
+  const B=UI.bk,v=SV(B.sid);
+  if(!B.start)return toast('Pick a time');
+  if(B.resched){const a=AP(B.resched);const old=fmtD(a.date)+' '+fmtT(a.start);Object.assign(a,{stid:B.stid,date:B.date,start:B.start});
+    if(a.mode!=='virtual'&&v.room){const r=freeRoom(a.date,a.start,v.mins,a.id);a.room=r?r.id:a.room}
+    if($('#bkC').checked)send('Rescheduled','Email',a.pid,fillTpl('Your {service} has moved to {date} at {time} with {practitioner}.',a));
+    audit('Rescheduled appointment from '+old,a.pid);save();UI.sched.date=a.date;UI.schedScrolled=false;render();openAppt(a.id);return toast('Appointment moved')}
+  let pid=B.pid;
+  if(B.newPt){const f=$('#nF').value.trim(),l=$('#nL').value.trim();if(!f||!l)return toast('Enter the patient’s first and last name');
+    const p={id:uid(),first:f,last:l,pref:'',dob:'',sex:'',email:$('#nE').value.trim(),phone:$('#nP').value.trim(),address:'',emerg:'',alert:'',tags:[],remind:{email:true,sms:true},card:'',created:TODAY,plan:null,files:[],family:''};D.patients.push(p);pid=p.id;audit('Created patient',pid)}
+  if(!pid)return toast('Choose a patient');
+  const n=B.rep==='none'?1:+B.repN,gap=B.rep==='none'?0:+B.rep,grp=n>1?uid():'',made=[],skipped=[];
+  for(let i=0;i<n;i++){const date=addDays(B.date,i*gap);
+    if(i>0&&clash(B.stid,date,B.start,v.mins)){skipped.push(date);continue}
+    const a={id:uid(),pid,sid:B.sid,stid:B.stid,date,start:B.start,mode:B.mode,room:'',status:'booked',inv:'',notes:$('#bkN').value,via:'staff',created:TODAY,grp};
+    if(a.mode!=='virtual'&&v.room){const r=freeRoom(date,B.start,v.mins);a.room=r?r.id:''}
+    D.appts.push(a);made.push(a)}
+  const a=made[0];
+  if($('#bkC').checked){send('Confirmation','Email',pid,fillTpl(D.notif.tpl.confirm,a)+(n>1?` (${made.length} visits booked)`:''));if(D.notif.confirm.sms&&PT(pid).remind.sms)send('Confirmation','SMS',pid,fillTpl(D.notif.tpl.sms,a))}
+  if($('#bkI').checked&&!D.responses.some(r=>r.pid===pid&&r.fid==='f1')){D.responses.push({id:uid(),pid,fid:'f1',status:'sent',sent:TODAY,done:'',a:{}});send('Intake form','Email',pid,fillTpl(D.notif.tpl.intake,a))}
+  if(SV(B.sid).id==='v4'&&!D.responses.some(r=>r.pid===pid&&r.fid==='f2')){D.responses.push({id:uid(),pid,fid:'f2',status:'sent',sent:TODAY,done:'',a:{}})}
+  audit('Booked '+made.length+' appointment'+(made.length>1?'s':''),pid);save();
+  UI.sched.date=a.date;UI.schedScrolled=false;render();openAppt(a.id);
+  toast(made.length>1?`${made.length} visits booked${skipped.length?', '+skipped.length+' skipped (clash)':''}`:'Appointment booked');
+};
+
+/* ---------- waitlist matching ---------- */
+function tod(t){const m=toMin(t);return m<720?'morning':m<1020?'afternoon':'evening'}
+function waitMatches(date,start,mins,stid){
+  return D.waitlist.filter(w=>{const v=SV(w.sid);if(!v||v.mins>mins)return false;
+    if(w.stid==='any'?!v.staff.includes(stid):w.stid!==stid)return false;
+    if(!w.days.includes(dow(date))||date>w.until)return false;
+    if(w.time!=='any'&&w.time!==tod(start))return false;
+    if(D.appts.some(a=>a.pid===w.pid&&a.date===date&&apLive(a)))return false;
+    return true});
+}
+function waitlistOffer(date,start,stid,mins,msg){
+  const m=waitMatches(date,start,mins,stid);
+  drawer('Fill this spot from the waitlist',`<div class="note">${esc(msg||'')} ${esc(stName(stid))} is now free ${fmtD(date)} at ${fmtT(start)}.</div>
+   <p>${m.length} waitlisted patient${m.length>1?'s':''} match. Notify them all and the first to book gets it, or book one directly.</p>
+   <div class="list">${m.map(w=>`<div class="item"><div class="m"><b>${esc(pname(PT(w.pid)))}</b><small>${esc(SV(w.sid).name)} · ${w.time==='any'?'any time':w.time}${w.note?' · '+esc(w.note):''}</small></div><button class="btn s" data-act="waitBook" data-w="${w.id}" data-d="${date}" data-t="${start}" data-s="${stid}">Book</button></div>`).join('')}</div>`,
+   `<button class="btn p" data-act="waitNotify" data-d="${date}" data-t="${start}" data-s="${stid}" data-m="${mins}">Notify all ${m.length}</button><button class="btn" data-act="closeDrawer">Not now</button>`);
+}
+ACT.waitNotify=el=>{const{d,t,s,m}=el.dataset;const list=waitMatches(d,t,+m,s);list.forEach(w=>{const a={pid:w.pid,sid:w.sid,stid:s,date:d,start:t};send('Waitlist alert','Email',w.pid,fillTpl(D.notif.tpl.waitlist,a));if(PT(w.pid).remind.sms)send('Waitlist alert','SMS',w.pid,fillTpl(D.notif.tpl.waitlist,a));w.notified=nowStamp()});save();ACT.closeDrawer();render();toast(list.length+' patients notified')};
+ACT.waitBook=el=>{const w=D.waitlist.find(x=>x.id===el.dataset.w);bookDrawer({stid:el.dataset.s,date:el.dataset.d,start:el.dataset.t,pid:w.pid,sid:w.sid})};
+
+/* tasks */
+ACT.newTask=()=>drawer('New task',`<label for="tkT">Task</label><input id="tkT"><div class="row"><div><label for="tkD">Due</label><input type="date" id="tkD" value="${TODAY}"></div><div><label for="tkW">Assigned to</label><select id="tkW">${stOptions(D.me)}</select></div></div><label for="tkP">Related patient (optional)</label><select id="tkP"><option value="">None</option>${ptOptions()}</select>`,`<button class="btn p" data-act="saveTask">Add task</button>`);
+ACT.saveTask=()=>{const t=$('#tkT').value.trim();if(!t)return toast('Describe the task');D.tasks.push({id:uid(),text:t,due:$('#tkD').value||TODAY,who:$('#tkW').value,done:false,pid:$('#tkP').value});save();ACT.closeDrawer();render();toast('Task added')};
+ACT.taskDone=el=>{const t=D.tasks.find(x=>x.id===el.dataset.k);t.done=true;save();setTimeout(render,250);toast('Task done')};

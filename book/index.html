@@ -65,6 +65,7 @@ h3{font-size:15px;margin:0 0 12px;color:var(--mute);font-weight:700}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 .chip{border:1px solid var(--line);border-radius:99px;padding:6px 14px;background:#fff;cursor:pointer;font-weight:600;font-size:14.5px;display:inline-flex;gap:8px;align-items:center}
 .chip.on{border-color:var(--blue);background:var(--blueBg);color:var(--blue)}
+.chip .chipav{width:24px;height:24px;border-radius:50%;object-fit:cover;object-position:center 25%;flex:none;display:block}
 .chip i{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font-style:normal;font-size:11px;font-weight:800;background-size:cover;background-position:center}
 .days{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
 .days button{flex:none;scroll-snap-align:start;width:70px;min-height:70px;border:1px solid var(--line);border-radius:11px;background:#fff;cursor:pointer}
@@ -171,7 +172,7 @@ function flow(){
     const days=[...Array(Math.min(+C.policy.maxDays||60,60))].map((_,i)=>addDays(C.now.date,i));
     const has=d=>who.some(s=>slots(s,d,v.mins).length);
     if(!B.date||!has(B.date))B.date=days.find(has)||'';
-    h+=`<h2>Pick a day and time</h2>${all.length>1?`<div class="chips" role="group" aria-label="Therapist"><button class="chip ${!B.who||B.who==='any'?'on':''}" data-a="who" data-v="any">Any therapist</button>${all.map(id=>{const s=staffBy(id);return`<button class="chip ${B.who===id?'on':''}" data-a="who" data-v="${esc(id)}"><i style="background:${s.photo?`url('${esc(s.photo)}')`:esc(s.color||'#1f47c8')}">${s.photo?'':esc(initials(s.name))}</i>${esc(s.name)}</button>`}).join('')}</div>`:''}`;
+    h+=`<h2>Pick a day and time</h2>${all.length>1?`<div class="chips" role="group" aria-label="Therapist"><button class="chip ${!B.who||B.who==='any'?'on':''}" data-a="who" data-v="any">Any therapist</button>${all.map(id=>{const s=staffBy(id);return`<button class="chip ${B.who===id?'on':''}" data-a="who" data-v="${esc(id)}">${s.photo?`<img class="chipav" src="${esc(s.photo)}" alt="">`:`<i style="background:${esc(s.color||'#1f47c8')}">${esc(initials(s.name))}</i>`}${esc(s.name)}</button>`}).join('')}</div>`:''}`;
     if(err)h+=`<div class="err" role="alert">${esc(err)}</div>`;
     if(!B.date)h+=`<p class="note">No open times in the coming weeks${B.who&&B.who!=='any'?' with '+esc(staffBy(B.who).name)+'. Try "Any therapist"':''}.</p>`;
     else{const map={};who.forEach(s=>slots(s,B.date,v.mins).forEach(t=>{(map[t]=map[t]||[]).push(s)}));const ts=Object.keys(map).sort(),multi=who.length>1;

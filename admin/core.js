@@ -36,7 +36,7 @@ var ICONS={
 var icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]||''}</svg>`;
 
 /* ---------- clinic data (loaded from the database after sign-in) ---------- */
-function emptyD(){return{v:3,role:'',me:'',clinic:{name:'Virtual Physio',tagline:'',phone:'',email:'',address:'',color:'#1f47c8',policy:{cancelHrs:24,lateFee:0,noShowFee:0,leadHrs:12,maxDays:60,slotStep:15,buffer:15,cardRequired:false,newPatientsOnline:true,text:''}},
+function emptyD(){return{v:3,role:'',me:'',clinic:{name:'Virtual Physio',tagline:'',phone:'',email:'',address:'',color:'#1f47c8',policy:{cancelHrs:24,lateFee:0,noShowFee:0,leadHrs:12,maxDays:60,slotStep:15,buffer:15,cardRequired:false,showPrices:false,newPatientsOnline:true,text:''}},
   notif:{confirm:{on:true,email:true,sms:false},reminder:{on:true,emailHrs:24,smsHrs:2},intake:{on:true},rebook:{on:false,weeks:4},payment:{on:false,days:7},review:{on:false,link:''},waitlist:{on:true},tpl:{confirm:'',reminder:'',sms:'',intake:'',rebook:'',payment:'',review:'',waitlist:''}},
   phrases:[],staff:[],rooms:[],services:[],templates:[],forms:[],packages:[],products:[],patients:[],policies:[],appts:[],charts:[],invoices:[],ppk:[],gift:[],waitlist:[],messages:[],tasks:[],outbox:[],responses:[],reviews:[],blocks:[],audit:[]}}
 var D=emptyD();

@@ -70,7 +70,7 @@ Deno.serve(async (req) => {
       const f1 = cfg.forms.find((f: Any) => f.id === 'f1');
       return out({
         clinic: { name: cfg.clinic.name, tagline: cfg.clinic.tagline, address: cfg.clinic.address, phone: cfg.clinic.phone, color: cfg.clinic.color },
-        policy: { leadHrs: cfg.pol.leadHrs, maxDays: cfg.pol.maxDays, slotStep: cfg.pol.slotStep, text: cfg.pol.text, newPatientsOnline: cfg.pol.newPatientsOnline, cancelHrs: cfg.pol.cancelHrs },
+        policy: { leadHrs: cfg.pol.leadHrs, maxDays: cfg.pol.maxDays, slotStep: cfg.pol.slotStep, text: cfg.pol.text, newPatientsOnline: cfg.pol.newPatientsOnline, cancelHrs: cfg.pol.cancelHrs, showPrices: cfg.pol.showPrices === true },
         services: services.map(publicService), staff: staff.map(publicStaff),
         busy: (await busyFor(n.date, last, cfg.services, Number(cfg.pol.buffer) || 0)).filter((b) => staff.some((s: Any) => s.id === b.stid)).map(({ stid, date, s, e }) => ({ stid, date, s, e })),
         form: f1 ? { qs: f1.qs, consent: f1.consent } : null, now: { date: n.date, min: n.min },

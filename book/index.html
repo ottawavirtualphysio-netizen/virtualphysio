@@ -106,6 +106,7 @@ const dow=s=>new Date(s+'T12:00:00Z').getUTCDay();
 const fmtT=t=>{let[h,m]=t.split(':').map(Number);const ap=h>=12?'pm':'am';h=h%12||12;return h+':'+pad(m)+' '+ap};
 const fmtD=(s,o)=>new Date(s+'T12:00:00Z').toLocaleDateString('en-CA',{timeZone:'UTC',...(o||{weekday:'long',month:'long',day:'numeric'})});
 const money=n=>'$'+Number(n).toFixed(2);
+const showPrice=v=>!!(C&&C.policy&&C.policy.showPrices)&&+v.price>0;
 const initials=n=>String(n||'?').split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase();
 const MODE={virtual:['Video visit','From home, on your phone or computer'],'in-home':['Home visit','Your physiotherapist comes to you'],'in-person':['In clinic','At the clinic']};
 let C=null,B={},V={cat:'',staff:''},err='',busyNow=false,typed=null;
@@ -141,7 +142,7 @@ function browse(){
      <div><h3>Book by therapist</h3><div class="people">${team.map(s=>`<button class="person" data-a="staff" data-v="${esc(s.id)}">${photo(s,'ph')}<span>${esc(s.name)}</span></button>`).join('')}</div></div></div>`}
   return`<h1>Book an appointment</h1><div class="layout">${nav}<div class="panel">${main}${help()}</div></div>`;
 }
-function tcard(v,stid){return`<button class="tcard" data-a="sid" data-v="${esc(v.id)}"${stid?` data-s="${esc(stid)}"`:''}><b>${esc(v.name)}</b><small>${stid?esc(v.desc||''):esc(offeredBy(v))+(v.desc?' · '+esc(v.desc):'')}</small><span class="pills"><span class="pill">${v.mins} minutes</span>${v.modes.map(m=>`<span class="pill">${esc((MODE[m]||[m])[0])}</span>`).join('')}</span></button>`}
+function tcard(v,stid){return`<button class="tcard" data-a="sid" data-v="${esc(v.id)}"${stid?` data-s="${esc(stid)}"`:''}><b>${esc(v.name)}</b><small>${stid?esc(v.desc||''):esc(offeredBy(v))+(v.desc?' · '+esc(v.desc):'')}</small><span class="pills"><span class="pill">${v.mins} minutes</span>${v.modes.map(m=>`<span class="pill">${esc((MODE[m]||[m])[0])}</span>`).join('')}${showPrice(v)?`<span class="pill price">${money(v.price)}</span>`:''}</span></button>`}
 function help(){const c=C.clinic||{};return`<div class="help"><span><b>Need help?</b> <a href="/booking">Contact us</a></span>${c.phone?`<span>Call <a href="tel:${esc(c.phone.replace(/[^0-9+]/g,''))}">${esc(c.phone)}</a></span>`:''}${c.address?`<span>${esc(c.address)}</span>`:''}</div>`}
 
 /* ---------- booking steps ---------- */
@@ -151,7 +152,7 @@ function waitView(){const v=svc(),all=whoFor(v);
   const worked=[0,1,2,3,4,5,6].filter(d=>all.some(id=>{const s=staffBy(id);return s.shifts&&s.shifts[d]}));
   return`<div class="panel"><button class="btn s" data-a="unwait">‹ Back to times</button>
    <h2 style="margin-top:14px">Join the waitlist</h2><p class="desc">Tell us when you could come in. If someone cancels and a spot fits, we'll contact you so you can take it.</p>
-   <div class="sum"><div class="m"><b>${esc(v.name)}</b> · ${v.mins} min${B.mode?' · '+esc(MODE[B.mode][0]):''}</div></div>
+   <div class="sum"><div class="m"><b>${esc(v.name)}</b> · ${v.mins} min${showPrice(v)?' · '+money(v.price):''}${B.mode?' · '+esc(MODE[B.mode][0]):''}</div></div>
    <form id="wf" novalidate><input class="hp" id="hp_company" tabindex="-1" autocomplete="new-password" aria-hidden="true">
    ${all.length>1?`<label for="wT">Therapist</label><select id="wT"><option value="any">Any therapist</option>${all.map(id=>`<option value="${esc(id)}" ${B.who===id?'selected':''}>${esc(staffBy(id).name)}</option>`).join('')}</select>`:''}
    <label>Days that work for you</label><div class="chips">${worked.map(d=>`<label class="chip" style="cursor:pointer"><input type="checkbox" class="wD" value="${d}" checked style="width:18px;height:18px"> ${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d]}</label>`).join('')}</div>
@@ -167,7 +168,7 @@ function flow(){
   const v=svc(),st=step(),labels=['Treatment','Visit type','Day & time','Your details'];
   let h='';
   if(st<5)h+=`<div class="panel"><button class="btn s" data-a="back">‹ Back</button><div class="steps">${labels.map((l,i)=>`<span class="${i+1<st?'done':i+1===st?'on':''}">${l}</span>`).join('')}</div>
-   <div class="sum"><div class="m"><b>${esc(v.name)}</b> · ${v.mins} min${B.mode?' · '+esc(MODE[B.mode][0]):''}${B.time?`<br>${fmtD(B.date)} at ${fmtT(B.time)} with ${esc(staffBy(B.stid).name)}`:''}</div></div>`;
+   <div class="sum"><div class="m"><b>${esc(v.name)}</b> · ${v.mins} min${showPrice(v)?' · '+money(v.price):''}${B.mode?' · '+esc(MODE[B.mode][0]):''}${B.time?`<br>${fmtD(B.date)} at ${fmtT(B.time)} with ${esc(staffBy(B.stid).name)}`:''}</div></div>`;
   if(st===2)h+=`<h2>How would you like to be seen?</h2><div class="opts">${v.modes.map(m=>`<button class="opt" data-a="mode" data-v="${esc(m)}"><b>${esc((MODE[m]||[m])[0])}</b><small>${esc((MODE[m]||['',''])[1])}</small></button>`).join('')}</div>`;
   if(st===3){const all=whoFor(v),who=B.who&&B.who!=='any'?[B.who]:all;
     const days=[...Array(Math.min(+C.policy.maxDays||60,60))].map((_,i)=>addDays(C.now.date,i));

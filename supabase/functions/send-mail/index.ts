@@ -67,7 +67,7 @@ async function put(coll: string, id: string, data: Any) {
   if (error) throw error;
 }
 
-function htmlMail(clinic: Any, text: string) {
+function htmlMail(clinic: Any, text: string, forStaff = false) {
   const color = clinic.color || '#1f47c8';
   const site = String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const body = esc(text).replace(new RegExp('(https?:\\/\\/[^\\s<]+|' + site + '\\/[^\\s<]*)', 'g'), (u) => `<a href="${u.startsWith('http') ? u : 'https://' + u}" style="color:${color}">${u}</a>`).replace(/\n/g, '<br>');
@@ -75,7 +75,7 @@ function htmlMail(clinic: Any, text: string) {
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#1d2433">
   <div style="background:${esc(color)};color:#fff;padding:14px 20px;border-radius:10px 10px 0 0;font-size:18px;font-weight:bold">${esc(clinic.name || 'Virtual Physio')}</div>
   <div style="border:1px solid #e3e7ef;border-top:0;padding:20px;border-radius:0 0 10px 10px;font-size:15px;line-height:1.55">${body}</div>
-  <p style="color:#7a8396;font-size:12px;margin:12px 4px">${foot}<br>You're receiving this because you have an appointment with us. Reply to this email if you have any questions.</p></div>`;
+  <p style="color:#7a8396;font-size:12px;margin:12px 4px">${foot}<br>${forStaff ? "You're receiving this because you're on the clinic team. Change this in Setup &rsaquo; Staff." : "You're receiving this because you have an appointment with us. Reply to this email if you have any questions."}</p></div>`;
 }
 
 Deno.serve(async (req) => {
@@ -157,12 +157,19 @@ Deno.serve(async (req) => {
     if (String(m.at) < mail.since) { m.status = 'skipped'; m.note = 'Queued before email was switched on'; await put('outbox', o.id, m); skipped++; continue; }
     if (m.ch !== 'Email') { m.status = 'skipped'; m.note = 'Text messages are not connected'; await put('outbox', o.id, m); skipped++; continue; }
     if (sent + failed >= MAX_PER_RUN) break;
-    const p = patients.get(m.to);
-    if (!p || !p.email) { m.status = 'failed'; m.note = 'No email address on file'; await put('outbox', o.id, m); failed++; continue; }
+    let toEmail = '';
+    if (m.toStaff) {
+      toEmail = m.toStaff === 'clinic' ? String(clinic.email || GMAIL_USER) : String((staff.get(m.toStaff) || {}).email || '');
+      if (!toEmail) { m.status = 'failed'; m.note = 'No email address for this staff member'; await put('outbox', o.id, m); failed++; continue; }
+    } else {
+      const p = patients.get(m.to);
+      if (!p || !p.email) { m.status = 'failed'; m.note = 'No email address on file'; await put('outbox', o.id, m); failed++; continue; }
+      toEmail = p.email;
+    }
     try {
       const att = m.att && m.att.b64 ? [{ filename: String(m.att.name || 'document.pdf').replace(/[^\w.\- ]/g, ''), content: m.att.b64, encoding: 'base64', contentType: 'application/pdf' }] : undefined;
-      await mailer.sendMail({ from, to: p.email, replyTo: GMAIL_USER, subject: m.subject || SUBJECT[m.kind] || `${m.kind} from ${clinic.name || 'Virtual Physio'}`, text: m.body, html: htmlMail(clinic, m.body), attachments: att });
-      m.status = 'sent'; m.sentAt = now().stamp; m.toEmail = p.email; delete m.note;
+      await mailer.sendMail({ from, to: toEmail, replyTo: GMAIL_USER, subject: m.subject || SUBJECT[m.kind] || `${m.kind} from ${clinic.name || 'Virtual Physio'}`, text: m.body, html: htmlMail(clinic, m.body, !!m.toStaff), attachments: att });
+      m.status = 'sent'; m.sentAt = now().stamp; m.toEmail = toEmail; delete m.note;
       if (m.att) m.att = { name: m.att.name }; // keep the record small once sent
       sent++;
     } catch (e) {

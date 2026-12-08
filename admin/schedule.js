@@ -217,6 +217,7 @@ ACT.doCancel=async el=>{
   set.forEach(x=>{x.status='cancelled';x.cancel=reason});
   if(feeOn){const inv={id:uid(),num:await nextInvNum(),pid:a.pid,aid:a.id,date:TODAY,items:[{kind:'fee',desc:'Late cancellation fee',qty:1,price:D.clinic.policy.lateFee}],disc:0,total:D.clinic.policy.lateFee,claim:null,pays:[],note:''};D.invoices.push(inv);a.inv=inv.id}
   if(msgOn)send('Cancellation','Email',a.pid,'Your '+SV(a.sid).name+' on '+fmtD(a.date)+' at '+fmtT(a.start)+' has been cancelled.');
+  staffNotify('cancel',set);
   audit('Cancelled appointment ('+reason+')',a.pid);save();render();
   const m=waitMatches(a.date,a.start,SV(a.sid).mins,a.stid);
   if(m.length&&a.date>=TODAY&&D.notif.waitlist.on)waitlistOffer(a.date,a.start,a.stid,SV(a.sid).mins,set.length>1?set.length+' appointments cancelled.':'Appointment cancelled.');
@@ -275,7 +276,8 @@ ACT.bkTime=el=>{UI.bk.start=el.dataset.v;drawBook()};
 ACT.bkSave=()=>{
   const B=UI.bk,v=SV(B.sid);
   if(!B.start)return toast('Pick a time');
-  if(B.resched){const a=AP(B.resched);const old=fmtD(a.date)+' '+fmtT(a.start);Object.assign(a,{stid:B.stid,date:B.date,start:B.start});
+  if(B.resched){const a=AP(B.resched);const old=fmtD(a.date)+' '+fmtT(a.start),was={date:a.date,start:a.start,stid:a.stid};Object.assign(a,{stid:B.stid,date:B.date,start:B.start});
+    if(was.date!==a.date||was.start!==a.start||was.stid!==a.stid)staffNotify('resched',a,was);
     if(a.mode!=='virtual'&&v.room){const r=freeRoom(a.date,a.start,v.mins,a.id);a.room=r?r.id:a.room}
     if($('#bkC').checked)send('Rescheduled','Email',a.pid,fillTpl('Your {service} has moved to {date} at {time} with {practitioner}.',a));
     audit('Rescheduled appointment from '+old,a.pid);save();UI.sched.date=a.date;UI.schedScrolled=false;render();openAppt(a.id);return toast('Appointment moved')}
@@ -293,6 +295,7 @@ ACT.bkSave=()=>{
   if($('#bkC').checked){send('Confirmation','Email',pid,fillTpl(D.notif.tpl.confirm,a)+(n>1?` (${made.length} visits booked)`:''));if(D.notif.confirm.sms&&PT(pid).remind.sms)send('Confirmation','SMS',pid,fillTpl(D.notif.tpl.sms,a))}
   if($('#bkI').checked&&!D.responses.some(r=>r.pid===pid&&r.fid==='f1')){D.responses.push({id:uid(),pid,fid:'f1',status:'sent',sent:TODAY,done:'',a:{}});send('Intake form','Email',pid,fillTpl(D.notif.tpl.intake,a))}
   if(SV(B.sid).id==='v4'&&!D.responses.some(r=>r.pid===pid&&r.fid==='f2')){D.responses.push({id:uid(),pid,fid:'f2',status:'sent',sent:TODAY,done:'',a:{}})}
+  staffNotify('book',made);
   audit('Booked '+made.length+' appointment'+(made.length>1?'s':''),pid);save();
   UI.sched.date=a.date;UI.schedScrolled=false;render();openAppt(a.id);
   toast(made.length>1?`${made.length} visits booked${skipped.length?', '+skipped.length+' skipped (clash)':''}`:'Appointment booked');
@@ -340,7 +343,7 @@ ACT.waitBookNow=el=>{const{w:wid,d,s,t}=el.dataset,w=D.waitlist.find(x=>x.id===w
   const v=SV(w.sid);if(!freeSlots(s,d,v.mins).includes(t)){toast('That time was just taken');return ACT.waitDay(el)}
   const nt=w.note||'',pref=/video|virtual/i.test(nt)&&v.modes.includes('virtual')?'virtual':/home/i.test(nt)&&v.modes.includes('in-home')?'in-home':/clinic|in.?person/i.test(nt)&&v.modes.includes('in-person')?'in-person':v.modes[0];
   const a={id:uid(),pid:w.pid,sid:w.sid,stid:s,date:d,start:t,mode:pref,room:'',status:'booked',inv:'',notes:'Booked from waitlist',via:'staff',created:TODAY,grp:''};
-  D.appts.push(a);
+  D.appts.push(a);staffNotify('book',a);
   const rm=$('#wlRemove')?.checked!==false,cf=$('#wlConfirm')?.checked!==false;
   if(rm)D.waitlist=D.waitlist.filter(x=>x.id!==w.id);
   if(cf&&D.notif&&D.notif.tpl&&D.notif.tpl.confirm){send('Confirmation','Email',w.pid,fillTpl(D.notif.tpl.confirm,a))}

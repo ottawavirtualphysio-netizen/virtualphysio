@@ -61,6 +61,17 @@ var PAYER={mva:['MVA (auto insurance)','#d1477a'],wsib:['WSIB','#e07a1f'],ins:['
 function payerOf(a){const v=SV(a.sid)||{},n=(v.name||'')+' '+(v.cat||'');if(/\bmva\b|motor vehicle|auto accident/i.test(n))return'mva';if(/\bwsib\b/i.test(n))return'wsib';return D.policies.some(x=>x.pid===a.pid)?'ins':'self'}
 var colorBy=()=>D.clinic.schedColor||'service';
 function apColor(a){const m=colorBy();if(m==='staff')return(ST(a.stid)||{}).color||'#5b6676';if(m==='payer')return PAYER[payerOf(a)][1];return svColor(SV(a.sid))}
+/* staff emails about schedule changes. No patient name or health details, only the time and visit type. */
+function staffNotify(kind,list,old){const N=(D.notif&&D.notif.staff)||{};if(N.on===false)return;list=[].concat(list).filter(Boolean);if(!list.length)return;
+  const a=list[0],v=SV(a.sid)||{},when=x=>fmtD(x.date,{weekday:'short',month:'short',day:'numeric'})+' at '+fmtT(x.start),by=me().name+(D.role==='frontdesk'?' (front desk)':'');
+  const what=`${v.name||'Appointment'} (${modeLabel(a.mode)}, ${v.mins||''} min)`,more=list.length>1?` (${list.length} visits)`:'';
+  const head={book:'New booking',resched:'Appointment moved',cancel:'Appointment cancelled'}[kind];
+  const body=who=>`${head} for ${who}: ${when(a)}${more}. ${what}.${kind==='resched'&&old?` Was ${when(old)}${old.stid!==a.stid?' with '+stName(old.stid):''}.`:''}\n${kind==='cancel'?'Cancelled':kind==='resched'?'Moved':'Booked'} by ${by}.\n\nOpen the admin to see the details: ${site()}/admin/`;
+  const q=(toStaff,who)=>D.outbox.unshift({id:uid(),at:nowStamp(),ch:'Email',to:'',toStaff,kind:'Staff · '+head,subject:`${head}: ${when(a)}`,body:body(who),status:'queued'});
+  const ids=[...new Set([a.stid,old&&old.stid].filter(Boolean))];
+  ids.forEach(id=>{const s=ST(id);if(s&&s.email&&s.notify!==false&&id!==D.me)q(id,s.name)});
+  const inbox=String(D.clinic.email||(D.mail||{}).user||'').toLowerCase(),mine=String(me().email||'').toLowerCase();
+  if(N.clinic!==false&&!(inbox&&mine&&inbox===mine))q('clinic',stName(a.stid))}
 var site=()=>String((D.clinic&&D.clinic.website)||'virtualphysio.ca').trim().replace(/^https?:\/\//,'').replace(/\/+$/,'');
 function fillTpl(t,a,extra){const p=PT(a.pid)||{},v=SV(a.sid)||{};return t.replace(/\{(\w+)\}/g,(m,k)=>({first:p.pref||p.first,service:v.name,practitioner:stName(a.stid),date:fmtD(a.date),time:fmtT(a.start||'09:00'),link:site()+'/book',...(extra||{})})[k]??m)}
 

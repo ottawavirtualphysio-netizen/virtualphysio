@@ -1,7 +1,7 @@
 /* setup: clinic, staff, services, rooms, templates, forms, notifications, security */
 UI.stab='clinic';
 var getPath=(o,p)=>p.split('.').reduce((x,k)=>x==null?x:x[k],o);
-function setPath(o,p,v){const ks=p.split('.'),last=ks.pop();const t=ks.reduce((x,k)=>x[k],o);t[last]=v}
+function setPath(o,p,v){const ks=p.split('.'),last=ks.pop();const t=ks.reduce((x,k)=>(x[k]=x[k]&&typeof x[k]==='object'?x[k]:{}),o);t[last]=v}
 
 VIEW.setup=()=>{
   if(!can('setup'))return'<h1>Setup</h1><div class="note">Only admins can change clinic setup. Switch role at the top to see it.</div>';
@@ -32,7 +32,7 @@ STAB.staff=()=>{if(!UI.staffUsers&&!UI.suLoading){UI.suLoading=true;SYNC.staffUs
  return`<div class="bar"><span class="grow sub">Hours set here decide what patients can book online.</span><button class="btn" data-act="addStaff">Add staff member</button></div>
  ${D.staff.map(s=>`<div class="card" style="margin-bottom:14px"><div class="bar" style="margin:0 0 6px">${av(s.name,s.color)}<h3 class="grow" style="margin:0">${esc(s.name)}</h3><span class="tag">${cap(s.access)}</span></div>
   <div class="row"><div><label>Name</label><input data-edit="staff|${s.id}|name" value="${esc(s.name)}"></div><div><label>Title</label><input data-edit="staff|${s.id}|title" value="${esc(s.title)}"></div><div><label>College registration #</label><input data-edit="staff|${s.id}|reg" value="${esc(s.reg)}" placeholder="Printed on receipts"></div></div>
-  <div class="row"><div><label>Email</label><input type="email" data-edit="staff|${s.id}|email" value="${esc(s.email)}"></div><div><label>Access</label><select data-act="setAccess" data-s="${s.id}" ${s.id===D.me?'disabled title="You cannot change your own access"':''}>${['admin','practitioner','frontdesk','billing'].map(r=>`<option value="${r}" ${r===s.access?'selected':''}>${r==='frontdesk'?'Front desk':cap(r)}</option>`).join('')}</select></div><div><label>Calendar colour</label><input type="color" data-edit="staff|${s.id}|color" value="${esc(s.color)}" style="height:42px;padding:3px"></div></div>
+  <div class="row"><div><label>Email</label><input type="email" data-edit="staff|${s.id}|email" value="${esc(s.email)}"><label class="chk" style="margin-top:6px;font-weight:500"><input type="checkbox" data-edit="staff|${s.id}|notify|b" ${s.notify!==false?'checked':''}> Email them when their bookings change</label></div><div><label>Access</label><select data-act="setAccess" data-s="${s.id}" ${s.id===D.me?'disabled title="You cannot change your own access"':''}>${['admin','practitioner','frontdesk','billing'].map(r=>`<option value="${r}" ${r===s.access?'selected':''}>${r==='frontdesk'?'Front desk':cap(r)}</option>`).join('')}</select></div><div><label>Calendar colour</label><input type="color" data-edit="staff|${s.id}|color" value="${esc(s.color)}" style="height:42px;padding:3px"></div></div>
   ${loginBlock(s)}
   <label class="chk"><input type="checkbox" data-edit="staff|${s.id}|bookable|b" ${s.bookable?'checked':''}> Sees patients (has a schedule)</label>
   <label class="chk"><input type="checkbox" data-edit="staff|${s.id}|online|b" ${s.online?'checked':''}> Shown on online booking</label>
@@ -147,7 +147,11 @@ ACT.mailOff=async()=>{if(!confirm('Turn off email? Confirmations, reminders and 
   const{error}=await SYNC.sb.rpc('clear_mail_login');if(error)return toast(error.message,5000);
   D.mail={...(D.mail||{}),active:false,configured:false};audit('Turned off email sending');render();toast('Email turned off')};
 STAB.notif=()=>{const N='notif',_n=NOTSENT,row=(k,title,desc,extra,tpls)=>`<div class="card" style="margin-bottom:12px"><label class="chk" style="font-weight:700"><input type="checkbox" data-path="${N}.${k}.on|b" ${D.notif[k].on?'checked':''}> ${title}</label><p class="hint">${desc}</p>${extra||''}${(tpls||[]).map(([t,l])=>`<label>${l}</label><textarea data-path="${N}.tpl.${t}" style="min-height:58px">${esc(D.notif.tpl[t])}</textarea>`).join('')}</div>`;
- return`${_n}${mailCard()}<p class="sub">Placeholders: {first} {service} {practitioner} {date} {time} {link} {amount}. Texts go only to patients who allow them.</p>
+ return`${_n}${mailCard()}<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">Staff notifications</h3>
+   <p class="hint">An email whenever an appointment is booked, moved or cancelled, online or by staff. Nobody is emailed about a change they made themselves. Emails show only the time and visit type, never the patient's name or health details.</p>
+   <label class="chk"><input type="checkbox" data-path="notif.staff.on|b" ${(D.notif.staff||{}).on!==false?'checked':''}> Email the therapist (each person can be turned off in Setup › Staff)</label>
+   <label class="chk"><input type="checkbox" data-path="notif.staff.clinic|b" ${(D.notif.staff||{}).clinic!==false?'checked':''}> Send a copy to the clinic inbox (${esc(D.clinic.email||(D.mail||{}).user||'the sending Gmail')})</label></div>
+ <p class="sub">Placeholders: {first} {service} {practitioner} {date} {time} {link} {amount}. Texts go only to patients who allow them.</p>
  ${row('confirm','Booking confirmation','Sent as soon as a visit is booked, by staff or online.',chk('notif.confirm.sms','Also send by text'),[['confirm','Email']])}
  ${row('reminder','Appointment reminders','The biggest cut to no-shows.',`<div class="row"><div><label>Email, hours before</label>${inp('notif.reminder.emailHrs','number','min="1"')}</div><div><label>Text, hours before</label>${inp('notif.reminder.smsHrs','number','min="1"')}</div></div>`,[['reminder','Email'],['sms','Text']])}
  ${row('intake','Unfinished intake form nudge','Sent the day before if the form is still not done.','',[['intake','Email']])}

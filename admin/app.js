@@ -47,6 +47,7 @@ function searchResults(q){
 /* ---------- events ---------- */
 const FIELD=x=>/^(INPUT|SELECT|TEXTAREA)$/.test(x.tagName);
 document.addEventListener('click',e=>{
+  if(e.target.id==='modal'){ACT.closeModal();return}
   const el=e.target.closest('[data-act]');
   if(!e.target.closest('#newMenu'))$('#newMenu')&&$('#newMenu').classList.remove('on');
   if(!e.target.closest('.search'))$('#gres')&&($('#gres').hidden=true);
@@ -73,7 +74,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset.submit)return;e.preventDefault();ACT[f.dataset.submit](f,e)});
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){if(drawerOpen())ACT.closeDrawer();$('#gres')&&($('#gres').hidden=true)}
+  if(e.key==='Escape'){if($('#modal.on')){ACT.closeModal();return}if(drawerOpen())ACT.closeDrawer();$('#gres')&&($('#gres').hidden=true)}
   if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.enter){e.preventDefault();ACT[e.target.dataset.enter](e.target,e)}
   if(e.key==='Enter'&&e.target.id==='gsearch'){const b=$('#gres button');if(b)b.click()}
   if(e.key==='/'&&!FIELD(document.activeElement)&&!drawerOpen()){e.preventDefault();$('#gsearch')&&$('#gsearch').focus()}

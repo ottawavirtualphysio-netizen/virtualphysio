@@ -144,6 +144,8 @@ pre{white-space:pre-wrap;background:var(--soft);padding:14px;border-radius:10px;
 .db{padding:16px 20px 40px;flex:1}
 .df{padding:14px 20px;border-top:1px solid var(--line);position:sticky;bottom:0;background:var(--bg);display:flex;gap:8px;flex-wrap:wrap}
 @media(prefers-reduced-motion:reduce){.drawer{transition:none}}
+.modalwrap{position:fixed;inset:0;background:#0009;z-index:30;display:none;place-items:center;padding:16px}.modalwrap.on{display:grid}
+.modalbox{background:var(--bg);border-radius:14px;width:min(760px,100%);max-height:90vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px #0004}.modalbox .db{overflow-y:auto}
 .toast{position:fixed;bottom:22px;left:22px;background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;z-index:40;display:none;max-width:90vw}
 .next{border:2px solid var(--blue);background:var(--blueBg);border-radius:12px;padding:14px;margin:12px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .next .m{flex:1}
@@ -222,15 +224,15 @@ pre{white-space:pre-wrap;background:var(--soft);padding:14px;border-radius:10px;
 <div class="scrim" id="scrim" data-act="closeDrawer"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true"></aside>
 <div class="toast" id="toast" role="status"></div>
-<script src="vendor/supabase.js?v=20261208c"></script>
-<script src="core.js?v=20261208c"></script>
-<script src="schedule.js?v=20261208c"></script>
-<script src="clinical.js?v=20261208c"></script>
-<script src="money.js?v=20261208c"></script>
-<script src="comms.js?v=20261208c"></script>
-<script src="setup.js?v=20261208c"></script>
-<script src="portal.js?v=20261208c"></script>
-<script src="sync.js?v=20261208c"></script>
-<script src="app.js?v=20261208c"></script>
+<script src="vendor/supabase.js?v=20261208d"></script>
+<script src="core.js?v=20261208d"></script>
+<script src="schedule.js?v=20261208d"></script>
+<script src="clinical.js?v=20261208d"></script>
+<script src="money.js?v=20261208d"></script>
+<script src="comms.js?v=20261208d"></script>
+<script src="setup.js?v=20261208d"></script>
+<script src="portal.js?v=20261208d"></script>
+<script src="sync.js?v=20261208d"></script>
+<script src="app.js?v=20261208d"></script>
 </body>
 </html>

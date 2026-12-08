@@ -152,7 +152,7 @@ function chartEditor(c){
     ${ro?`<label for="addT">Add addendum</label><textarea id="addT" placeholder="Correction or late entry"></textarea>`:''}</div>
     <div>${!ro?`<h3 style="margin-top:12px">Smart phrases</h3><p class="hint">Click to insert at the cursor.</p><div class="chips">${D.phrases.map((x,i)=>`<button class="chip" data-act="phrase" data-i="${i}">${esc(x.k)}</button>`).join('')}</div>`:''}
      ${prev?`<h3>Last note · ${fmtD((AP(prev.aid)||{date:prev.signedAt}).date)}</h3><div class="note" style="max-height:300px;overflow:auto">${TPL(prev.tpl).fields.filter(f=>prev.f[f.k]&&String(prev.f[f.k]).length).slice(0,6).map(f=>`<b>${esc(f.l)}</b><br>${esc(Array.isArray(prev.f[f.k])?prev.f[f.k].join(', '):prev.f[f.k])}`).join('<br>')}</div>`:''}
-     ${(()=>{const r=D.responses.find(x=>x.pid===c.pid&&x.fid==='f1'&&x.status==='complete');return r?`<h3>From intake</h3><div class="note">${esc(r.a.q1||'')}<br>Pain ${esc(r.a.q4||'?')}/10 · ${esc(r.a.q5||'')}</div>`:''})()}</div></div>`,
+     ${(()=>{const r=D.responses.find(x=>x.pid===c.pid&&x.fid==='f1'&&x.status==='complete');return r?`<h3>From intake</h3><div class="note">${esc(r.a.q1||'')}<br>Pain ${esc(r.a.q4||'?')}/10 · ${esc(r.a.q5||'')}</div><button class="btn s" style="margin-top:6px" data-act="viewForms" data-p="${c.pid}">View full intake</button>`:''})()}</div></div>`,
    ro?`<button class="btn p" data-act="chartAddendum">Add addendum</button><button class="btn" data-act="chartPrint">Copy note text</button>`:`<button class="btn p" data-act="chartSave" data-sign="1">Sign and lock</button><button class="btn" data-act="chartSave" data-sign="0">Save draft</button>${a&&!a.inv?`<button class="btn" data-act="chartThenCheckout">Sign and check out</button>`:''}`,true);
   $$('#chartForm textarea,#chartForm input').forEach(x=>x.addEventListener('focus',()=>UI.lastField=x));
 }
@@ -191,3 +191,19 @@ VIEW.charts=()=>{
 };
 function chartList(l,empty){return`<div class="list">${l.map(c=>{const a=AP(c.aid);return`<div class="item"><div class="m"><b>${esc(pname(PT(c.pid)))}</b> ${c.signed?'<span class="tag t-ok">Signed</span>':'<span class="tag t-warn">Draft</span>'}<small>${a?fmtD(a.date)+' · ':''}${esc(TPL(c.tpl).name)} · ${esc(stName(c.by))}</small></div><button class="btn s ${c.signed?'':'p'}" data-act="chartOpen" data-c="${c.id}">${c.signed?'View':'Finish and sign'}</button></div>`}).join('')||`<div class="empty">${empty}</div>`}</div>`}
 ACT.ctab=el=>{UI.ctab=el.dataset.v;render()};
+
+/* ---------- intake forms in a pop-up (opens over any drawer) ---------- */
+function formAnswersHTML(r){const f=D.forms.find(x=>x.id===r.fid)||{name:'Form',qs:[],consent:''};
+  return`<div class="card" style="margin-bottom:12px"><div class="bar" style="margin:0 0 8px"><h3 class="grow" style="margin:0">${esc(f.name)}</h3>${r.status==='complete'?`<span class="tag t-ok">Completed ${fmtD(r.done)}</span>`:`<span class="tag t-warn">Sent ${fmtD(r.sent)}, not done</span>`}</div>
+   ${r.status==='complete'?`<table>${f.qs.map(q=>`<tr><td style="width:42%;color:var(--mute);vertical-align:top">${esc(q.q)}</td><td style="white-space:pre-wrap">${esc(r.a[q.id]||'—')}</td></tr>`).join('')}<tr><td style="color:var(--mute)">Consent</td><td>${f.consent?esc(f.consent)+'<br>':''}<b>Agreed electronically ${fmtD(r.done)}</b></td></tr></table>`
+   :`<p class="sub" style="margin:0">The patient hasn't filled this in yet.</p><button class="btn s" style="margin-top:8px" data-act="resendIntake" data-p="${r.pid}">Send a reminder</button>`}</div>`}
+ACT.viewForms=el=>{const pid=el.dataset.p,p=PT(pid);
+  const rs=D.responses.filter(r=>r.pid===pid).sort((a,b)=>(a.fid==='f1'?-1:0)-(b.fid==='f1'?-1:0)||String(b.done||b.sent).localeCompare(String(a.done||a.sent)));
+  audit('Viewed intake form',pid);save();
+  modal(`Forms · ${esc(pname(p))}`,`<p class="sub" style="margin:0 0 12px">${p.dob?'DOB '+esc(p.dob)+' · ':''}${esc(p.phone||'')}</p>${rs.map(formAnswersHTML).join('')||'<p class="sub">No forms sent to this patient yet.</p>'}`,
+   `<button class="btn" data-act="printForms" data-p="${pid}">Print</button><button class="btn p" data-act="closeModal">Close</button>`)};
+ACT.printForms=el=>{const p=PT(el.dataset.p),body=$('#modal .mb').innerHTML;const w=window.open('','_blank');if(!w)return toast('Allow pop-ups to print');
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Forms - ${esc(pname(p))}</title><style>body{font:14px/1.5 system-ui,sans-serif;margin:30px;color:#141a22}table{width:100%;border-collapse:collapse}td{border-bottom:1px solid #ddd;padding:7px 6px}.card{margin-bottom:24px}h3{margin:0 0 8px}.tag{font-size:12px;color:#555}button{display:none}.bar{display:flex;justify-content:space-between}</style></head><body><h2>${esc(D.clinic.name)} · ${esc(pname(p))}</h2>${body}</body></html>`);w.document.close();setTimeout(()=>{w.focus();w.print()},300)};
+function modal(title,body,foot){let m=$('#modal');if(!m){m=document.createElement('div');m.id='modal';m.className='modalwrap';document.body.appendChild(m)}
+  m.innerHTML=`<div class="modalbox" role="dialog" aria-modal="true"><div class="dh"><h2>${title}</h2><button class="btn s" data-act="closeModal">Close</button></div><div class="db mb">${body}</div>${foot?`<div class="df">${foot}</div>`:''}</div>`;m.classList.add('on')}
+ACT.closeModal=()=>{const m=$('#modal');if(m)m.classList.remove('on')};

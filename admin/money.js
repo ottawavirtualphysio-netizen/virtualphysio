@@ -151,7 +151,7 @@ async function invoicePDF(i,how){
   y+=64;
   doc.setTextColor(...ink);doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text(c.name||'Virtual Physio',M,y);
   doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...mute);
-  const cl=[c.address,c.phone,c.email,'virtualphysio.ca'].filter(Boolean);doc.text(cl,M,y+14);
+  const cl=[c.address,c.phone,c.email,site()].filter(Boolean);doc.text(cl,M,y+14);
   y+=14+cl.length*12+18;
   const col2=W/2+10;
   doc.setFontSize(9);doc.setTextColor(...mute);doc.text('BILLED TO',M,y);doc.text('PROVIDER',col2,y);
@@ -187,7 +187,7 @@ async function invoicePDF(i,how){
   return true;
 }
 ACT.payBalance=el=>{const l=D.invoices.filter(i=>i.pid===el.dataset.p&&invDue(i)>0).sort((a,b)=>a.date.localeCompare(b.date));if(l.length)invoiceDrawer(l[0].id)};
-ACT.payRequest=el=>{const p=PT(el.dataset.p);send('Payment request','Email',p.id,fillTpl(D.notif.tpl.payment,{pid:p.id,date:TODAY},{amount:money(ptBalance(p.id)),link:'virtualphysio.ca/pay'}));if(p.remind.sms)send('Payment request','SMS',p.id,'Virtual Physio: balance '+money(ptBalance(p.id))+'. Pay at virtualphysio.ca/pay');save();toast('Payment request sent')};
+ACT.payRequest=el=>{const p=PT(el.dataset.p);send('Payment request','Email',p.id,fillTpl(D.notif.tpl.payment,{pid:p.id,date:TODAY},{amount:money(ptBalance(p.id)),link:site()+'/pay'}));if(p.remind.sms)send('Payment request','SMS',p.id,D.clinic.name+': balance '+money(ptBalance(p.id))+'. Pay at '+site()+'/pay');save();toast('Payment request sent')};
 ACT.statement=el=>{const p=PT(el.dataset.p),l=D.invoices.filter(i=>i.pid===p.id).sort((a,b)=>a.date.localeCompare(b.date));
   const t=`${D.clinic.name} · Statement for ${pname(p)}\nPrinted ${TODAY}\n\n`+l.map(i=>`${i.date}  ${i.num}  ${i.items.map(x=>x.desc).join(', ')}\n   Total ${money(i.total)}  Insurer ${money(claimAmt(i))}  Paid ${money(invPaid(i))}  Owing ${money(Math.max(0,invDue(i)))}`).join('\n')+`\n\nBalance owing: ${money(ptBalance(p.id))}`;
   drawer('Statement',`<pre>${esc(t)}</pre>`,`<button class="btn p" data-act="copyStmt">Copy</button>`);UI.stmt=t};
@@ -226,7 +226,7 @@ VIEW.billing=()=>{
    <div class="tabs">${tabs.map(([k,l])=>`<button class="${UI.btab===k?'on':''}" data-act="billTab" data-t="${k}">${l}</button>`).join('')}</div>${body}`;
 };
 ACT.payDay=el=>{UI.payDay=el.value||TODAY;render()};
-ACT.bulkPayReq=()=>{const ids=[...new Set(D.invoices.filter(i=>invDue(i)>0&&i.pid).map(i=>i.pid))];ids.forEach(pid=>send('Payment request','Email',pid,fillTpl(D.notif.tpl.payment,{pid,date:TODAY},{amount:money(ptBalance(pid)),link:'virtualphysio.ca/pay'})));save();toast(ids.length+' payment requests sent')};
+ACT.bulkPayReq=()=>{const ids=[...new Set(D.invoices.filter(i=>invDue(i)>0&&i.pid).map(i=>i.pid))];ids.forEach(pid=>send('Payment request','Email',pid,fillTpl(D.notif.tpl.payment,{pid,date:TODAY},{amount:money(ptBalance(pid)),link:site()+'/pay'})));save();toast(ids.length+' payment requests sent')};
 ACT.addProduct=()=>{D.products.push({id:uid(),name:'New product',sku:'',price:0,stock:0,low:2});save();render()};
 ACT.editPkg=el=>{const k=PKG(el.dataset.k)||{name:'',type:'package',svc:[],count:5,price:0,days:180};
   drawer(k.id?'Edit package':'New package or membership',`<label for="pkN">Name</label><input id="pkN" value="${esc(k.name)}">

@@ -10,13 +10,26 @@ import nodemailer from 'npm:nodemailer@6.9.16';
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const KEY = (() => { try { return JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS')!)['default']; } catch { return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!; } })();
 const db = createClient(SB_URL, KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-const GMAIL_USER = (Deno.env.get('GMAIL_USER') || '').trim();
-const GMAIL_PASS = (Deno.env.get('GMAIL_APP_PASSWORD') || '').replace(/\s+/g, '');
 const TZ = 'America/Toronto';
 const MAX_PER_RUN = 40;
 
 type Any = Record<string, any>;
-const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { 'Content-Type': 'application/json' } });
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
+const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } });
+// an admin signed in with 2-step verification (used for the "Send test email" button)
+async function isAdmin(req: Request) {
+  const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!token || token.split('.').length !== 3) return false;
+  const { data } = await db.auth.getUser(token);
+  if (!data?.user) return false;
+  try {
+    const b64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const claims = JSON.parse(atob(b64 + '='.repeat((4 - b64.length % 4) % 4)));
+    if (claims.aal !== 'aal2') return false;
+  } catch { return false; }
+  const { data: su } = await db.from('staff_users').select('role').eq('user_id', data.user.id).maybeSingle();
+  return su?.role === 'admin';
+}
 const pad = (n: number) => String(n).padStart(2, '0');
 const toMin = (t: string) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
 const addDays = (s: string, n: number) => { const d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -56,7 +69,8 @@ async function put(coll: string, id: string, data: Any) {
 
 function htmlMail(clinic: Any, text: string) {
   const color = clinic.color || '#1f47c8';
-  const body = esc(text).replace(/(https?:\/\/[^\s<]+|virtualphysio\.ca\/[^\s<]*)/g, (u) => `<a href="${u.startsWith('http') ? u : 'https://' + u}" style="color:${color}">${u}</a>`).replace(/\n/g, '<br>');
+  const site = String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const body = esc(text).replace(new RegExp('(https?:\\/\\/[^\\s<]+|' + site + '\\/[^\\s<]*)', 'g'), (u) => `<a href="${u.startsWith('http') ? u : 'https://' + u}" style="color:${color}">${u}</a>`).replace(/\n/g, '<br>');
   const foot = [clinic.name, clinic.phone, clinic.address].filter(Boolean).map(esc).join(' · ');
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#1d2433">
   <div style="background:${esc(color)};color:#fff;padding:14px 20px;border-radius:10px 10px 0 0;font-size:18px;font-weight:bold">${esc(clinic.name || 'Virtual Physio')}</div>
@@ -65,12 +79,21 @@ function htmlMail(clinic: Any, text: string) {
 }
 
 Deno.serve(async (req) => {
-  // the database timer sends a private key that only the database and this function can read
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  // the database timer sends a private key that only the database and this function can read;
+  // an admin can also call this to send a test email to the clinic's own inbox
   const { data: runKey } = await db.rpc('mail_run_key');
   const given = req.headers.get('x-run-key') || '';
-  if (!runKey || given.length !== String(runKey).length || given !== runKey) return json({ error: 'Not allowed' }, 401);
+  const byTimer = !!runKey && given.length === String(runKey).length && given === runKey;
+  const byAdmin = !byTimer && await isAdmin(req);
+  if (!byTimer && !byAdmin) return json({ error: 'Not allowed' }, 401);
   const b: Any = await req.json().catch(() => ({}));
-  if (!GMAIL_USER || !GMAIL_PASS) return json({ ok: false, configured: false, note: 'Add GMAIL_USER and GMAIL_APP_PASSWORD in Supabase secrets to switch email on.' });
+  if (byAdmin && !b.test) return json({ error: 'Not allowed' }, 401);
+  const { data: login } = await db.rpc('mail_login');
+  const row = Array.isArray(login) ? login[0] : login;
+  const GMAIL_USER = String(row?.gmail_user || Deno.env.get('GMAIL_USER') || '').trim();
+  const GMAIL_PASS = String(row?.gmail_pass || Deno.env.get('GMAIL_APP_PASSWORD') || '').replace(/\s+/g, '');
+  if (!GMAIL_USER || !GMAIL_PASS) return json({ ok: false, configured: false, note: 'Email is not set up yet. Add your Gmail app password in Setup > Reminders & notifications.' });
 
   const mailer = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: GMAIL_USER, pass: GMAIL_PASS } });
   const n = now();
@@ -83,12 +106,16 @@ Deno.serve(async (req) => {
     try {
       await mailer.sendMail({ from, to: GMAIL_USER, subject: 'Test from your booking system', text: 'Email sending is working. Patients will now get confirmations and reminders from this address.', html: htmlMail(clinic, 'Email sending is working. Patients will now get confirmations and reminders from this address.') });
       return json({ ok: true, test: 'sent' });
-    } catch (e) { return json({ ok: false, test: 'failed', error: String((e as Error).message || e).slice(0, 300) }); }
+    } catch (e) {
+      const msg = String((e as Error).message || e);
+      return json({ ok: false, test: 'failed', error: /Invalid login|not accepted|535/i.test(msg) ? 'Gmail did not accept that address and app password. Check both and try again.' : msg.slice(0, 300) });
+    }
   }
 
   // first run with a working password: remember the start, so older queued items are never sent
   let mail = settings.mail;
-  if (!mail || !mail.since) { mail = { since: n.stamp, user: GMAIL_USER }; }
+  if (mail && mail.configured === false) return json({ ok: false, configured: false, note: 'Email is turned off.' });
+  if (!mail || !mail.since) { mail = { ...(mail || {}), since: n.stamp, user: GMAIL_USER }; }
   mail.lastRun = n.stamp; mail.user = GMAIL_USER; mail.active = true;
 
   const patients = new Map((await rows('patients')).map((r) => [r.id, r.data]));
@@ -97,7 +124,7 @@ Deno.serve(async (req) => {
   const outbox = await rows('outbox');
   const fill = (t: string, a: Any) => {
     const p = patients.get(a.pid) || {}, v = services.get(a.sid) || {}, s = staff.get(a.stid) || {};
-    return String(t || '').replace(/\{(\w+)\}/g, (m, k) => (({ first: p.pref || p.first, service: v.name, practitioner: s.name, date: fmtD(a.date), time: fmtT(a.start), link: 'virtualphysio.ca/book' } as Any)[k] ?? m));
+    return String(t || '').replace(/\{(\w+)\}/g, (m, k) => (({ first: p.pref || p.first, service: v.name, practitioner: s.name, date: fmtD(a.date), time: fmtT(a.start), link: String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '') + '/book' } as Any)[k] ?? m));
   };
 
   // 1. queue due email reminders (appointments booked after email was switched on, or queued by staff)
@@ -140,7 +167,7 @@ Deno.serve(async (req) => {
       sent++;
     } catch (e) {
       m.status = 'failed'; m.note = String((e as Error).message || e).slice(0, 200); failed++;
-      if (/Invalid login|Username and Password not accepted|535/i.test(m.note)) { m.status = 'queued'; mail.error = 'Gmail rejected the app password. Create a new one and update it in Supabase.'; await put('settings', 'mail', mail); return json({ ok: false, error: mail.error }); }
+      if (/Invalid login|Username and Password not accepted|535/i.test(m.note)) { m.status = 'queued'; mail.error = 'Gmail rejected the app password. Create a new one and enter it in Setup > Reminders & notifications.'; await put('settings', 'mail', mail); return json({ ok: false, error: mail.error }); }
     }
     await put('outbox', o.id, m);
   }

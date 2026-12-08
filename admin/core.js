@@ -52,7 +52,8 @@ var MODE={virtual:'Video','in-home':'In home','in-person':'In clinic'};var modeL
 async function nextInvNum(){return window.SYNC?await SYNC.nextInv():'INV-'+Date.now()}
 function audit(what,pid){const e={at:nowStamp(),who:me().name+' ('+D.role+')',what,pid:pid||''};D.audit.unshift(e);if(D.audit.length>400)D.audit.length=400;if(window.SYNC)SYNC.audit(e)}
 function send(kind,ch,pid,body){D.outbox.unshift({id:uid(),at:nowStamp(),ch,to:pid,kind,body,status:'queued'})}
-function fillTpl(t,a,extra){const p=PT(a.pid)||{},v=SV(a.sid)||{};return t.replace(/\{(\w+)\}/g,(m,k)=>({first:p.pref||p.first,service:v.name,practitioner:stName(a.stid),date:fmtD(a.date),time:fmtT(a.start||'09:00'),link:'virtualphysio.ca/book',...(extra||{})})[k]??m)}
+var site=()=>String((D.clinic&&D.clinic.website)||'virtualphysio.ca').trim().replace(/^https?:\/\//,'').replace(/\/+$/,'');
+function fillTpl(t,a,extra){const p=PT(a.pid)||{},v=SV(a.sid)||{};return t.replace(/\{(\w+)\}/g,(m,k)=>({first:p.pref||p.first,service:v.name,practitioner:stName(a.stid),date:fmtD(a.date),time:fmtT(a.start||'09:00'),link:site()+'/book',...(extra||{})})[k]??m)}
 
 /* invoices */
 var invPaid=i=>i.pays.reduce((s,p)=>s+p.amt,0);
@@ -98,17 +99,17 @@ function clash(stid,date,start,mins,ignore){
 
 /* ---------- UI plumbing ---------- */
 var ACT={},VIEW={},UI={route:'today',drawer:null};
-function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)}
+function toast(m,ms){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',ms||2600)}
 function drawer(title,body,foot,wide){
   const d=$('#drawer');d.classList.toggle('wide',!!wide);
   d.innerHTML=`<div class="dh"><h2>${title}</h2><button class="btn s" data-act="closeDrawer">Close</button></div><div class="db">${body}</div>${foot?`<div class="df">${foot}</div>`:''}`;
   d.classList.add('on');$('#scrim').classList.add('on');d.scrollTop=0;
 }
 ACT.closeDrawer=()=>{$('#drawer').classList.remove('on');$('#scrim').classList.remove('on');UI.drawer=null;if(UI.pendingRender){UI.pendingRender=false;render()}};
-function mailOn(){return !!(D.mail&&D.mail.active&&!D.mail.error)}
+function mailOn(){const m=D.mail;return !!(m&&(m.configured||m.active)&&!m.error)}
 function notSent(){const m=D.mail||{};
-  if(m.error)return`<div class="livenote" style="border-color:var(--coral);background:var(--coralBg)"><b>Emails have stopped.</b> ${esc(m.error)}</div>`;
-  if(mailOn())return`<div class="livenote" style="border-color:var(--ok);background:var(--okBg)"><b>Emails are on.</b> Confirmations, reminders and receipts go out from ${esc(m.user||'your Gmail')} within a few minutes. Texts are not connected, so text messages are skipped.</div>`;
+  if(m.error)return`<div class="livenote" style="border-color:var(--coral);background:var(--coralBg);color:var(--ink)"><b>Emails have stopped.</b> ${esc(m.error)}</div>`;
+  if(mailOn())return`<div class="livenote" style="border-color:var(--ok);background:var(--okBg);color:var(--ink)"><b>Emails are on.</b> Confirmations, reminders and receipts go out from ${esc(m.user||'your Gmail')} within a few minutes. Texts are not connected, so text messages are skipped.</div>`;
   return'<div class="livenote">Emails and texts are not being sent yet. They are listed here so you can see what will go out once email is switched on.</div>'}
 Object.defineProperty(window,'NOTSENT',{get:notSent,configurable:true});
 var drawerOpen=()=>$('#drawer').classList.contains('on');

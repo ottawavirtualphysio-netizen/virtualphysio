@@ -40,7 +40,7 @@ ACT.runReminders=()=>{
     if(h<=N.reminder.smsHrs&&!a.remS&&p.remind.sms){send('Reminder','SMS',a.pid,fillTpl(N.tpl.sms,a));a.remS=1;n++}});
   if(N.intake.on)D.responses.filter(r=>r.status==='sent').forEach(r=>{const a=D.appts.find(x=>x.pid===r.pid&&x.status==='booked'&&x.date>=TODAY&&x.date<=addDays(TODAY,1));if(a&&!r.nudged){send('Intake reminder','Email',r.pid,fillTpl(N.tpl.intake,a));r.nudged=1;n++}});
   if(N.rebook.on)D.patients.forEach(p=>{const lv=lastVisit(p.id);if(lv&&!nextVisit(p.id)&&lv.date<=addDays(TODAY,-7*N.rebook.weeks)&&!p.rebookSent){send('Return visit reminder','Email',p.id,fillTpl(N.tpl.rebook,{pid:p.id,date:TODAY}));p.rebookSent=TODAY;n++}});
-  if(N.payment.on)D.invoices.filter(i=>invDue(i)>0&&i.pid&&i.date<=addDays(TODAY,-N.payment.days)&&!i.req).forEach(i=>{send('Payment reminder','Email',i.pid,fillTpl(N.tpl.payment,{pid:i.pid,date:TODAY},{amount:money(invDue(i)),link:'virtualphysio.ca/pay'}));i.req=TODAY;n++});
+  if(N.payment.on)D.invoices.filter(i=>invDue(i)>0&&i.pid&&i.date<=addDays(TODAY,-N.payment.days)&&!i.req).forEach(i=>{send('Payment reminder','Email',i.pid,fillTpl(N.tpl.payment,{pid:i.pid,date:TODAY},{amount:money(invDue(i)),link:site()+'/pay'}));i.req=TODAY;n++});
   save();render();toast(n?n+' reminders sent':'Nothing due right now');
 };
 
@@ -77,7 +77,7 @@ VIEW.telehealth=()=>{
   const list=D.appts.filter(a=>a.mode==='virtual'&&a.date>=TODAY&&a.date<=addDays(TODAY,7)&&apLive(a)&&a.status!=='noshow').sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
   const a=AP(UI.video);
   if(a){const p=PT(a.pid),live=!!UI.vStart;
-    return`<button class="btn s" data-act="leaveRoom">‹ All video visits</button><h1 style="margin-top:12px">Video visit · ${esc(pname(p))}</h1><p class="sub">${esc(SV(a.sid).name)} · ${fmtD(a.date)} ${fmtT(a.start)} · secure link virtualphysio.ca/visit/${esc(a.id)}</p>
+    return`<button class="btn s" data-act="leaveRoom">‹ All video visits</button><h1 style="margin-top:12px">Video visit · ${esc(pname(p))}</h1><p class="sub">${esc(SV(a.sid).name)} · ${fmtD(a.date)} ${fmtT(a.start)} · secure link ${esc(site())}/visit/${esc(a.id)}</p>
     <div class="grid" style="grid-template-columns:minmax(0,1fr) 300px;margin-top:14px">
      <div class="stage">${live?`<div class="tm" id="vTimer">00:00</div>`:''}<div class="them">${av(pname(p),'#0f8a7e')}${live?esc(pname(p)):'Waiting room'}<div style="font-size:14px;font-weight:500;opacity:.75;margin-top:6px">${live?'Connected':'Patient joined and is waiting'}</div></div>
       <div class="me">You</div><div class="ctl">${live?`<button data-act="vToggle" data-k="Mic">Mute</button><button data-act="vToggle" data-k="Camera">Camera off</button><button data-act="vToggle" data-k="Share">Share screen</button><button class="end" data-act="vEnd">End visit</button>`:`<button style="background:#1f47c8" data-act="vAdmit">Admit patient</button>`}</div></div>

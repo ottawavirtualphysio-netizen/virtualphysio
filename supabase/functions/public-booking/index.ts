@@ -142,7 +142,7 @@ Deno.serve(async (req) => {
       const fmtD = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
       const fmtT = (t: string) => { let [h, m] = t.split(':').map(Number); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + ':' + pad(m) + ' ' + ap; };
       const tpl = notif.tpl?.confirm || 'Hi {first}, your {service} with {practitioner} is booked for {date} at {time}.';
-      const body = tpl.replace(/\{(\w+)\}/g, (m: string, k: string) => (({ first: p.pref || p.first, service: v.name, practitioner: s.name, date: fmtD(date), time: fmtT(start), link: 'virtualphysio.ca/book' } as Any)[k] ?? m));
+      const body = tpl.replace(/\{(\w+)\}/g, (m: string, k: string) => (({ first: p.pref || p.first, service: v.name, practitioner: s.name, date: fmtD(date), time: fmtT(start), link: String(cfg.clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '') + '/book' } as Any)[k] ?? m));
       const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: p.id, kind: 'Confirmation', body, status: 'queued', via: 'online' };
       rows.push({ coll: 'outbox', id: o.id, data: o });
     }

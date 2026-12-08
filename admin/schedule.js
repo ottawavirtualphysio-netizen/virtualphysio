@@ -149,7 +149,7 @@ ACT.apNotes=el=>{AP(el.dataset.a).notes=el.value;save()};
 ACT.arrive=el=>{const a=AP(el.dataset.a);a.status='arrived';a.arrivedAt=nowStamp();audit('Checked in patient',a.pid);save();toast(pname(PT(a.pid))+' checked in');refresh()};
 ACT.unarrive=el=>{const a=AP(el.dataset.a);a.status='booked';save();refresh()};
 ACT.resendIntake=el=>{const p=PT(el.dataset.p);const a=D.appts.find(x=>x.pid===p.id&&x.date>=TODAY&&x.status==='booked')||{pid:p.id,date:TODAY};send('Intake form','Email',p.id,fillTpl(D.notif.tpl.intake,a));save();toast('Intake form sent to '+p.email)};
-ACT.copyVideo=el=>{copyText('https://virtualphysio.ca/visit/'+el.dataset.a)};
+ACT.copyVideo=el=>{copyText('https://'+site()+'/visit/'+el.dataset.a)};
 ACT.noShow=el=>{
   const a=AP(el.dataset.a),fee=D.clinic.policy.noShowFee;
   drawer('Mark as no-show',`<p>${esc(pname(PT(a.pid)))} · ${fmtD(a.date)} ${fmtT(a.start)}</p>

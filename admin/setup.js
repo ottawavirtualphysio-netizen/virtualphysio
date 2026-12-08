@@ -16,16 +16,17 @@ const chk=(path,label)=>`<label class="chk"><input type="checkbox" data-path="${
 STAB.clinic=()=>`<div class="grid g2"><div class="card"><h3>Clinic details</h3>
   <label>Clinic name</label>${inp('clinic.name')}<label>Tagline on booking page</label>${inp('clinic.tagline')}
   <div class="row"><div><label>Phone</label>${inp('clinic.phone','tel')}</div><div><label>Email</label>${inp('clinic.email','email')}</div></div>
+  <label>Website</label>${inp('clinic.website','text')}<p class="hint">Used for links in emails and on invoices, e.g. virtualphysio.ca</p>
   <label>Address</label>${inp('clinic.address')}<label>Minutes between visits (travel time for home visits)</label>${inp('clinic.policy.buffer','number','min="0" step="5"')}<label>Brand colour</label>${inp('clinic.color','color','style="height:44px;width:90px;padding:4px"')}</div>
  <div class="card"><h3>Online booking rules</h3>
   <div class="row"><div><label>Earliest booking (hours ahead)</label>${inp('clinic.policy.leadHrs','number','min="0"')}</div><div><label>Book up to (days ahead)</label>${inp('clinic.policy.maxDays','number','min="1"')}</div><div><label>Time slots every (min)</label>${inp('clinic.policy.slotStep','number','min="5" step="5"')}</div></div>
   ${chk('clinic.policy.newPatientsOnline','New patients can book online')}${chk('clinic.policy.cardRequired','Ask for a card on file when booking online')}
   <h3>Cancellation policy</h3><div class="row"><div><label>Notice needed (hours)</label>${inp('clinic.policy.cancelHrs','number','min="0"')}</div><div><label>Late cancel fee ($)</label>${inp('clinic.policy.lateFee','number','min="0"')}</div><div><label>No-show fee ($)</label>${inp('clinic.policy.noShowFee','number','min="0"')}</div></div>
   <label>Policy shown to patients</label><textarea data-path="clinic.policy.text">${esc(D.clinic.policy.text)}</textarea></div>
- <div class="card"><h3>Add booking to your website</h3><p class="sub">Put this button on virtualphysio.ca. It opens the booking page.</p><pre>&lt;a href="https://virtualphysio.ca/book" class="book-btn"&gt;Book online&lt;/a&gt;</pre><button class="btn s" data-act="copyEmbed">Copy code</button></div>
+ <div class="card"><h3>Add booking to your website</h3><p class="sub">Put this button on ${esc(site())}. It opens the booking page.</p><pre>&lt;a href="https://virtualphysio.ca/book" class="book-btn"&gt;Book online&lt;/a&gt;</pre><button class="btn s" data-act="copyEmbed">Copy code</button></div>
  <div class="card"><h3>Calendar sync</h3><p class="sub">Each practitioner can subscribe to their schedule in Google Calendar or Apple Calendar. Patient names are hidden in the feed for privacy.</p>${D.staff.filter(s=>s.bookable).map(s=>`<p style="margin:6px 0">${esc(s.name)} <button class="link" data-act="copyIcal" data-s="${s.id}">Copy calendar link</button></p>`).join('')}</div></div>`;
-ACT.copyEmbed=()=>copyText('<a href="https://virtualphysio.ca/book" class="book-btn">Book online</a>');
-ACT.copyIcal=el=>copyText('https://virtualphysio.ca/cal/'+el.dataset.s+'-'+uid()+'.ics');
+ACT.copyEmbed=()=>copyText('<a href="https://'+site()+'/book" class="book-btn">Book online</a>');
+ACT.copyIcal=el=>copyText('https://'+site()+'/cal/'+el.dataset.s+'-'+uid()+'.ics');
 
 STAB.staff=()=>{if(!UI.staffUsers&&!UI.suLoading){UI.suLoading=true;SYNC.staffUsers().then(l=>{UI.staffUsers=l;UI.suLoading=false;if(UI.stab==='staff')render()})}
  return`<div class="bar"><span class="grow sub">Hours set here decide what patients can book online.</span><button class="btn" data-act="addStaff">Add staff member</button></div>
@@ -115,8 +116,36 @@ ACT.fmAdd=()=>{UI.formEdit.qs.push({id:uid(),q:'New question',t:'short'});drawFo
 ACT.fmDel=el=>{UI.formEdit.qs.splice(+el.dataset.i,1);drawForm()};
 ACT.fmSave=()=>{const f=UI.formEdit;if(!f.id){f.id=uid();D.forms.push(f)}else D.forms[D.forms.findIndex(x=>x.id===f.id)]=f;save();ACT.closeDrawer();render();toast('Form saved')};
 
+/* email sending account: entered here, kept encrypted on the server, never readable by the website */
+function mailCard(){const m=D.mail||{},set=m.configured||m.active,adm=D.role==='admin',ed=UI.mailEdit||!set;
+  const state=m.error?`<span class="tag t-bad">Stopped</span> ${esc(m.error)}`:set?`<span class="tag t-ok">On</span> Sending from <b>${esc(m.user||'')}</b>${m.lastRun?` · last checked ${esc(m.lastRun)}`:''}`:'<span class="tag">Off</span> No email account connected yet';
+  return`<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">Email sending account</h3><p style="margin:4px 0 10px">${state}</p>
+   ${!adm?'<p class="hint">Only an admin can change the email account.</p>':ed?`
+   <p class="hint">Use a Gmail address. In that Google account, turn on 2-Step Verification, then create an app password at <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords</a> and paste the 16 letters here. It's stored encrypted and can't be viewed again, only replaced.</p>
+   <div class="row"><div><label for="mlU">Gmail address</label><input id="mlU" type="email" autocomplete="off" value="${esc(m.user||D.clinic.email||'')}"></div>
+   <div><label for="mlP">App password</label><input id="mlP" type="password" autocomplete="new-password" placeholder="16 letters" spellcheck="false"></div></div>
+   <div class="bar" style="margin-top:12px"><button class="btn p" data-act="mailSave">Save and send test email</button>${set?'<button class="btn" data-act="mailCancel">Cancel</button>':''}</div>`
+   :`<div class="bar"><button class="btn" data-act="mailTest">Send test email</button><button class="btn" data-act="mailChange">Change email account</button><button class="btn d" data-act="mailOff">Turn off email</button></div>`}</div>`}
+ACT.mailChange=()=>{UI.mailEdit=true;render()};
+ACT.mailCancel=()=>{UI.mailEdit=false;render()};
+async function mailTestRun(){const{data,error}=await SYNC.sb.functions.invoke('send-mail',{body:{test:true}});
+  let j=data;if(error){try{j=await error.context.json()}catch(e){j={error:error.message}}}
+  if(j&&j.ok)return toast('Test email sent to '+((D.mail||{}).user||'your inbox')+'. Check your inbox.');
+  toast((j&&(j.error||j.note))||'Test email failed',5000)}
+ACT.mailSave=async el=>{const u=$('#mlU').value.trim(),pw=$('#mlP').value.replace(/\s/g,'');
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(u))return toast('Enter the Gmail address');
+  if(pw.length!==16)return toast('The app password is 16 letters (spaces are fine)');
+  el.disabled=true;el.textContent='Saving…';
+  const{error}=await SYNC.sb.rpc('set_mail_login',{p_user:u,p_pass:pw});
+  if(error){el.disabled=false;el.textContent='Save and send test email';return toast(error.message,5000)}
+  $('#mlP').value='';D.mail={...(D.mail||{}),user:u,configured:true,error:undefined};UI.mailEdit=false;audit('Changed the email sending account to '+u);render();
+  await mailTestRun()};
+ACT.mailTest=()=>mailTestRun();
+ACT.mailOff=async()=>{if(!confirm('Turn off email? Confirmations, reminders and receipts will stop until you connect an account again.'))return;
+  const{error}=await SYNC.sb.rpc('clear_mail_login');if(error)return toast(error.message,5000);
+  D.mail={...(D.mail||{}),active:false,configured:false};audit('Turned off email sending');render();toast('Email turned off')};
 STAB.notif=()=>{const N='notif',_n=NOTSENT,row=(k,title,desc,extra,tpls)=>`<div class="card" style="margin-bottom:12px"><label class="chk" style="font-weight:700"><input type="checkbox" data-path="${N}.${k}.on|b" ${D.notif[k].on?'checked':''}> ${title}</label><p class="hint">${desc}</p>${extra||''}${(tpls||[]).map(([t,l])=>`<label>${l}</label><textarea data-path="${N}.tpl.${t}" style="min-height:58px">${esc(D.notif.tpl[t])}</textarea>`).join('')}</div>`;
- return`${_n}<p class="sub">Placeholders: {first} {service} {practitioner} {date} {time} {link} {amount}. Texts go only to patients who allow them.</p>
+ return`${_n}${mailCard()}<p class="sub">Placeholders: {first} {service} {practitioner} {date} {time} {link} {amount}. Texts go only to patients who allow them.</p>
  ${row('confirm','Booking confirmation','Sent as soon as a visit is booked, by staff or online.',chk('notif.confirm.sms','Also send by text'),[['confirm','Email']])}
  ${row('reminder','Appointment reminders','The biggest cut to no-shows.',`<div class="row"><div><label>Email, hours before</label>${inp('notif.reminder.emailHrs','number','min="1"')}</div><div><label>Text, hours before</label>${inp('notif.reminder.smsHrs','number','min="1"')}</div></div>`,[['reminder','Email'],['sms','Text']])}
  ${row('intake','Unfinished intake form nudge','Sent the day before if the form is still not done.','',[['intake','Email']])}

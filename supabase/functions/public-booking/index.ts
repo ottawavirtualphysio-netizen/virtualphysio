@@ -47,6 +47,7 @@ const mode0 = (v: Any, m: string) => (v.modes.includes(m) ? m : v.modes[0]);
 async function findOrCreatePatient(b: Any, n: Any, cfg: Any, mode: string): Promise<{ p: Any; isNew: boolean } | { error: string }> {
   const first = clip(b.first, 60), last = clip(b.last, 60), email = clip(b.email, 120).toLowerCase(), phone = clip(b.phone, 30), dob = clip(b.dob, 10), address = clip(b.address, 200);
   if (!first || !last || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || phone.replace(/\D/g, '').length < 10 || !/^\d{4}-\d{2}-\d{2}$/.test(dob)) return { error: 'Please fill in your name, email, mobile number and date of birth.' };
+  if (dob > n.date || dob < '1900-01-01') return { error: 'Please check your date of birth.' };
   const { data: found } = await db.from('records').select('data').eq('coll', 'patients').eq('data->>email', email).eq('data->>dob', dob).limit(1);
   if (found && found[0]) return { p: found[0].data, isNew: false };
   if (cfg.pol.newPatientsOnline === false) return { error: 'New patients, please call us to book your first visit.' };

@@ -55,7 +55,8 @@ h3{font-size:15px;margin:0 0 12px;color:var(--mute);font-weight:700}
 .btn.p{background:var(--blue);border-color:var(--blue);color:#fff}.btn.big{min-height:54px;width:100%;font-size:17px}
 .btn.s{min-height:36px;padding:0 12px;font-size:14px;font-weight:600}
 .btn:disabled{opacity:.5;cursor:wait}
-.steps{display:flex;gap:8px;margin:14px 0 6px}.steps span{flex:1;font-size:12.5px;color:var(--mute);border-top:4px solid var(--line);padding-top:5px;overflow-wrap:anywhere}
+.steps{display:flex;gap:8px;margin:14px 0 6px}.steps span{flex:1;font-size:12.5px;color:var(--mute);border-top:4px solid var(--line);padding-top:5px;overflow-wrap:normal;hyphens:none;min-width:0}
+@media(max-width:420px){.steps{gap:5px}.steps span{font-size:11px;letter-spacing:-.1px}}
 .steps span.on{border-color:var(--blue);color:var(--blue);font-weight:700}.steps span.done{border-color:var(--ok);color:var(--ok)}
 .sum{background:var(--blueBg);border-radius:12px;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:14px 0}
 .sum .m{flex:1}
@@ -107,9 +108,9 @@ const fmtD=(s,o)=>new Date(s+'T12:00:00Z').toLocaleDateString('en-CA',{timeZone:
 const money=n=>'$'+Number(n).toFixed(2);
 const initials=n=>String(n||'?').split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase();
 const MODE={virtual:['Video visit','From home, on your phone or computer'],'in-home':['Home visit','Your physiotherapist comes to you'],'in-person':['In clinic','At the clinic']};
-let C=null,B={},V={cat:'',staff:''},err='',busyNow=false;
+let C=null,B={},V={cat:'',staff:''},err='',busyNow=false,typed=null;
 
-async function load(){try{const r=await fetch(API,{headers:{apikey:KEY}});if(!r.ok)throw 0;C=await r.json();const cats=catList();if(!V.cat&&!V.staff)V.cat=cats[0]||'';readHash();render()}catch(e){$('#app').innerHTML='<div class="panel"><h2>Online booking is unavailable right now</h2><p class="desc">Please <a href="/booking">contact us</a> to book, or try again in a few minutes.</p></div>'}}
+async function load(keep){try{const r=await fetch(API,{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)throw 0;C=await r.json();const cats=catList();if(!cats.includes(V.cat)&&!V.staff)V.cat=cats[0]||'';if(!keep)readHash();sane();render()}catch(e){$('#app').innerHTML='<div class="panel"><h2>Online booking is unavailable right now</h2><p class="desc">Please <a href="/booking">contact us</a> to book, or try again in a few minutes.</p></div>'}}
 const catList=()=>[...new Set(C.services.map(v=>v.cat||'Services'))];
 const staffBy=id=>C.staff.find(s=>s.id===id);
 const svc=()=>C.services.find(v=>v.id===B.sid);
@@ -197,7 +198,11 @@ function flow(){
     <a class="btn" href="/">Back to website</a> <button class="btn" data-a="again">Book another</button></div>`}
   return h;
 }
-function render(){$('#app').innerHTML=B.sid?flow():browse()}
+/* if the clinic changed something while the page was open (therapist taken offline, treatment removed), step back safely */
+function sane(){if(!C)return;if(B.sid&&!svc()){B={};err='That treatment is no longer offered online. Please choose another.'}
+  if(B.sid){const all=whoFor(svc());if(B.who&&B.who!=='any'&&!all.includes(B.who))delete B.who;if(B.stid&&!all.includes(B.stid)){delete B.stid;delete B.time}if(B.mode&&!svc().modes.includes(B.mode)){delete B.mode;delete B.time}}
+  if(V.staff&&V.staff!=='all'&&!staffBy(V.staff))V={cat:catList()[0]||'',staff:''}}
+function render(){sane();$('#app').innerHTML=B.sid?flow():browse()}
 function qInput(q){const id='q_'+esc(q.id);
   if(q.t==='long')return`<textarea id="${id}"></textarea>`;
   if(q.t==='choice')return`<select id="${id}"><option value="">Choose…</option>${(q.o||[]).map(o=>`<option>${esc(o)}</option>`).join('')}</select>`;
@@ -208,22 +213,29 @@ function qInput(q){const id='q_'+esc(q.id);
 function readHash(){const h=decodeURIComponent(location.hash.slice(1));if(!h)return;
   const sv=h.match(/^service=(.+)$/);if(sv){const v=C.services.find(x=>x.id===sv[1]||x.name.toLowerCase()===sv[1].toLowerCase());if(v)pick(v.id)}
   else{const c=catList().find(c=>c.toLowerCase().replace(/[^a-z0-9]+/g,'-')===h.toLowerCase());if(c)V={cat:c,staff:''};if(h==='team')V={cat:'',staff:'all'}}}
-function pick(sid,stid){B={sid};const v=svc();if(v.modes.length===1)B.mode=v.modes[0];if(stid)B.who=stid;else if(whoFor(v).length===1)B.who=whoFor(v)[0]}
+function pick(sid,stid){B={sid};const v=svc();if(!v){B={};return}if(v.modes.length===1)B.mode=v.modes[0];if(stid)B.who=stid;else if(whoFor(v).length===1)B.who=whoFor(v)[0]}
+/* phone/browser Back button steps back through the booking instead of leaving the page */
+const stack=[];
+const fwd=()=>{stack.push(JSON.stringify({V,B:{...B,done:undefined,waitDone:undefined}}));history.pushState({vpStep:stack.length},'',location.href)};
+function goBack(){err='';if(B.done){B={}}else if(B.wait){B.wait=false;if(B.waitDone)B={sid:B.sid,mode:B.mode,who:B.who}}else if(B.sid){if(B.time){delete B.time}else if(B.mode&&svc()&&svc().modes.length>1){delete B.mode;delete B.date}else B={}}else if(V.staff&&V.staff!=='all'){V={cat:'',staff:'all'}}}
+addEventListener('popstate',()=>{if(!C||!stack.length)return;const st=JSON.parse(stack.pop());V=st.V;B=st.B;err='';render();scrollTo(0,0)});
 document.addEventListener('click',e=>{
   const el=e.target.closest('[data-a]');if(!el)return;const a=el.dataset.a,v=el.dataset.v;err='';
+  if((a==='back'||a==='unwait')&&stack.length&&!B.done&&!B.waitDone){history.back();return}
+  if(['sid','mode','wait','staff'].includes(a))fwd();
   if(a==='scale'){const box=el.parentNode;box.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el));box.querySelector('input').value=v;return}
   if(a==='cat'){V={cat:v,staff:''};history.replaceState(null,'','#'+v.toLowerCase().replace(/[^a-z0-9]+/g,'-'))}
   if(a==='team'){V={cat:'',staff:'all'};history.replaceState(null,'','#team')}
   if(a==='staff')V={cat:'',staff:v};
   if(a==='sid')pick(v,el.dataset.s);
   if(a==='mode')B.mode=v;
-  if(a==='who'){B.who=v;delete B.date}
+  if(a==='who'){B.who=v}
   if(a==='date'){B.date=v;render();liveCheck();return}
   if(a==='time'){const[t,s]=v.split('|');recheck(t,s);return}
   if(a==='wait'){B.wait=true}
   if(a==='unwait'){B.wait=false}
   if(a==='again'){B=B.waitDone?{sid:B.sid,mode:B.mode,who:B.who}:{}}
-  if(a==='back'){if(B.time){delete B.time}else if(B.mode&&svc().modes.length>1){delete B.mode;delete B.date}else B={}}
+  if(a==='back')goBack();
   render();window.scrollTo({top:0,behavior:'smooth'});
   if(a!=='scale')liveCheck();
 });
@@ -236,7 +248,7 @@ async function liveCheck(){if(checking||busyNow||!C)return;checking=true;
 document.addEventListener('submit',async e=>{
   if(e.target.id!=='f')return;e.preventDefault();
   const g=id=>{const x=$('#'+id);return x?x.value.trim():''};
-  const keep={};document.querySelectorAll('#f input,#f select,#f textarea').forEach(x=>keep[x.id]=x.type==='checkbox'?x.checked:x.value);
+  const keep={};document.querySelectorAll('#f input,#f select,#f textarea').forEach(x=>keep[x.id]=x.type==='checkbox'?x.checked:x.value);typed=keep;
   const need=[['fF','first name'],['fL','last name'],['fE','email'],['fP','mobile phone'],['fD','date of birth']].concat(B.mode==='in-home'?[['fA','address']]:[]).filter(([id])=>!g(id));
   if(need.length){err='Please add your '+need.map(x=>x[1]).join(', ')+'.';render();return restore(keep)}
   if(!$('#fC').checked){err='Please tick the consent box to continue.';render();return restore(keep)}
@@ -245,7 +257,7 @@ document.addEventListener('submit',async e=>{
   busyNow=true;render();restore(keep);
   try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify(body)});const j=await r.json();
     busyNow=false;
-    if(!r.ok||!j.ok){err=j.error||'Something went wrong. Please try again.';if(r.status===409){delete B.time;await load();return}render();restore(keep);return}
+    if(!r.ok||!j.ok){err=j.error||'Something went wrong. Please try again.';if(r.status===409){delete B.time;await load(true);return}render();restore(keep);return}
     if(!j.booking){err='Something went wrong. Please try again.';render();restore(keep);return}
     B={sid:B.sid,done:j.booking};render();window.scrollTo({top:0,behavior:'smooth'});
   }catch(x){busyNow=false;err='We couldn’t reach the booking system. Check your connection and try again.';render();restore(keep)}
@@ -257,7 +269,7 @@ async function recheck(t,s){const v=svc();
   document.querySelectorAll('.slots button').forEach(b=>b.disabled=true);
   try{await fresh()}catch(e){}
   if(!slots(s,B.date,v.mins).includes(t)){err='Sorry, '+fmtT(t)+' was just taken or blocked. Here are the times still open.';render();const e=$('.err');if(e)e.scrollIntoView({block:'center'});return}
-  B.time=t;B.stid=s;err='';render();window.scrollTo({top:0,behavior:'smooth'})}
+  fwd();B.time=t;B.stid=s;err='';render();if(typed){const k={...typed};delete k.hp_company;restore(k)}window.scrollTo({top:0,behavior:'smooth'})}
 /* keep open times current while someone is choosing */
 setInterval(async()=>{if(!C||busyNow||document.hidden)return;if(B.sid&&(step()!==3||B.wait))return;const y=scrollY;try{await fresh();render();scrollTo(0,y)}catch(e){}},60000);
 document.addEventListener('submit',async e=>{

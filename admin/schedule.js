@@ -297,7 +297,7 @@ ACT.waitDay=el=>{const{w:wid,d,s}=el.dataset,w=D.waitlist.find(x=>x.id===wid);if
    `<button class="btn" data-act="waitBook" data-w="${w.id}" data-d="${d}" data-t="${slots[0]||other[0]||''}" data-s="${s}">Open full booking form</button><button class="btn" data-act="closeDrawer">Cancel</button>`)};
 ACT.waitBookNow=el=>{const{w:wid,d,s,t}=el.dataset,w=D.waitlist.find(x=>x.id===wid);if(!w)return toast('No longer on the waitlist');
   const v=SV(w.sid);if(!freeSlots(s,d,v.mins).includes(t)){toast('That time was just taken');return ACT.waitDay(el)}
-  const pref=/video|virtual|online/i.test(w.note||'')&&v.modes.includes('virtual')?'virtual':/clinic|in.?person/i.test(w.note||'')&&v.modes.includes('clinic')?'clinic':v.modes[0];
+  const nt=w.note||'',pref=/video|virtual/i.test(nt)&&v.modes.includes('virtual')?'virtual':/home/i.test(nt)&&v.modes.includes('in-home')?'in-home':/clinic|in.?person/i.test(nt)&&v.modes.includes('in-person')?'in-person':v.modes[0];
   const a={id:uid(),pid:w.pid,sid:w.sid,stid:s,date:d,start:t,mode:pref,room:'',status:'booked',inv:'',notes:'Booked from waitlist',via:'staff',created:TODAY,grp:''};
   D.appts.push(a);
   const rm=$('#wlRemove')?.checked!==false,cf=$('#wlConfirm')?.checked!==false;

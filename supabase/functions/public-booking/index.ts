@@ -123,7 +123,7 @@ Deno.serve(async (req) => {
     const p = pr.p, isNew = pr.isNew;
     const first = p.first, lastName = p.last, phone = clip(b.phone, 30), address = clip(b.address, 200);
     const changed = !isNew && (p.phone !== phone || (address && p.address !== address)) ? `Online booking gave phone ${phone}${address ? ', address ' + address : ''}` : '';
-    const a = { id: 'w' + uid(), pid: p.id, sid: v.id, stid: s.id, date, start, mode, room: '', status: 'booked', inv: '', notes: [changed, clip(b.note, 500)].filter(Boolean).join(' · '), via: 'online', created: n.date, grp: '', address: mode === 'in-home' ? address : '' };
+    const a = { id: 'w' + uid(), pid: p.id, sid: v.id, stid: s.id, date, start, mode, room: '', status: 'booked', inv: '', notes: [changed, clip(b.note, 500)].filter(Boolean).join(' · '), via: 'online', created: n.date, createdAt: n.stamp, grp: '', address: mode === 'in-home' ? address : '' };
     const rows: Any[] = [{ coll: 'appts', id: a.id, data: a }];
     const f1 = cfg.forms.find((f: Any) => f.id === 'f1');
     const answers: Any = {};
@@ -155,7 +155,7 @@ Deno.serve(async (req) => {
     if (notif.confirm?.on !== false && notif.confirm?.email !== false && p.email) {
       const tpl = notif.tpl?.confirm || 'Hi {first}, your {service} with {practitioner} is booked for {date} at {time}.';
       const body = tpl.replace(/\{(\w+)\}/g, (m: string, k: string) => (({ first: p.pref || p.first, service: v.name, practitioner: s.name, date: fmtD(date), time: fmtT(start), link: String(cfg.clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '') + '/book' } as Any)[k] ?? m));
-      const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: p.id, kind: 'Confirmation', body, status: 'queued', via: 'online' };
+      const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: p.id, kind: 'Confirmation', body, status: 'queued', via: 'online', aid: a.id };
       rows.push({ coll: 'outbox', id: o.id, data: o });
     }
     const { error } = await db.from('records').insert(rows);

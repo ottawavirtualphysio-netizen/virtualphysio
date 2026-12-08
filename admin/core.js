@@ -51,7 +51,7 @@ var can=what=>(({admin:['chart','billing','setup','reports','audit'],practitione
 var MODE={virtual:'Video','in-home':'In home','in-person':'In clinic'};var modeLabel=m=>MODE[m]||m;
 async function nextInvNum(){return window.SYNC?await SYNC.nextInv():'INV-'+Date.now()}
 function audit(what,pid){const e={at:nowStamp(),who:me().name+' ('+D.role+')',what,pid:pid||''};D.audit.unshift(e);if(D.audit.length>400)D.audit.length=400;if(window.SYNC)SYNC.audit(e)}
-function send(kind,ch,pid,body){D.outbox.unshift({id:uid(),at:nowStamp(),ch,to:pid,kind,body,status:'queued'})}
+function send(kind,ch,pid,body,aid){D.outbox.unshift({id:uid(),at:nowStamp(),ch,to:pid,kind,body,status:'queued',...(aid?{aid}:{})})}
 /* appointment colours: by treatment (default), payer or therapist */
 var SVC_PALETTE=['#2a9d8f','#3b6fd8','#8e5bd0','#e07a5f','#c9961a','#4f9d3a','#c2477c','#5b7690'];
 function svColor(v){if(v&&v.color)return v.color;const n=((v&&v.name)||'').toLowerCase();

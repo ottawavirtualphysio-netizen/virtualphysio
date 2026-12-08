@@ -67,14 +67,31 @@ async function put(coll: string, id: string, data: Any) {
   if (error) throw error;
 }
 
-function htmlMail(clinic: Any, text: string, forStaff = false) {
+const MODE: Record<string, string> = { virtual: 'Video visit', 'in-home': 'Home visit', 'in-person': 'In clinic' };
+// the highlighted appointment box and the "need to change it" button for patient emails about a visit
+function apptCard(clinic: Any, kind: string, a: Any, v: Any, s: Any, p: Any) {
+  const color = esc(clinic.color || '#1f47c8'), site = String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  const cancelled = kind === 'Cancellation';
+  const head = cancelled ? 'Cancelled appointment' : kind === 'Rescheduled' ? 'Your new appointment time' : 'Your appointment';
+  const where = a.mode === 'in-home' ? (a.address || p.address || '') : a.mode === 'in-person' ? (clinic.address || '') : '';
+  const strike = cancelled ? 'text-decoration:line-through;' : '';
+  return `<div style="border:1px solid #dde4f2;border-left:5px solid ${color};border-radius:12px;background:#f6f8fd;padding:16px 18px;margin:18px 0">
+    <div style="font-size:12px;font-weight:bold;letter-spacing:.6px;text-transform:uppercase;color:#5b6b85">${head}</div>
+    <div style="font-size:22px;font-weight:bold;color:#12306b;margin:8px 0 2px;${strike}">${esc(fmtD(a.date))}</div>
+    <div style="font-size:22px;font-weight:bold;color:${color};${strike}">${esc(fmtT(a.start))}${v.mins ? ` <span style="font-size:14px;font-weight:normal;color:#5b6b85">(${v.mins} min)</span>` : ''}</div>
+    <div style="font-size:15px;line-height:1.5;margin-top:10px;color:#1d2433">${esc(v.name || 'Appointment')}${s.name ? ` with <b>${esc(s.name)}</b>` : ''}<br>${esc(MODE[a.mode] || '')}${where ? ' · ' + esc(where) : ''}</div></div>
+    <div style="margin:6px 0 4px"><a href="https://${esc(site)}/book" style="display:inline-block;background:${color};color:#ffffff;text-decoration:none;font-weight:bold;font-size:15px;padding:12px 20px;border-radius:8px">${cancelled ? 'Book a new time' : 'Need to change it? Book a new time'}</a></div>
+    ${cancelled ? '' : `<div style="font-size:13px;color:#5b6b85;margin-top:8px">To cancel this visit, reply to this email${clinic.phone ? ' or call ' + esc(clinic.phone) : ''}${clinic.policy?.cancelHrs ? ` at least ${Number(clinic.policy.cancelHrs)} hours before` : ''}.</div>`}`;
+}
+function htmlMail(clinic: Any, text: string, forStaff = false, card = '') {
   const color = clinic.color || '#1f47c8';
   const site = String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (card) text = text.replace(new RegExp('\\s*(Need to change it\\?\\s*)?(https?:\\/\\/)?' + site + '\\/book\\S*', 'gi'), '').trim();
   const body = esc(text).replace(new RegExp('(https?:\\/\\/[^\\s<]+|' + site + '\\/[^\\s<]*)', 'g'), (u) => `<a href="${u.startsWith('http') ? u : 'https://' + u}" style="color:${color}">${u}</a>`).replace(/\n/g, '<br>');
   const foot = [clinic.name, clinic.phone, clinic.address].filter(Boolean).map(esc).join(' · ');
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#1d2433">
   <div style="background:${esc(color)};color:#fff;padding:14px 20px;border-radius:10px 10px 0 0;font-size:18px;font-weight:bold">${esc(clinic.name || 'Virtual Physio')}</div>
-  <div style="border:1px solid #e3e7ef;border-top:0;padding:20px;border-radius:0 0 10px 10px;font-size:15px;line-height:1.55">${body}</div>
+  <div style="border:1px solid #e3e7ef;border-top:0;padding:20px;border-radius:0 0 10px 10px;font-size:15px;line-height:1.55">${body}${card}</div>
   <p style="color:#7a8396;font-size:12px;margin:12px 4px">${foot}<br>${forStaff ? "You're receiving this because you're on the clinic team. Change this in Setup &rsaquo; Staff." : "You're receiving this because you have an appointment with us. Reply to this email if you have any questions."}</p></div>`;
 }
 
@@ -136,7 +153,9 @@ Deno.serve(async (req) => {
     for (const r of appts || []) {
       const a = r.data;
       if (a.status !== 'booked' || a.remE) continue;
-      if (String(a.created || '') < mail.since.slice(0, 10)) continue;
+      // only appointments booked after email was switched on (by exact time when known; same-day bookings without a time are skipped)
+      const createdAt = String(a.createdAt || '');
+      if (createdAt ? createdAt < mail.since : String(a.created || '') <= mail.since.slice(0, 10)) continue;
       const minsAway = dayDiff(n.date, a.date) * 1440 + toMin(a.start) - n.min;
       if (minsAway <= 0 || minsAway > hrs * 60) continue;
       const p = patients.get(a.pid);
@@ -151,6 +170,10 @@ Deno.serve(async (req) => {
 
   // 2. send queued emails
   let sent = 0, failed = 0, skipped = 0;
+  const APPT_KINDS = ['Confirmation', 'Reminder', 'Rescheduled', 'Cancellation'];
+  const wantIds = outbox.filter((o) => o.data.status === 'queued' && APPT_KINDS.includes(o.data.kind)).map((o) => o.data.aid || (String(o.data.ref || '').startsWith('rem:') ? String(o.data.ref).slice(4) : '')).filter(Boolean);
+  const apptById = new Map<string, Any>();
+  if (wantIds.length) { const { data } = await db.from('records').select('id,data').eq('coll', 'appts').in('id', [...new Set(wantIds)]); (data || []).forEach((r) => apptById.set(r.id, r.data)); }
   const todo = outbox.filter((o) => o.data.status === 'queued').sort((x, y) => String(x.data.at).localeCompare(String(y.data.at)));
   for (const o of todo) {
     const m = { ...o.data };
@@ -164,11 +187,14 @@ Deno.serve(async (req) => {
     } else {
       const p = patients.get(m.to);
       if (!p || !p.email) { m.status = 'failed'; m.note = 'No email address on file'; await put('outbox', o.id, m); failed++; continue; }
-      toEmail = p.email;
+      toEmail = String(p.email).trim();
     }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(toEmail)) { m.status = 'failed'; m.note = 'Email address is not valid: ' + toEmail.slice(0, 60); await put('outbox', o.id, m); failed++; continue; }
     try {
       const att = m.att && m.att.b64 ? [{ filename: String(m.att.name || 'document.pdf').replace(/[^\w.\- ]/g, ''), content: m.att.b64, encoding: 'base64', contentType: 'application/pdf' }] : undefined;
-      await mailer.sendMail({ from, to: toEmail, replyTo: GMAIL_USER, subject: m.subject || SUBJECT[m.kind] || `${m.kind} from ${clinic.name || 'Virtual Physio'}`, text: m.body, html: htmlMail(clinic, m.body, !!m.toStaff), attachments: att });
+      const ap = !m.toStaff && APPT_KINDS.includes(m.kind) ? apptById.get(m.aid || (String(m.ref || '').startsWith('rem:') ? String(m.ref).slice(4) : '')) : null;
+      const card = ap ? apptCard(clinic, m.kind, ap, services.get(ap.sid) || {}, staff.get(ap.stid) || {}, patients.get(ap.pid) || {}) : '';
+      await mailer.sendMail({ from, to: toEmail, replyTo: GMAIL_USER, subject: m.subject || SUBJECT[m.kind] || `${m.kind} from ${clinic.name || 'Virtual Physio'}`, text: m.body, html: htmlMail(clinic, m.body, !!m.toStaff, card), attachments: att });
       m.status = 'sent'; m.sentAt = now().stamp; m.toEmail = toEmail; delete m.note;
       if (m.att) m.att = { name: m.att.name }; // keep the record small once sent
       sent++;

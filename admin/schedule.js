@@ -30,6 +30,8 @@ VIEW.today=()=>{
   const h=new Date().getHours();
   const tasks=D.tasks.filter(t=>!t.done).sort((a,b)=>a.due.localeCompare(b.due));
   return `<h1>Good ${h<12?'morning':h<17?'afternoon':'evening'}, ${esc(me().name.replace(/^Sample:\s*/,'').split(' ')[0])}</h1><p class="sub">${fmtDL(TODAY)}</p>
+  ${(()=>{const n=list.find(a=>apStage(a)==='booked'&&toMin(a.start)>=new Date().getHours()*60+new Date().getMinutes()-15)||list.find(a=>apStage(a)==='arrived');if(!n)return'';const p=PT(n.pid),v=SV(n.sid),na=nextAction(n),mins=toMin(n.start)-(new Date().getHours()*60+new Date().getMinutes());
+    return`<div class="nextup">${av(pname(p),ST(n.stid).color)}<div class="m"><small>${apStage(n)==='arrived'?'With you now':mins>0?'Next up in '+(mins>=60?Math.floor(mins/60)+' h '+(mins%60)+' min':mins+' min'):'Next up'}</small><b style="font-size:19px">${esc(pname(p))}</b><small>${fmtT(n.start)} · ${esc(v.name)} · ${esc(modeLabel(n.mode))}${n.mode==='in-home'&&(n.address||p.address)?' · '+esc(n.address||p.address):''}</small></div><div class="bar" style="margin:0">${na.b}<button class="btn ghost" data-act="appt" data-a="${n.id}">Details</button></div></div>`})()}
   <div class="kpis">
    <div class="kpi"><b>${list.length}</b><span>appointments today</span></div>
    <div class="kpi"><b>${arrived}</b><span>in clinic now</span></div>
@@ -37,10 +39,10 @@ VIEW.today=()=>{
    <div class="kpi ${unsigned.length?'alert':''}"><b>${unsigned.length}</b><span>unsigned chart notes</span></div>
    <div class="kpi ${unread.length?'alert':''}"><b>${unread.length}</b><span>unread messages</span></div>
   </div>
-  <div class="grid g2" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)">
+  <div class="grid todaygrid">
    <div><div class="bar"><h2 style="margin:0" class="grow">Today's patients</h2>${me().bookable?`<div class="seg"><button class="${mine?'':'on'}" data-act="todayMine" data-v="0">Everyone</button><button class="${mine?'on':''}" data-act="todayMine" data-v="1">Mine</button></div>`:''}</div>
    <div class="list">${list.map(a=>{const p=PT(a.pid),v=SV(a.sid),na=nextAction(a),s=ST(a.stid);
-     return`<div class="item" style="border-left:4px solid ${esc(s.color)}"><div class="t">${fmtT(a.start)}</div><div class="m"><button class="link" data-act="appt" data-a="${a.id}">${esc(pname(p))}</button> ${stageTag(a)} ${a.mode==='virtual'?'<span class="tag">Video</span>':a.mode==='in-home'?'<span class="tag">Home visit</span>':''} ${isFirstVisit(a)?'<span class="tag t-warn">New patient</span>':''}${p.alert?` <span class="tag t-bad">${esc(p.alert)}</span>`:''}<small>${esc(v.name)} · ${esc(s.name)}${a.room?' · '+esc((ROOM(a.room)||{}).name||''):''}${a.mode==='in-home'&&(a.address||p.address)?' · '+esc(a.address||p.address):''}</small></div><div>${na.b}</div></div>`}).join('')||'<div class="empty card">No appointments today.</div>'}</div></div>
+     return`<div class="item" style="box-shadow:inset 4px 0 0 ${esc(s.color)},var(--shadow)"><div class="t">${fmtT(a.start)}</div>${av(pname(p),s.color)}<div class="m"><button class="link" data-act="appt" data-a="${a.id}">${esc(pname(p))}</button> ${stageTag(a)} ${a.mode==='virtual'?'<span class="tag">Video</span>':a.mode==='in-home'?'<span class="tag">Home visit</span>':''} ${isFirstVisit(a)?'<span class="tag t-warn">New patient</span>':''}${p.alert?` <span class="tag t-bad">${esc(p.alert)}</span>`:''}${D.responses.some(r=>r.pid===a.pid&&r.status==='complete')?` <button class="link" style="font-size:13px" data-act="viewForms" data-p="${a.pid}">Intake</button>`:''}<small>${esc(v.name)} · ${esc(s.name)}${a.room?' · '+esc((ROOM(a.room)||{}).name||''):''}${a.mode==='in-home'&&(a.address||p.address)?' · '+esc(a.address||p.address):''}</small></div><div>${na.b}</div></div>`}).join('')||`<div class="empty card"><b style="display:block;color:var(--ink);font-size:17px;margin-bottom:4px">No appointments today</b>Enjoy the breathing room, or book someone in.<div style="margin-top:12px"><button class="btn p" data-act="book" data-s="${(D.staff.find(s=>s.bookable)||{}).id||''}" data-d="${TODAY}" data-t="">New appointment</button></div></div>`}</div></div>
    <div>
     <div class="card"><h3>Needs attention</h3>
      ${unsigned.length&&can('chart')?`<p><button class="link" data-act="go" data-r="charts">${unsigned.length} chart note${unsigned.length>1?'s':''} to sign</button></p>`:''}
@@ -88,8 +90,10 @@ VIEW.schedule=()=>{
       const v=SV(a.sid),p=PT(a.pid),h=v.mins*PX-2,st=apStage(a),i=INV(a.inv),ch=chartOf(a.id);
       const flags=[a.mode==='virtual'?'Video':'',isFirstVisit(a)?'New':'',i&&invDue(i)>0?'Owing':'',st==='arrived'&&!ch?'Chart':''].filter(Boolean).join(' · ');
       return`<button class="ap st-${st}" style="--c:${esc(s.color)};top:${y(toMin(a.start))}px;height:${h}px" data-act="appt" data-a="${a.id}">${h>34?`<span class="ic">${esc(flags)}</span><b>${esc(pname(p))}</b>${fmtT(a.start)} · ${esc(v.name)}`:`<b style="display:inline">${esc(pname(p))}</b> · ${fmtT(a.start)}`}</button>`}).join('');
+    const blks=blocksFor(s.id,c.date).map(b=>{const bs=b.all?toMin(sh?sh.s:'09:00'):toMin(b.s),be=b.all?toMin(sh?sh.e:'17:00'):toMin(b.e),h=(be-bs)*PX-2;
+      return`<button class="blk" style="top:${y(bs)}px;height:${h}px" data-act="openBlock" data-b="${b.id}"><b>${esc(b.reason||'Blocked')}</b>${h>30?(b.all?'All day':fmtT(b.s)+'–'+fmtT(b.e)):''}</button>`}).join('');
     const nowLine=c.date===TODAY&&nowM>lo&&nowM<hi?`<div class="now" style="top:${y(nowM)}px"></div>`:'';
-    return`<div class="col" style="height:${H}px">${lines}${bg}${aps}${nowLine}</div>`}).join('');
+    return`<div class="col" style="height:${H}px">${lines}${bg}${blks}${aps}${nowLine}</div>`}).join('');
   const dayAps=D.appts.filter(a=>(isDay?a.date===S.date:cols.some(c=>c.date===a.date)&&a.stid===cols[0].st.id)&&apLive(a)&&a.status!=='noshow');
   return `<div class="bar" style="margin-top:0"><div><h1>${isDay?(S.date===TODAY?'Today':fmtD(S.date,{weekday:'long',month:'long',day:'numeric'})):'Week of '+fmtD(cols[0].date,{month:'long',day:'numeric'})}</h1>
    <p class="sub">${dayAps.length} appointments · ${money(dayAps.reduce((s,a)=>s+SV(a.sid).price,0))} booked</p></div><span class="grow"></span>
@@ -131,7 +135,7 @@ function openAppt(id){
    <div class="grid g2" style="margin-top:12px">
     <div><h3>Patient</h3><p style="margin:0">${esc(p.phone)}<br>${esc(p.email)}<br>${isFirstVisit(a)?'<span class="tag t-warn">First visit</span>':''} ${p.card?'<span class="tag">'+esc(p.card)+' on file</span>':''}</p>
      <p><button class="link" data-act="patient" data-p="${p.id}">Open patient file</button></p></div>
-    <div><h3>Before the visit</h3><p style="margin:0">Intake form: ${resp?(resp.status==='complete'?'<span class="tag t-ok">Complete</span>':'<span class="tag t-warn">Not done yet</span>'):'<span class="tag t-bad">Not sent</span>'}<br>
+    <div><h3>Before the visit</h3><p style="margin:0">Intake form: ${resp?(resp.status==='complete'?'<span class="tag t-ok">Complete</span>':'<span class="tag t-warn">Not done yet</span>'):'<span class="tag t-bad">Not sent</span>'}${D.responses.some(r=>r.pid===a.pid)?` <button class="btn s" data-act="viewForms" data-p="${a.pid}">View forms</button>`:''}<br>
      Insurance: ${pol.length?pol.map(x=>esc(x.insurer)+(x.direct?' (direct bill)':'')).join(', '):'None on file'}<br>
      ${pk.length?'Package credits: '+pk.map(x=>esc(PKG(x.kid).name)+' ('+x.left+' left)').join(', '):''}</p>
      ${resp&&resp.status!=='complete'?`<button class="btn s" data-act="resendIntake" data-p="${p.id}">Resend intake form</button>`:''}</div>
@@ -184,30 +188,34 @@ ACT.book=el=>bookDrawer({stid:el.dataset.s,date:el.dataset.d||UI.sched.date,star
 ACT.bookNext=el=>{const a=AP(el.dataset.a);bookDrawer({stid:a.stid,date:addDays(a.date>=TODAY?a.date:TODAY,7),start:a.start,pid:a.pid,sid:a.sid==='v1'?'v2':a.sid,mode:a.mode})};
 ACT.reschedule=el=>{const a=AP(el.dataset.a);bookDrawer({stid:a.stid,date:a.date,start:a.start,pid:a.pid,sid:a.sid,mode:a.mode,resched:a.id})};
 function bookDrawer(o){
-  UI.bk={stid:o.stid||D.staff.find(s=>s.bookable).id,date:o.date||TODAY,start:o.start||'',pid:o.pid||'',sid:o.sid||'',mode:o.mode||'',resched:o.resched||'',newPt:false,rep:'none',repN:6};
+  UI.bk={kind:o.kind||'appt',bs:'',be:'',reason:'Break',all:false,stid:o.stid||D.staff.find(s=>s.bookable).id,date:o.date||TODAY,start:o.start||'',pid:o.pid||'',sid:o.sid||'',mode:o.mode||'',resched:o.resched||'',newPt:false,rep:'none',repN:6};
   const B=UI.bk;if(!B.sid||!SV(B.sid).staff.includes(B.stid))B.sid=(D.services.find(v=>v.staff.includes(B.stid))||D.services[0]).id;
   if(!B.mode||!SV(B.sid).modes.includes(B.mode))B.mode=SV(B.sid).modes[0];
   drawBook();
 }
 function drawBook(){
+  if(UI.bk.kind==='block')return drawBlock();
   const B=UI.bk,v=SV(B.sid),a=B.resched?AP(B.resched):null;
   const slots=freeSlots(B.stid,B.date,v.mins,{ignore:B.resched});
   if(!B.start&&slots.length)B.start=slots[0];
   const c=B.start?clash(B.stid,B.date,B.start,v.mins,B.resched):null;
+  const bc=B.start&&!c?blockClash(B.stid,B.date,B.start,toT(toMin(B.start)+v.mins)):null;
   const sh=ST(B.stid).shifts[dow(B.date)];
   const outside=B.start&&(!sh||toMin(B.start)<toMin(sh.s)||toMin(B.start)+v.mins>toMin(sh.e));
   drawer(a?'Reschedule appointment':'New appointment',`
+   ${a?'':kindSeg()}
    ${a?`<p class="sub">${esc(pname(PT(a.pid)))} · currently ${fmtD(a.date)} ${fmtT(a.start)}</p>`:`
    <div class="bar" style="margin-top:0"><label style="margin:0" class="grow">Patient</label><button class="link" data-act="bkNewPt">${B.newPt?'Choose an existing patient':'+ New patient'}</button></div>
    ${B.newPt?`<div class="row"><div><label for="nF">First name</label><input id="nF"></div><div><label for="nL">Last name</label><input id="nL"></div></div><div class="row"><div><label for="nE">Email</label><input id="nE" type="email"></div><div><label for="nP">Mobile</label><input id="nP" type="tel"></div></div>`
     :`<select id="bkPt" data-act="bkSet" data-k="pid"><option value="">Choose a patient…</option>${ptOptions(B.pid)}</select>`}`}
    <div class="row"><div><label for="bkSt">Practitioner</label><select id="bkSt" data-act="bkSet" data-k="stid">${stOptions(B.stid,true)}</select></div>
-   ${a?'':`<div><label for="bkSv">Service</label><select id="bkSv" data-act="bkSet" data-k="sid">${svOptions(B.sid,B.stid)}</select></div>`}</div>
+   ${a?'':`<div><label for="bkSv">Service</label><select id="bkSv" data-act="bkSet" data-k="sid">${svOptions(B.sid,D.services.some(x=>x.staff.includes(B.stid))?B.stid:'')}</select></div>`}</div>
+   ${a||D.services.some(x=>x.staff.includes(B.stid))?'':`<div class="note warn" style="margin-top:10px">${esc(ST(B.stid).name)} isn't set up to offer any services yet, so all services are shown. To fix it, go to Setup › Services and tick ${esc(ST(B.stid).name)} under "Who offers it". ${can('setup')?'<button class="link" data-act="goServices">Open Services</button>':''}</div>`}
    ${a?'':`<label>Visit type</label><div class="seg">${v.modes.map(m=>`<button class="${B.mode===m?'on':''}" data-act="bkMode" data-v="${m}">${modeLabel(m)}</button>`).join('')}</div>`}
    <div class="row"><div><label for="bkD">Date</label><input type="date" id="bkD" value="${B.date}" data-act="bkSet" data-k="date"></div><div><label for="bkT">Time</label><select id="bkT" data-act="bkSet" data-k="start"><option value="">Pick a time</option>${timeOptions(B.start)}</select></div></div>
    <label>Open times for ${esc(ST(B.stid).name)} on ${fmtD(B.date)}</label>
    <div class="chips">${slots.slice(0,40).map(t=>`<button class="chip ${t===B.start?'on':''}" data-act="bkTime" data-v="${t}">${fmtT(t)}</button>`).join('')||'<span class="sub">No openings this day.</span>'}</div>
-   ${c?`<div class="note warn" style="margin-top:12px">Overlaps ${esc(pname(PT(c.pid)))} at ${fmtT(c.start)}. You can still double-book.</div>`:outside?`<div class="note warn" style="margin-top:12px">Outside ${esc(ST(B.stid).name)}'s working hours.</div>`:''}
+   ${c?`<div class="note warn" style="margin-top:12px">Overlaps ${esc(pname(PT(c.pid)))} at ${fmtT(c.start)}. You can still double-book.</div>`:bc?`<div class="note warn" style="margin-top:12px">This is in blocked time (${esc(bc.reason||'Blocked')}). You can still book it.</div>`:outside?`<div class="note warn" style="margin-top:12px">Outside ${esc(ST(B.stid).name)}'s working hours.</div>`:''}
    ${a?'':`<label for="bkRep">Repeat</label><div class="row"><select id="bkRep" data-act="bkSet" data-k="rep"><option value="none">Does not repeat</option><option value="7" ${B.rep==='7'?'selected':''}>Every week</option><option value="14" ${B.rep==='14'?'selected':''}>Every 2 weeks</option></select>
    ${B.rep!=='none'?`<select id="bkRepN" data-act="bkSet" data-k="repN">${[2,3,4,5,6,8,10,12].map(n=>`<option ${+B.repN===n?'selected':''}>${n}</option>`).join('')}</select>`:''}</div>${B.rep!=='none'?'<p class="hint">Number of visits in total. Any that clash are skipped and listed for you.</p>':''}
    <label for="bkN">Notes</label><input id="bkN" placeholder="Optional">
@@ -218,7 +226,7 @@ function drawBook(){
 }
 ACT.bkNewPt=()=>{UI.bk.newPt=!UI.bk.newPt;drawBook()};
 ACT.bkSet=el=>{const B=UI.bk,k=el.dataset.k;B[k]=el.value;
-  if(k==='stid'&&!SV(B.sid).staff.includes(B.stid))B.sid=(D.services.find(v=>v.staff.includes(B.stid))||D.services[0]).id;
+  if(k==='stid'&&!SV(B.sid).staff.includes(B.stid))B.sid=(D.services.find(v=>v.staff.includes(B.stid))||SV(B.sid)||D.services[0]).id;
   if(k==='sid'||k==='stid'){if(!SV(B.sid).modes.includes(B.mode))B.mode=SV(B.sid).modes[0]}
   if(k==='stid'||k==='date'||k==='sid')B.start='';
   if(k!=='pid')drawBook()};
@@ -274,3 +282,50 @@ ACT.waitBook=el=>{const w=D.waitlist.find(x=>x.id===el.dataset.w);bookDrawer({st
 ACT.newTask=()=>drawer('New task',`<label for="tkT">Task</label><input id="tkT"><div class="row"><div><label for="tkD">Due</label><input type="date" id="tkD" value="${TODAY}"></div><div><label for="tkW">Assigned to</label><select id="tkW">${stOptions(D.me)}</select></div></div><label for="tkP">Related patient (optional)</label><select id="tkP"><option value="">None</option>${ptOptions()}</select>`,`<button class="btn p" data-act="saveTask">Add task</button>`);
 ACT.saveTask=()=>{const t=$('#tkT').value.trim();if(!t)return toast('Describe the task');D.tasks.push({id:uid(),text:t,due:$('#tkD').value||TODAY,who:$('#tkW').value,done:false,pid:$('#tkP').value});save();ACT.closeDrawer();render();toast('Task added')};
 ACT.taskDone=el=>{const t=D.tasks.find(x=>x.id===el.dataset.k);t.done=true;save();setTimeout(render,250);toast('Task done')};
+
+/* ---------- blocked time (breaks, meetings, travel) ---------- */
+var BLOCK_REASONS=['Break','Lunch','Meeting','Travel','Admin time','Personal','Training'];
+function blocksFor(stid,date){return(D.blocks||[]).filter(b=>b.stid===stid&&b.date===date)}
+function blockRange(b){const sh=(ST(b.stid)||{shifts:{}}).shifts[dow(b.date)];return b.all?[0,24*60]:[toMin(b.s),toMin(b.e)]}
+function blockClash(stid,date,s,e,ignore){const a=toMin(s),z=toMin(e);return blocksFor(stid,date).find(b=>b.id!==ignore&&(()=>{const[x,y]=blockRange(b);return a<y&&z>x})())}
+function kindSeg(){const k=UI.bk.kind;return`<div class="seg" style="margin-bottom:6px"><button class="${k==='appt'?'on':''}" data-act="bkKind" data-v="appt">Appointment</button><button class="${k==='block'?'on':''}" data-act="bkKind" data-v="block">Block time</button></div>`}
+ACT.bkKind=el=>{UI.bk.kind=el.dataset.v;drawBook()};
+ACT.blockTime=()=>bookDrawer({kind:'block',stid:(D.staff.find(s=>s.id===D.me&&s.bookable)||D.staff.find(s=>s.bookable)).id,date:UI.sched.date});
+function drawBlock(){
+  const B=UI.bk,ed=B.editId?D.blocks.find(x=>x.id===B.editId):null;
+  if(!B.bs){B.bs=B.start||'12:00';B.be=toT(Math.min(toMin(B.bs)+60,23*60+45))}
+  const hits=B.all?D.appts.filter(a=>a.stid===B.stid&&a.date===B.date&&a.status==='booked'):D.appts.filter(a=>a.stid===B.stid&&a.date===B.date&&a.status==='booked'&&toMin(a.start)<toMin(B.be)&&apEnd(a)>toMin(B.bs));
+  drawer(ed?'Edit blocked time':'Block time',`
+   ${ed?'':kindSeg()}
+   <p class="sub">Blocked time can't be booked online. You can still book over it yourself.</p>
+   <label for="blSt">Practitioner</label><select id="blSt" data-act="blSet" data-k="stid">${stOptions(B.stid,true)}</select>
+   <label>Reason</label><div class="chips">${BLOCK_REASONS.map(r=>`<button class="chip ${B.reason===r?'on':''}" data-act="blReason" data-v="${r}">${r}</button>`).join('')}</div>
+   <input id="blR" style="margin-top:8px" value="${esc(B.reason)}" data-act="blSet" data-k="reason" placeholder="Or type a reason">
+   <label for="blD">Date</label><input type="date" id="blD" value="${B.date}" data-act="blSet" data-k="date">
+   <label class="chk" style="margin-top:12px"><input type="checkbox" data-act="blAll" ${B.all?'checked':''}> All day</label>
+   ${B.all?'':`<div class="row"><div><label for="blS">From</label><select id="blS" data-act="blSet" data-k="bs">${timeOptions(B.bs,'06:00','22:00')}</select></div><div><label for="blE">To</label><select id="blE" data-act="blSet" data-k="be">${timeOptions(B.be,'06:15','23:00')}</select></div></div>`}
+   ${ed?'':`<label for="blRep">Repeat</label><div class="row"><select id="blRep" data-act="blSet" data-k="rep"><option value="none">Just this day</option><option value="1" ${B.rep==='1'?'selected':''}>Every day (Mon–Sat)</option><option value="7" ${B.rep==='7'?'selected':''}>Every week</option></select>
+   ${B.rep!=='none'?`<select data-act="blSet" data-k="repN">${[2,4,6,8,12,26,52].map(n=>`<option ${+B.repN===n?'selected':''}>${n}</option>`).join('')}</select>`:''}</div>${B.rep!=='none'?`<p class="hint">How many ${B.rep==='1'?'working days':'weeks'} in total.</p>`:''}`}
+   ${hits.length?`<div class="note warn" style="margin-top:12px">${hits.length} booked appointment${hits.length>1?'s':''} already in this time: ${hits.map(a=>esc(pname(PT(a.pid)))+' '+fmtT(a.start)).join(', ')}. Blocking won't move them.</div>`:''}`,
+   `<button class="btn p big" data-act="blSave">${ed?'Save':'Block time'}</button>${ed?`<button class="btn d" data-act="blDelete" data-b="${ed.id}">Remove block</button>`:''}`);
+}
+ACT.blSet=el=>{const B=UI.bk;B[el.dataset.k]=el.value;if(el.dataset.k==='bs'&&toMin(B.be)<=toMin(B.bs))B.be=toT(toMin(B.bs)+30);if(el.dataset.k!=='reason')drawBlock()};
+ACT.blReason=el=>{UI.bk.reason=el.dataset.v;drawBlock()};
+ACT.blAll=el=>{UI.bk.all=el.checked;drawBlock()};
+ACT.blSave=()=>{
+  const B=UI.bk;B.reason=($('#blR').value||'').trim()||'Blocked';
+  if(!B.all&&toMin(B.be)<=toMin(B.bs))return toast('End time must be after the start time');
+  if(!D.blocks)D.blocks=[];
+  if(B.editId){Object.assign(D.blocks.find(x=>x.id===B.editId),{stid:B.stid,date:B.date,s:B.bs,e:B.be,all:B.all,reason:B.reason});save();ACT.closeDrawer();render();return toast('Saved')}
+  const n=B.rep==='none'?1:+B.repN,grp=n>1?uid():'',made=[];let d=B.date;
+  while(made.length<n){if(B.rep!=='1'||dow(d)!==0)made.push({id:uid(),stid:B.stid,date:d,s:B.bs,e:B.be,all:B.all,reason:B.reason,grp});d=addDays(d,B.rep==='7'?7:1);if(made.length>400)break}
+  D.blocks.push(...made);save();UI.sched.date=B.date;ACT.closeDrawer();render();toast(made.length>1?made.length+' blocks added':'Time blocked');
+};
+ACT.openBlock=el=>{const b=D.blocks.find(x=>x.id===el.dataset.b);if(!b)return;
+  UI.bk={kind:'block',editId:b.id,stid:b.stid,date:b.date,bs:b.s||'09:00',be:b.e||'10:00',all:!!b.all,reason:b.reason,rep:'none',repN:4,grp:b.grp};drawBlock()};
+ACT.blDelete=el=>{const b=D.blocks.find(x=>x.id===el.dataset.b);
+  if(b.grp&&D.blocks.filter(x=>x.grp===b.grp&&x.date>b.date).length)return drawer('Remove block',`<p>This block repeats. Remove just this one, or this one and all later ones?</p>`,`<button class="btn p" data-act="blDel" data-b="${b.id}" data-all="0">Just this one</button><button class="btn" data-act="blDel" data-b="${b.id}" data-all="1">This and later ones</button>`);
+  ACT.blDel({dataset:{b:b.id,all:'0'}})};
+ACT.blDel=el=>{const b=D.blocks.find(x=>x.id===el.dataset.b);D.blocks=D.blocks.filter(x=>el.dataset.all==='1'?!(x.grp===b.grp&&x.date>=b.date):x.id!==b.id);save();ACT.closeDrawer();render();toast('Block removed')};
+
+ACT.goServices=()=>{ACT.closeDrawer();UI.stab='services';location.hash='setup'};

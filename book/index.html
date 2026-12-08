@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Book online | Virtual Physio Ottawa</title>
-<meta name="description" content="Book a virtual or in-home physiotherapy visit in Ottawa online. See open times and book in about a minute.">
+<meta name="description" content="Book a virtual or in-home physiotherapy visit in Ottawa online. Choose a treatment or therapist and see open times.">
 <link rel="canonical" href="https://virtualphysio.ca/book">
 <link rel="icon" href="/Logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light;--bg:#fff;--ink:#141a22;--mute:#5b6676;--line:#e3e7ee;--soft:#f4f6fa;--blue:#1f47c8;--blueBg:#e8eeff;--coral:#d94a2f;--ok:#127a4a;--okBg:#e5f6ee;--warnBg:#fff3e0;--warn:#9a5700}
+:root{color-scheme:light;--bg:#fff;--ink:#141a22;--mute:#5b6676;--line:#e3e7ee;--soft:#f4f6fa;--blue:#1f47c8;--blueBg:#e8eeff;--coral:#d94a2f;--ok:#127a4a;--okBg:#e5f6ee}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--soft);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -18,26 +18,54 @@ input,select,textarea{font-size:16px;padding:11px 12px;border:1px solid var(--li
 textarea{min-height:80px;resize:vertical}
 input[type=checkbox]{width:22px;height:22px;padding:0;flex:none;accent-color:var(--blue)}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-.wrap{max-width:760px;margin:0 auto;padding:18px 16px 60px}
-.top{display:flex;align-items:center;gap:12px;padding:6px 0 18px}
-.top img{width:54px;height:46px;object-fit:contain}
-.top b{font-size:19px;display:block}.top span{color:var(--mute);font-size:14px}
-.top a{margin-left:auto;color:var(--blue);font-weight:600;text-decoration:none;font-size:15px}
-.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px}
-h1{font-size:clamp(24px,4vw,30px);line-height:1.15;margin:0 0 4px}
-h2{font-size:18px;margin:22px 0 10px}
-.sub{color:var(--mute);margin:0}
-.steps{display:flex;gap:6px;margin:16px 0 6px}.steps span{flex:1;font-size:12.5px;color:var(--mute);border-top:4px solid var(--line);padding-top:5px}
-.steps span.on{border-color:var(--blue);color:var(--blue);font-weight:700}.steps span.done{border-color:var(--ok);color:var(--ok)}
-.opts{display:grid;gap:10px}
-.opt{display:flex;gap:14px;align-items:center;width:100%;text-align:left;padding:15px 16px;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer;min-height:52px}
-.opt:hover{border-color:var(--blue);background:var(--blueBg)}
-.opt .m{flex:1}.opt b{display:block}.opt small{color:var(--mute);font-size:14px;display:block}
-.opt .r{text-align:right;white-space:nowrap;color:var(--mute);font-size:14px}
+a{color:var(--blue)}
+.topbar{background:var(--blue);color:#fff}
+.topbar .in{max-width:1120px;margin:auto;padding:12px 20px;display:flex;align-items:center;gap:14px}
+.topbar img{height:40px;width:auto;background:#fff;border-radius:8px;padding:3px 6px}
+.topbar b{font-size:18px}.topbar span{opacity:.85;font-size:14px;display:block}
+.topbar em{font-style:normal}.topbar a{margin-left:auto;color:#fff;font-weight:600;text-decoration:none;white-space:nowrap}
+.wrap{max-width:1120px;margin:0 auto;padding:22px 20px 40px}
+h1{font-size:clamp(24px,3.4vw,32px);line-height:1.15;margin:0 0 16px}
+h2{font-size:24px;margin:0 0 8px}
+h3{font-size:15px;margin:0 0 12px;color:var(--mute);font-weight:700}
+.layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:22px;align-items:start}
+.nav{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;position:sticky;top:16px}
+.nav button{display:block;width:100%;text-align:left;padding:13px 16px;border:0;border-bottom:1px solid var(--line);background:#fff;cursor:pointer;font-weight:600;color:var(--mute)}
+.nav button:last-child{border-bottom:0}
+.nav button.on{background:var(--blueBg);color:var(--blue)}
+.nav button:hover{color:var(--ink)}
+.panel{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px}
+.desc{color:var(--mute);margin:0 0 22px;max-width:70ch}
+.cols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:26px}
+.tcard{display:block;width:100%;text-align:left;padding:15px 16px;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer;margin-bottom:10px}
+.tcard:hover{border-color:var(--blue);box-shadow:0 2px 10px #1f47c81a}
+.tcard b{display:block;font-size:16px}
+.tcard small{display:block;color:var(--mute);font-size:14px;margin:2px 0 8px}
+.pills{display:flex;gap:6px;flex-wrap:wrap}
+.pill{font-size:13px;font-weight:600;padding:2px 9px;border-radius:99px;background:var(--soft);color:var(--mute)}
+.pill.price{background:var(--blueBg);color:var(--blue)}
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}
+.person{border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer;padding:0;overflow:hidden;text-align:center}
+.person:hover{border-color:var(--blue)}
+.ph{aspect-ratio:1/1.1;width:100%;display:grid;place-items:center;font-size:40px;font-weight:800;color:#fff;object-fit:cover}
+.person span{display:block;padding:9px 6px;font-weight:600;font-size:14.5px}
+.pro{display:flex;gap:18px;align-items:flex-start;margin-bottom:20px}
+.pro .ph{width:120px;border-radius:14px;flex:none}
 .btn{text-decoration:none;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:#fff;cursor:pointer;font-weight:700}
 .btn.p{background:var(--blue);border-color:var(--blue);color:#fff}.btn.big{min-height:54px;width:100%;font-size:17px}
 .btn.s{min-height:36px;padding:0 12px;font-size:14px;font-weight:600}
 .btn:disabled{opacity:.5;cursor:wait}
+.steps{display:flex;gap:8px;margin:14px 0 6px}.steps span{flex:1;font-size:12.5px;color:var(--mute);border-top:4px solid var(--line);padding-top:5px;overflow-wrap:anywhere}
+.steps span.on{border-color:var(--blue);color:var(--blue);font-weight:700}.steps span.done{border-color:var(--ok);color:var(--ok)}
+.sum{background:var(--blueBg);border-radius:12px;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:14px 0}
+.sum .m{flex:1}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:12px}
+.opt{display:block;width:100%;text-align:left;padding:15px 16px;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer}
+.opt:hover{border-color:var(--blue);background:var(--blueBg)}.opt b{display:block}.opt small{color:var(--mute);font-size:14px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.chip{border:1px solid var(--line);border-radius:99px;padding:6px 14px;background:#fff;cursor:pointer;font-weight:600;font-size:14.5px;display:inline-flex;gap:8px;align-items:center}
+.chip.on{border-color:var(--blue);background:var(--blueBg);color:var(--blue)}
+.chip i{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font-style:normal;font-size:11px;font-weight:800;background-size:cover;background-position:center}
 .days{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
 .days button{flex:none;scroll-snap-align:start;width:70px;min-height:70px;border:1px solid var(--line);border-radius:11px;background:#fff;cursor:pointer}
 .days button.on{background:var(--blue);color:#fff;border-color:var(--blue)}.days button:disabled{opacity:.3;cursor:default}
@@ -45,27 +73,23 @@ h2{font-size:18px;margin:22px 0 10px}
 .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px;margin-top:8px}
 .slots button{min-height:46px;border:1px solid var(--blue);color:var(--blue);background:#fff;border-radius:9px;cursor:pointer;font-weight:700;white-space:nowrap}
 .slots button:hover{background:var(--blueBg)}
+.slots button small{display:block;font-size:11.5px;font-weight:500;color:var(--mute)}
 label{display:block;font-size:14px;font-weight:600;margin:14px 0 5px}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px}
 .chk{display:flex;gap:10px;align-items:flex-start;font-weight:500}
-.sum{background:var(--blueBg);border-radius:12px;padding:14px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.sum .m{flex:1}
 .note{background:var(--soft);border-radius:10px;padding:12px 14px;font-size:14px;color:var(--mute);margin-top:14px}
 .err{background:#fdeee9;color:var(--coral);border-radius:10px;padding:12px 14px;margin-top:14px;font-weight:600}
 .scale{display:flex;gap:4px;flex-wrap:wrap}.scale button{width:40px;height:40px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;font-weight:700}.scale button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
-.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .done{text-align:center;padding:30px 10px}.tick{width:64px;height:64px;border-radius:50%;background:var(--ok);color:#fff;display:grid;place-items:center;font-size:32px;margin:0 auto 14px}
-.foot{text-align:center;color:var(--mute);font-size:14px;margin-top:18px}
-.foot a{color:var(--blue)}
+.help{margin-top:22px;display:flex;flex-wrap:wrap;gap:8px 22px;color:var(--mute);font-size:14.5px;border-top:1px solid var(--line);padding-top:16px}
+.help b{color:var(--ink)}
+@media(max-width:820px){.layout{grid-template-columns:minmax(0,1fr)}.nav{position:static;display:flex;overflow-x:auto;border-radius:12px}.nav button{border-bottom:0;border-right:1px solid var(--line);white-space:nowrap;width:auto;flex:none}.cols{grid-template-columns:minmax(0,1fr)}.panel{padding:18px}.topbar span,.topbar .lw{display:none}.people{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}.ph{font-size:30px}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="top"><img src="/Logo.png" alt=""><div><b>Virtual Physio</b><span>Virtual and in-home physiotherapy in Ottawa</span></div><a href="/">‹ Website</a></div>
-  <main class="card" id="app" aria-live="polite"><p class="sub">Loading open times…</p></main>
-  <p class="foot">Prefer to talk? <a href="/booking">Contact us</a> and we'll book you in.</p>
-</div>
+<header class="topbar"><div class="in"><img src="/Logo.png" alt="Virtual Physio"><div><b>Virtual Physio</b><span>Virtual and in-home physiotherapy in Ottawa</span></div><a href="/">‹ <em class="lw">Back to </em>website</a></div></header>
+<div class="wrap"><div id="app" aria-live="polite"><div class="panel"><p class="desc" style="margin:0">Loading treatments and open times…</p></div></div></div>
 <script>
 {
 const API='https://urecpzainasjfyhfqqpa.supabase.co/functions/v1/public-booking';
@@ -79,70 +103,105 @@ const addDays=(s,n)=>{const d=new Date(s+'T12:00:00Z');d.setUTCDate(d.getUTCDate
 const dow=s=>new Date(s+'T12:00:00Z').getUTCDay();
 const fmtT=t=>{let[h,m]=t.split(':').map(Number);const ap=h>=12?'pm':'am';h=h%12||12;return h+':'+pad(m)+' '+ap};
 const fmtD=(s,o)=>new Date(s+'T12:00:00Z').toLocaleDateString('en-CA',{timeZone:'UTC',...(o||{weekday:'long',month:'long',day:'numeric'})});
-const money=n=>'$'+Number(n).toFixed(2).replace(/\.00$/,'');
+const money=n=>'$'+Number(n).toFixed(2);
+const initials=n=>String(n||'?').split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase();
 const MODE={virtual:['Video visit','From home, on your phone or computer'],'in-home':['Home visit','Your physiotherapist comes to you'],'in-person':['In clinic','At the clinic']};
-let C=null,B={},err='',busyNow=false;
+let C=null,B={},V={cat:'',staff:''},err='',busyNow=false;
 
-async function load(){try{const r=await fetch(API,{headers:{apikey:KEY}});if(!r.ok)throw 0;C=await r.json();render()}catch(e){$('#app').innerHTML='<h1>Online booking is unavailable right now</h1><p class="sub">Please <a href="/booking">contact us</a> to book, or try again in a few minutes.</p>'}}
+async function load(){try{const r=await fetch(API,{headers:{apikey:KEY}});if(!r.ok)throw 0;C=await r.json();const cats=catList();if(!V.cat&&!V.staff)V.cat=cats[0]||'';readHash();render()}catch(e){$('#app').innerHTML='<div class="panel"><h2>Online booking is unavailable right now</h2><p class="desc">Please <a href="/booking">contact us</a> to book, or try again in a few minutes.</p></div>'}}
+const catList=()=>[...new Set(C.services.map(v=>v.cat||'Services'))];
+const staffBy=id=>C.staff.find(s=>s.id===id);
+const svc=()=>C.services.find(v=>v.id===B.sid);
+const whoFor=v=>v.staff.filter(id=>C.staff.some(s=>s.id===id));
+const photo=(s,cls,style)=>s&&s.photo?`<img class="${cls}" src="${esc(s.photo)}" alt="${esc(s.name)}" style="${style||''}">`:`<div class="${cls}" style="background:${esc((s&&s.color)||'#1f47c8')};${style||''}" aria-hidden="true">${esc(initials(s&&s.name))}</div>`;
+const offeredBy=v=>{const n=whoFor(v).map(id=>staffBy(id).name);return n.length>2?`Offered by ${n.length} therapists`:'Offered by '+n.join(' and ')};
 function slots(stid,date,mins){
-  const s=C.staff.find(x=>x.id===stid);if(!s)return[];const sh=s.shifts&&s.shifts[dow(date)];if(!sh||(s.off||[]).includes(date))return[];
+  const s=staffBy(stid);if(!s)return[];const sh=s.shifts&&s.shifts[dow(date)];if(!sh||(s.off||[]).includes(date))return[];
   const busy=C.busy.filter(b=>b.stid===stid&&b.date===date);if(sh.bs&&sh.be)busy.push({s:toMin(sh.bs),e:toMin(sh.be)});
   const dd=Math.round((Date.parse(date+'T12:00:00Z')-Date.parse(C.now.date+'T12:00:00Z'))/864e5);
   const earliest=C.now.min+(+C.policy.leadHrs||0)*60,step=+C.policy.slotStep||15,out=[];
   for(let m=toMin(sh.s);m+mins<=toMin(sh.e);m+=step){if(dd*1440+m<earliest)continue;if(busy.some(b=>m<b.e&&m+mins>b.s))continue;out.push(toT(m))}
   return out;
 }
-const svc=()=>C.services.find(v=>v.id===B.sid);
-function whoFor(v){return v.staff.filter(id=>C.staff.some(s=>s.id===id))}
-function step(){return B.done?5:!B.sid?1:!B.mode?2:!B.time?3:4}
-function render(){
-  const st=step(),labels=['Service','Visit type','Time','Your details'];
+
+/* ---------- browse: by treatment or by therapist ---------- */
+function browse(){
+  const cats=catList();
+  const nav=`<nav class="nav" aria-label="Treatments">${cats.map(c=>`<button class="${V.cat===c&&!V.staff?'on':''}" data-a="cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}<button class="${V.staff==='all'?'on':''}" data-a="team">Our team</button></nav>`;
+  let main='';
+  if(V.staff==='all'){main=`<h2>Our team</h2><p class="desc">Choose a therapist to see what they offer and when they're free.</p><div class="people">${C.staff.map(s=>`<button class="person" data-a="staff" data-v="${esc(s.id)}">${photo(s,'ph')}<span>${esc(s.name)}</span></button>`).join('')}</div>`}
+  else if(V.staff){const s=staffBy(V.staff),list=C.services.filter(v=>v.staff.includes(s.id));
+    main=`<button class="btn s" data-a="team" style="margin-bottom:14px">‹ Our team</button><div class="pro">${photo(s,'ph')}<div><h2>${esc(s.name)}</h2><p class="desc" style="margin:0">${esc(s.title||'')}</p>${s.bio?`<p style="margin:8px 0 0">${esc(s.bio)}</p>`:''}</div></div>
+     <h3>Book with ${esc(s.name.split(' ')[0])}</h3>${list.map(v=>tcard(v,s.id)).join('')||'<p class="desc">No treatments open online right now.</p>'}`}
+  else{const list=C.services.filter(v=>(v.cat||'Services')===V.cat),team=[...new Set(list.flatMap(whoFor))].map(staffBy);const d=(C.cats||{})[V.cat];
+    main=`<h2>${esc(V.cat)}</h2>${d?`<p class="desc">${esc(d)}</p>`:'<div style="height:12px"></div>'}
+     <div class="cols"><div><h3>Book by treatment</h3>${list.map(v=>tcard(v)).join('')}</div>
+     <div><h3>Book by therapist</h3><div class="people">${team.map(s=>`<button class="person" data-a="staff" data-v="${esc(s.id)}">${photo(s,'ph')}<span>${esc(s.name)}</span></button>`).join('')}</div></div></div>`}
+  return`<h1>Book an appointment</h1><div class="layout">${nav}<div class="panel">${main}${help()}</div></div>`;
+}
+function tcard(v,stid){return`<button class="tcard" data-a="sid" data-v="${esc(v.id)}"${stid?` data-s="${esc(stid)}"`:''}><b>${esc(v.name)}</b><small>${stid?esc(v.desc||''):esc(offeredBy(v))+(v.desc?' · '+esc(v.desc):'')}</small><span class="pills"><span class="pill">${v.mins} minutes</span>${v.modes.map(m=>`<span class="pill">${esc((MODE[m]||[m])[0])}</span>`).join('')}${v.price>0?`<span class="pill price">${money(v.price)}</span>`:''}</span></button>`}
+function help(){const c=C.clinic||{};return`<div class="help"><span><b>Need help?</b> <a href="/booking">Contact us</a></span>${c.phone?`<span>Call <a href="tel:${esc(c.phone.replace(/[^0-9+]/g,''))}">${esc(c.phone)}</a></span>`:''}${c.address?`<span>${esc(c.address)}</span>`:''}</div>`}
+
+/* ---------- booking steps ---------- */
+function step(){return B.done?5:!B.mode?2:!B.time?3:4}
+function flow(){
+  const v=svc(),st=step(),labels=['Treatment','Visit type','Day & time','Your details'];
   let h='';
-  if(st<5)h+=`<h1>${['','What would you like to book?','How would you like to be seen?','Pick a day and time','Almost done'][st]}</h1><div class="steps">${labels.map((l,i)=>`<span class="${i+1<st?'done':i+1===st?'on':''}">${l}</span>`).join('')}</div>${st>1?'<button class="btn s" data-a="back" style="margin-top:8px">‹ Back</button>':''}`;
-  if(st===1){if(!C.services.length)h+='<p class="note">No services are open for online booking right now. Please contact us.</p>';
-    const cats=[...new Set(C.services.map(v=>v.cat||''))];
-    h+=cats.map(c=>`${cats.length>1&&c?`<h2>${esc(c)}</h2>`:''}<div class="opts" style="margin-top:12px">${C.services.filter(v=>(v.cat||'')===c).map(v=>`<button class="opt" data-a="sid" data-v="${esc(v.id)}"><span class="m"><b>${esc(v.name)}</b><small>${esc(v.desc||'')}</small></span><span class="r">${v.price>0?`<b style="color:var(--ink)">${money(v.price)}</b>`:''}${v.mins} min</span></button>`).join('')}</div>`).join('')}
-  if(st===2){const v=svc();h+=`<div class="seg" style="margin-top:14px">${v.modes.map(m=>`<button class="opt" data-a="mode" data-v="${esc(m)}"><span class="m"><b>${esc((MODE[m]||[m])[0])}</b><small>${esc((MODE[m]||['',''])[1])}</small></span></button>`).join('')}</div>`}
-  if(st===3){const v=svc(),who=whoFor(v);
+  if(st<5)h+=`<div class="panel"><button class="btn s" data-a="back">‹ Back</button><div class="steps">${labels.map((l,i)=>`<span class="${i+1<st?'done':i+1===st?'on':''}">${l}</span>`).join('')}</div>
+   <div class="sum"><div class="m"><b>${esc(v.name)}</b> · ${v.mins} min${v.price>0?' · '+money(v.price):''}${B.mode?' · '+esc(MODE[B.mode][0]):''}${B.time?`<br>${fmtD(B.date)} at ${fmtT(B.time)} with ${esc(staffBy(B.stid).name)}`:''}</div></div>`;
+  if(st===2)h+=`<h2>How would you like to be seen?</h2><div class="opts">${v.modes.map(m=>`<button class="opt" data-a="mode" data-v="${esc(m)}"><b>${esc((MODE[m]||[m])[0])}</b><small>${esc((MODE[m]||['',''])[1])}</small></button>`).join('')}</div>`;
+  if(st===3){const all=whoFor(v),who=B.who&&B.who!=='any'?[B.who]:all;
     const days=[...Array(Math.min(+C.policy.maxDays||60,60))].map((_,i)=>addDays(C.now.date,i));
     const has=d=>who.some(s=>slots(s,d,v.mins).length);
     if(!B.date||!has(B.date))B.date=days.find(has)||'';
-    if(!B.date)h+='<p class="note">No open times in the coming weeks. Please contact us and we\'ll find you a time.</p>';
-    else{const map={};who.forEach(s=>slots(s,B.date,v.mins).forEach(t=>{(map[t]=map[t]||[]).push(s)}));const ts=Object.keys(map).sort();
-      h+=`<div class="days" style="margin-top:14px">${days.map(d=>{const ok=has(d);return`<button class="${d===B.date?'on':''}" data-a="date" data-v="${d}" ${ok?'':'disabled'} aria-label="${fmtD(d)}"><small>${fmtD(d,{weekday:'short'})}</small><b>${+d.slice(8)}</b><small>${fmtD(d,{month:'short'})}</small></button>`}).join('')}</div>
-      <h2>${fmtD(B.date)}</h2>${[['Morning',t=>toMin(t)<720],['Afternoon',t=>toMin(t)>=720&&toMin(t)<1020],['Evening',t=>toMin(t)>=1020]].map(([l,f])=>{const g=ts.filter(f);return g.length?`<p class="sub" style="margin-top:12px;font-weight:600">${l}</p><div class="slots">${g.map(t=>`<button data-a="time" data-v="${t}|${esc(map[t][0])}">${fmtT(t)}</button>`).join('')}</div>`:''}).join('')}`}}
-  if(st===4){const v=svc(),s=C.staff.find(x=>x.id===B.stid),f=C.form;
-    h+=`<div class="sum" style="margin-top:14px"><div class="m"><b>${esc(v.name)}</b><br>${fmtD(B.date)} at ${fmtT(B.time)}<br>${esc(s.name)} · ${esc((MODE[B.mode]||[B.mode])[0])}${v.price>0?' · '+money(v.price)+', paid after your visit':''}</div><button class="btn s" data-a="time" data-v="">Change</button></div>
-    <form id="f" novalidate><input class="hp" name="website" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    h+=`<h2>Pick a day and time</h2>${all.length>1?`<div class="chips" role="group" aria-label="Therapist"><button class="chip ${!B.who||B.who==='any'?'on':''}" data-a="who" data-v="any">Any therapist</button>${all.map(id=>{const s=staffBy(id);return`<button class="chip ${B.who===id?'on':''}" data-a="who" data-v="${esc(id)}"><i style="background:${s.photo?`url('${esc(s.photo)}')`:esc(s.color||'#1f47c8')}">${s.photo?'':esc(initials(s.name))}</i>${esc(s.name)}</button>`}).join('')}</div>`:''}`;
+    if(!B.date)h+=`<p class="note">No open times in the coming weeks${B.who&&B.who!=='any'?' with '+esc(staffBy(B.who).name)+'. Try "Any therapist"':''}. Or <a href="/booking">contact us</a> and we'll find you a time.</p>`;
+    else{const map={};who.forEach(s=>slots(s,B.date,v.mins).forEach(t=>{(map[t]=map[t]||[]).push(s)}));const ts=Object.keys(map).sort(),multi=who.length>1;
+      h+=`<div class="days">${days.map(d=>{const ok=has(d);return`<button class="${d===B.date?'on':''}" data-a="date" data-v="${d}" ${ok?'':'disabled'} aria-label="${fmtD(d)}"><small>${fmtD(d,{weekday:'short'})}</small><b>${+d.slice(8)}</b><small>${fmtD(d,{month:'short'})}</small></button>`}).join('')}</div>
+      <h3 style="margin-top:16px;color:var(--ink);font-size:17px">${fmtD(B.date)}</h3>${[['Morning',t=>toMin(t)<720],['Afternoon',t=>toMin(t)>=720&&toMin(t)<1020],['Evening',t=>toMin(t)>=1020]].map(([l,f])=>{const g=ts.filter(f);return g.length?`<p style="margin:12px 0 0;font-weight:600;color:var(--mute)">${l}</p><div class="slots">${g.map(t=>`<button data-a="time" data-v="${t}|${esc(map[t][0])}">${fmtT(t)}${multi&&map[t].length===1?`<small>${esc(staffBy(map[t][0]).name.split(' ')[0])}</small>`:''}</button>`).join('')}</div>`:''}).join('')}`}}
+  if(st===4){const f=C.form;
+    h+=`<form id="f" novalidate><input class="hp" name="website" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
     <h2>Your details</h2><div class="row"><div><label for="fF">First name</label><input id="fF" required autocomplete="given-name"></div><div><label for="fL">Last name</label><input id="fL" required autocomplete="family-name"></div></div>
     <div class="row"><div><label for="fE">Email</label><input id="fE" type="email" required autocomplete="email"></div><div><label for="fP">Mobile phone</label><input id="fP" type="tel" required autocomplete="tel"></div></div>
     <div class="row"><div><label for="fD">Date of birth</label><input id="fD" type="date" required max="${C.now.date}"></div><div><label for="fI">Insurance company (optional)</label><input id="fI" placeholder="e.g. Sun Life"></div></div>
     ${B.mode==='in-home'?'<label for="fA">Address for your home visit</label><input id="fA" required autocomplete="street-address" placeholder="Street, unit, city, postal code">':''}
     <label class="chk" style="margin-top:14px"><input type="checkbox" id="fS" checked> <span>Text me appointment reminders</span></label>
-    ${f?`<h2>About your visit</h2><p class="sub">If you've seen us before, you can skip these.</p>${f.qs.map(q=>`<label for="q_${esc(q.id)}">${esc(q.q)}</label>${qInput(q)}`).join('')}`:''}
+    ${f?`<h2 style="margin-top:22px">About your visit</h2><p class="desc">If you've seen us before, you can skip these.</p>${f.qs.map(q=>`<label for="q_${esc(q.id)}">${esc(q.q)}</label>${qInput(q)}`).join('')}`:''}
     <label class="chk" style="margin-top:18px"><input type="checkbox" id="fC" required> <span>${esc(f?f.consent:'I consent to assessment and treatment.')}</span></label>
     ${C.policy.text?`<div class="note">${esc(C.policy.text)}</div>`:''}
     ${err?`<div class="err" role="alert">${esc(err)}</div>`:''}
-    <div style="margin-top:18px"><button class="btn p big" type="submit" ${busyNow?'disabled':''}>${busyNow?'Booking…':'Confirm booking'}</button></div></form>`}
-  if(st===5){const b=B.done;h+=`<div class="done"><div class="tick">✓</div><h1>You're booked!</h1><p style="font-size:18px">${esc(b.service)} with ${esc(b.practitioner)}<br><b>${fmtD(b.date)} at ${fmtT(b.start)}</b><br>${esc((MODE[b.mode]||[b.mode])[0])}</p>
-    <p class="sub">${b.mode==='virtual'?'We’ll send you the video link before your visit.':b.mode==='in-home'?'Your physiotherapist will come to the address you gave.':''} Need to change it? Contact us at least ${+C.policy.cancelHrs||24} hours before.</p>
-    <p style="margin-top:20px"><a class="btn" href="/">Back to website</a></p></div>`}
-  $('#app').innerHTML=h;
+    <div style="margin-top:18px;max-width:420px"><button class="btn p big" type="submit" ${busyNow?'disabled':''}>${busyNow?'Booking…':'Confirm booking'}</button></div></form>`}
+  if(st<5)h+=`${help()}</div>`;
+  if(st===5){const b=B.done;h+=`<div class="panel done"><div class="tick">✓</div><h1>You're booked!</h1><p style="font-size:18px">${esc(b.service)} with ${esc(b.practitioner)}<br><b>${fmtD(b.date)} at ${fmtT(b.start)}</b><br>${esc((MODE[b.mode]||[b.mode])[0])}</p>
+    <p class="desc" style="margin:0 auto 20px">${b.mode==='virtual'?'We’ll send you the video link before your visit.':b.mode==='in-home'?'Your physiotherapist will come to the address you gave.':''} Need to change it? Contact us at least ${+C.policy.cancelHrs||24} hours before.</p>
+    <a class="btn" href="/">Back to website</a> <button class="btn" data-a="again">Book another</button></div>`}
+  return h;
 }
+function render(){$('#app').innerHTML=B.sid?flow():browse()}
 function qInput(q){const id='q_'+esc(q.id);
   if(q.t==='long')return`<textarea id="${id}"></textarea>`;
   if(q.t==='choice')return`<select id="${id}"><option value="">Choose…</option>${(q.o||[]).map(o=>`<option>${esc(o)}</option>`).join('')}</select>`;
   if(q.t==='scale')return`<div class="scale">${[0,1,2,3,4,5,6,7,8,9,10].map(n=>`<button type="button" data-a="scale" data-v="${n}">${n}</button>`).join('')}<input type="hidden" id="${id}"></div>`;
   if(q.t==='yesno')return`<select id="${id}"><option value="">Choose…</option><option>No</option><option>Yes</option></select>`;
   return`<input id="${id}">`}
+/* links from the website: /book#physiotherapy or /book#service=v1 */
+function readHash(){const h=decodeURIComponent(location.hash.slice(1));if(!h)return;
+  const sv=h.match(/^service=(.+)$/);if(sv){const v=C.services.find(x=>x.id===sv[1]||x.name.toLowerCase()===sv[1].toLowerCase());if(v)pick(v.id)}
+  else{const c=catList().find(c=>c.toLowerCase().replace(/[^a-z0-9]+/g,'-')===h.toLowerCase());if(c)V={cat:c,staff:''};if(h==='team')V={cat:'',staff:'all'}}}
+function pick(sid,stid){B={sid};const v=svc();if(v.modes.length===1)B.mode=v.modes[0];if(stid)B.who=stid;else if(whoFor(v).length===1)B.who=whoFor(v)[0]}
 document.addEventListener('click',e=>{
   const el=e.target.closest('[data-a]');if(!el)return;const a=el.dataset.a,v=el.dataset.v;err='';
   if(a==='scale'){const box=el.parentNode;box.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el));box.querySelector('input').value=v;return}
-  if(a==='sid'){B={sid:v};const m=svc().modes;if(m.length===1)B.mode=m[0]}
+  if(a==='cat'){V={cat:v,staff:''};history.replaceState(null,'','#'+v.toLowerCase().replace(/[^a-z0-9]+/g,'-'))}
+  if(a==='team'){V={cat:'',staff:'all'};history.replaceState(null,'','#team')}
+  if(a==='staff')V={cat:'',staff:v};
+  if(a==='sid')pick(v,el.dataset.s);
   if(a==='mode')B.mode=v;
+  if(a==='who'){B.who=v;delete B.date}
   if(a==='date'){B.date=v;render();return}
-  if(a==='time'){if(!v)delete B.time;else{const[t,s]=v.split('|');B.time=t;B.stid=s}}
-  if(a==='back'){if(B.time)delete B.time;else if(B.mode&&svc().modes.length>1){delete B.mode;delete B.date}else B={}}
+  if(a==='time'){const[t,s]=v.split('|');B.time=t;B.stid=s}
+  if(a==='again'){B={}}
+  if(a==='back'){if(B.time){delete B.time}else if(B.mode&&svc().modes.length>1){delete B.mode;delete B.date}else B={}}
   render();window.scrollTo({top:0,behavior:'smooth'});
 });
 document.addEventListener('submit',async e=>{
@@ -151,19 +210,19 @@ document.addEventListener('submit',async e=>{
   const keep={};document.querySelectorAll('#f input,#f select,#f textarea').forEach(x=>keep[x.id]=x.type==='checkbox'?x.checked:x.value);
   const need=[['fF','first name'],['fL','last name'],['fE','email'],['fP','mobile phone'],['fD','date of birth']].concat(B.mode==='in-home'?[['fA','address']]:[]).filter(([id])=>!g(id));
   if(need.length){err='Please add your '+need.map(x=>x[1]).join(', ')+'.';render();return restore(keep)}
-  if(!$('#fC').checked){err='Please tick the consent box to continue.';return showErr()}
+  if(!$('#fC').checked){err='Please tick the consent box to continue.';render();return restore(keep)}
   const answers={};(C.form?C.form.qs:[]).forEach(q=>answers[q.id]=g('q_'+q.id));
   const body={sid:B.sid,stid:B.stid,mode:B.mode,date:B.date,start:B.time,first:g('fF'),last:g('fL'),email:g('fE'),phone:g('fP'),dob:g('fD'),address:g('fA'),insurer:g('fI'),sms:$('#fS').checked,consent:true,answers,website:g('website')};
-  busyNow=true;showErr();
+  busyNow=true;render();restore(keep);
   try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify(body)});const j=await r.json();
     busyNow=false;
     if(!r.ok||!j.ok){err=j.error||'Something went wrong. Please try again.';if(r.status===409){delete B.time;await load();return}render();restore(keep);return}
-    B={done:j.booking};render();window.scrollTo({top:0,behavior:'smooth'});
+    B={sid:B.sid,done:j.booking};render();window.scrollTo({top:0,behavior:'smooth'});
   }catch(x){busyNow=false;err='We couldn’t reach the booking system. Check your connection and try again.';render();restore(keep)}
 });
-function showErr(){const b=$('#f button[type=submit]');if(b){b.disabled=busyNow;b.textContent=busyNow?'Booking…':'Confirm booking'}let el=$('#f .err');if(err){if(!el){el=document.createElement('div');el.className='err';el.setAttribute('role','alert');b.parentNode.before(el)}el.textContent=err}else if(el)el.remove()}
 function restore(k){for(const id in k){const x=document.getElementById(id);if(!x)continue;if(x.type==='checkbox')x.checked=k[id];else x.value=k[id]}
   document.querySelectorAll('.scale').forEach(s=>{const v=s.querySelector('input').value;s.querySelectorAll('button').forEach(b=>b.classList.toggle('on',v!==''&&b.dataset.v===v))});const e=$('.err');if(e)e.scrollIntoView({block:'center'})}
+addEventListener('hashchange',()=>{if(!C)return;B={};readHash();render()});
 load();
 }
 </script>

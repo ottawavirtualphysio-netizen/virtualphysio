@@ -33,10 +33,13 @@ async function busyFor(from: string, to: string, services: Any[], buffer: number
   const { data, error } = await db.from('records').select('data').eq('coll', 'appts').gte('data->>date', from).lte('data->>date', to);
   if (error) throw error;
   const mins = (sid: string) => (services.find((v) => v.id === sid) || { mins: 60 }).mins;
+  const { data: bl, error: be } = await db.from('records').select('data').eq('coll', 'blocks').gte('data->>date', from).lte('data->>date', to);
+  if (be) throw be;
+  const blocks = (bl || []).map((r) => r.data).map((b) => ({ stid: b.stid, date: b.date, s: b.all ? 0 : toMin(b.s), e: b.all ? 1440 : toMin(b.e) }));
   return (data || []).map((r) => r.data).filter((a) => a.status !== 'cancelled' && a.status !== 'noshow')
-    .map((a) => ({ stid: a.stid, date: a.date, s: toMin(a.start) - buffer, e: toMin(a.start) + mins(a.sid) + buffer }));
+    .map((a) => ({ stid: a.stid, date: a.date, s: toMin(a.start) - buffer, e: toMin(a.start) + mins(a.sid) + buffer })).concat(blocks);
 }
-const publicStaff = (s: Any) => ({ id: s.id, name: s.name, title: s.title, bio: s.bio, color: s.color, shifts: s.shifts, off: s.off || [] });
+const publicStaff = (s: Any) => ({ id: s.id, name: s.name, title: s.title, bio: s.bio, color: s.color, photo: typeof s.photo === 'string' && s.photo.startsWith('data:image/') ? s.photo : '', shifts: s.shifts, off: s.off || [] });
 const publicService = (v: Any) => ({ id: v.id, name: v.name, cat: v.cat, mins: v.mins, price: v.price, staff: v.staff, modes: v.modes, desc: v.desc });
 
 Deno.serve(async (req) => {
@@ -56,6 +59,7 @@ Deno.serve(async (req) => {
         services: services.map(publicService), staff: staff.map(publicStaff),
         busy: (await busyFor(n.date, last, cfg.services, Number(cfg.pol.buffer) || 0)).filter((b) => staff.some((s: Any) => s.id === b.stid)).map(({ stid, date, s, e }) => ({ stid, date, s, e })),
         form: f1 ? { qs: f1.qs, consent: f1.consent } : null, now: { date: n.date, min: n.min },
+        cats: cfg.clinic.cats || {},
       });
     }
     if (req.method !== 'POST') return out({ error: 'Method not allowed' }, 405);

@@ -125,6 +125,8 @@ pre{white-space:pre-wrap;background:var(--soft);padding:14px;border-radius:10px;
 .ap{position:absolute;left:3px;right:3px;border-radius:7px;padding:3px 7px 3px 9px;font-size:12.5px;line-height:1.3;cursor:pointer;border:0;text-align:left;overflow:hidden;z-index:1;color:var(--ink);background:var(--blueBg);border-left:4px solid var(--c)}
 .ap b{display:block;font-size:13px}
 .ap .ic{float:right;font-size:11px;font-weight:700}
+.blk{position:absolute;left:3px;right:3px;border-radius:7px;padding:3px 8px;font-size:12.5px;line-height:1.3;cursor:pointer;border:0;border-left:4px solid var(--mute);text-align:left;overflow:hidden;z-index:1;color:var(--mute);background:repeating-linear-gradient(135deg,var(--soft) 0 6px,var(--line) 6px 8px)}
+.blk b{display:block;color:var(--ink);font-size:13px}
 .ap.st-arrived{background:var(--warnBg)}
 .ap.st-done{background:var(--okBg)}
 .ap.st-noshow,.ap.st-cancelled{background:var(--coralBg);opacity:.6;text-decoration:line-through}
@@ -142,6 +144,8 @@ pre{white-space:pre-wrap;background:var(--soft);padding:14px;border-radius:10px;
 .db{padding:16px 20px 40px;flex:1}
 .df{padding:14px 20px;border-top:1px solid var(--line);position:sticky;bottom:0;background:var(--bg);display:flex;gap:8px;flex-wrap:wrap}
 @media(prefers-reduced-motion:reduce){.drawer{transition:none}}
+.modalwrap{position:fixed;inset:0;background:#0009;z-index:30;display:none;place-items:center;padding:16px}.modalwrap.on{display:grid}
+.modalbox{background:var(--bg);border-radius:14px;width:min(760px,100%);max-height:90vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px #0004}.modalbox .db{overflow-y:auto}
 .toast{position:fixed;bottom:22px;left:22px;background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;z-index:40;display:none;max-width:90vw}
 .next{border:2px solid var(--blue);background:var(--blueBg);border-radius:12px;padding:14px;margin:12px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .next .m{flex:1}
@@ -205,6 +209,92 @@ pre{white-space:pre-wrap;background:var(--soft);padding:14px;border-radius:10px;
 .authcard .logo span{display:inline!important}
 .sync{font-size:13px;color:var(--mute);white-space:nowrap}.sync.error{color:var(--coral);font-weight:700}.sync.saving{color:var(--warn)}
 .livenote{background:var(--warnBg);color:var(--warn);border-radius:10px;padding:10px 14px;font-size:14px;margin:0 0 14px}
+
+/* ===== Virtual Physio theme: brand navy + green, soft cards ===== */
+:root{--navy:#12306b;--navy2:#0c2452;--green:#5a9e2f;--greenBg:#ecf6e4;--teal:#3a97b8;--page:light-dark(#f3f6fa,#0b0e13);--card:light-dark(#ffffff,#141920);--shadow:0 1px 2px rgba(16,24,40,.05),0 2px 8px rgba(16,24,40,.06);--blue:light-dark(#1e4fae,#86a6ff);--blueBg:light-dark(#e9effb,#18244a)}
+body{background:var(--page)}
+.side{background:linear-gradient(180deg,var(--navy) 0%,var(--navy2) 100%);border-right:0;padding:16px 12px;color:#fff}
+.logo{padding:2px 4px 18px;color:#fff;font-size:15px;gap:10px}
+.logo img{height:34px;width:auto;background:#fff;border-radius:9px;padding:3px 7px}
+.logo i{display:none}
+.side a{color:rgba(255,255,255,.72);padding:10px 12px;border-radius:10px;position:relative;font-weight:600}
+.side a:hover{background:rgba(255,255,255,.08);color:#fff}
+.side a.on{background:rgba(255,255,255,.14);color:#fff}
+.side a.on::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:4px;border-radius:0 4px 4px 0;background:var(--green)}
+.side .sec{color:rgba(255,255,255,.45);text-transform:none;letter-spacing:0;padding:16px 12px 6px}
+.badge{background:var(--green)}
+.prodemo{color:rgba(255,255,255,.7);border-top:1px solid rgba(255,255,255,.12);padding:14px 6px 2px}
+.prodemo .link{color:#fff;text-decoration:underline}
+.top{background:light-dark(rgba(255,255,255,.92),rgba(20,25,32,.92));backdrop-filter:blur(8px);border-bottom:1px solid var(--line);box-shadow:0 1px 0 rgba(16,24,40,.03)}
+.search input{border-radius:99px;background:var(--page);border-color:transparent;padding-left:38px}
+.search input:focus{background:var(--card);border-color:var(--line)}
+.who{font-weight:600;color:var(--ink)}
+.uav{width:34px;height:34px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px;flex:none}
+main{padding-top:26px}
+h1{letter-spacing:-.01em}
+.btn{border-radius:10px;transition:background .15s,box-shadow .15s}
+.btn.p{background:var(--blue);border-color:var(--blue);box-shadow:0 1px 2px rgba(30,79,174,.3)}
+.btn.p:hover{background:light-dark(#18438f,#9bb5ff)}
+.btn.ok{background:var(--green);border-color:var(--green)}
+.card{background:var(--card);border:0;box-shadow:var(--shadow);border-radius:14px}
+.kpi{background:var(--card);box-shadow:var(--shadow);border-radius:14px;padding:16px 18px;position:relative;overflow:hidden}
+.kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--blue)}
+.kpis .kpi:nth-child(2)::before{background:var(--teal)}.kpis .kpi:nth-child(3)::before{background:var(--green)}.kpis .kpi:nth-child(4)::before{background:#e0a100}.kpis .kpi:nth-child(5)::before{background:#8b5cf6}
+.kpi.alert::before{background:var(--coral)}
+.kpi b{font-size:26px}
+.item{background:var(--card);border:0;box-shadow:var(--shadow);border-radius:12px;padding:12px 14px;transition:box-shadow .15s,transform .15s}
+.item:hover{box-shadow:0 4px 14px rgba(16,24,40,.1)}
+.item .av{width:40px;height:40px}
+table{background:var(--card);border-radius:14px;overflow:hidden;box-shadow:var(--shadow)}
+th{background:light-dark(#f7f9fc,#181e27);font-size:12.5px;text-transform:none}
+th,td{padding:12px 12px}
+tr.click:hover{background:var(--blueBg)}
+td .av{width:32px;height:32px;font-size:12px;display:inline-grid;vertical-align:middle;margin-right:10px}
+.tabs{border-bottom:0;gap:6px;background:var(--card);padding:6px;border-radius:12px;box-shadow:var(--shadow);display:flex;width:fit-content;max-width:100%}
+.tabs button{border-radius:8px;border-bottom:0;padding:9px 14px}
+.tabs button.on{background:var(--blue);color:#fff}
+.seg{background:var(--card)}
+.chip{background:var(--card)}
+.note{background:light-dark(#eef2f8,#181e27)}
+.sched{background:var(--card);border:0;box-shadow:var(--shadow);border-radius:14px}
+.sched .hd{background:var(--card)}
+.times{background:var(--card)}
+.ap{background:color-mix(in srgb,var(--c) 13%,var(--card));border-left:4px solid var(--c);border-radius:8px;box-shadow:0 1px 2px rgba(16,24,40,.08)}
+.ap b{color:var(--ink)}
+.ap::after{content:"";position:absolute;right:7px;bottom:6px;width:9px;height:9px;border-radius:50%;background:var(--blue)}
+.ap.st-booked::after{background:#9aa5b5}
+.ap.st-arrived{background:color-mix(in srgb,var(--c) 13%,var(--card))}.ap.st-arrived::after{background:#e0a100}
+.ap.st-done{background:color-mix(in srgb,var(--c) 7%,var(--card));opacity:.85}.ap.st-done::after{background:var(--green)}
+.ap.st-noshow,.ap.st-cancelled{background:var(--coralBg)}.ap.st-noshow::after,.ap.st-cancelled::after{background:var(--coral)}
+.legend i{border-radius:50%;width:10px;height:10px}
+.now{border-top-color:var(--coral)}.now::before{content:"";position:absolute;left:-5px;top:-6px;width:10px;height:10px;border-radius:50%;background:var(--coral)}
+.drawer{background:var(--card)}
+.dh{background:light-dark(#f7f9fc,#181e27)}
+.next{border:0;background:var(--blueBg);box-shadow:inset 4px 0 0 var(--blue)}
+.steps span.done{border-color:var(--green);color:var(--green)}
+.t-ok{color:var(--green);background:var(--greenBg)}
+.empty{background:var(--card);border-radius:14px;box-shadow:var(--shadow)}
+.todaygrid{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+.hello{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:6px}
+.nextup{display:flex;gap:14px;align-items:center;background:linear-gradient(135deg,var(--navy),#1e4fae);color:#fff;border-radius:16px;padding:18px 20px;margin:16px 0;box-shadow:0 6px 20px rgba(18,48,107,.25)}
+.nextup .av{width:52px;height:52px;font-size:18px;border:2px solid rgba(255,255,255,.4)}
+.nextup .m{flex:1}.nextup small{display:block;opacity:.8}
+.nextup .btn{background:#fff;color:var(--navy);border-color:#fff}
+.nextup .btn.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.5)}
+@media(max-width:980px){.side a.on::before{left:-6px}.logo img{height:28px;padding:2px 4px}}
+@media(max-width:760px){
+ .side{position:fixed;top:auto;bottom:0;left:0;right:0;height:auto;flex-direction:row;overflow-x:auto;z-index:15;padding:6px 6px calc(6px + env(safe-area-inset-bottom));border-top:1px solid rgba(255,255,255,.1);gap:2px}
+ .side a{flex-direction:column;gap:2px;font-size:11px;padding:6px 10px;min-width:64px}
+ .side a .lbl{display:block!important;font-size:10.5px}
+ .side a.on::before{display:none}
+ .side .sec,.side .logo,.prodemo{display:none!important}
+ main{padding-bottom:110px}
+ .top .who{display:none}
+ .top .sync{display:none}
+ .search{flex:1 1 100%;order:5;max-width:none}
+ .todaygrid{grid-template-columns:minmax(0,1fr)}
+ .nextup{flex-wrap:wrap}.nextup .m{min-width:calc(100% - 70px)}.nextup .bar{width:100%}.nextup .bar .btn{flex:1}
+}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -220,15 +310,15 @@ pre{white-space:pre-wrap;background:var(--soft);padding:14px;border-radius:10px;
 <div class="scrim" id="scrim" data-act="closeDrawer"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true"></aside>
 <div class="toast" id="toast" role="status"></div>
-<script src="vendor/supabase.js?v=20261208"></script>
-<script src="core.js?v=20261208"></script>
-<script src="schedule.js?v=20261208"></script>
-<script src="clinical.js?v=20261208"></script>
-<script src="money.js?v=20261208"></script>
-<script src="comms.js?v=20261208"></script>
-<script src="setup.js?v=20261208"></script>
-<script src="portal.js?v=20261208"></script>
-<script src="sync.js?v=20261208"></script>
-<script src="app.js?v=20261208"></script>
+<script src="vendor/supabase.js?v=20261208f"></script>
+<script src="core.js?v=20261208f"></script>
+<script src="schedule.js?v=20261208f"></script>
+<script src="clinical.js?v=20261208f"></script>
+<script src="money.js?v=20261208f"></script>
+<script src="comms.js?v=20261208f"></script>
+<script src="setup.js?v=20261208f"></script>
+<script src="portal.js?v=20261208f"></script>
+<script src="sync.js?v=20261208f"></script>
+<script src="app.js?v=20261208f"></script>
 </body>
 </html>

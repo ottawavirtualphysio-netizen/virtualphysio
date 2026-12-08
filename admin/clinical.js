@@ -19,7 +19,7 @@ VIEW.patients=()=>{
    <div class="chips">${f('all','All')}${f('owing','Owing a balance')}${f('plan','On a treatment plan')}${f('lapsed','No visit booked')}${f('new','New this month')}</div></div>
   <table class="stack"><thead><tr><th>Name</th><th>Phone</th><th>Next visit</th><th>Last visit</th><th>Insurance</th><th class="n">Balance</th></tr></thead><tbody>
   ${list.map(p=>{const nx=nextVisit(p.id),lv=lastVisit(p.id),b=ptBalance(p.id),po=D.policies.find(x=>x.pid===p.id);
-   return`<tr class="click" data-act="patient" data-p="${p.id}"><td><b>${esc(pname(p))}</b>${p.alert?' <span class="tag t-bad">Alert</span>':''}</td><td>${esc(p.phone)}</td><td>${nx?fmtD(nx.date)+' '+fmtT(nx.start):'<span class="sub">None</span>'}</td><td>${lv?fmtD(lv.date):'—'}</td><td>${po?esc(po.insurer):'—'}</td><td class="n" style="${b>0?'color:var(--coral);font-weight:700':''}">${money(b)}</td></tr>`}).join('')||'<tr><td colspan="6" class="empty">No patients match.</td></tr>'}</tbody></table>`;
+   return`<tr class="click" data-act="patient" data-p="${p.id}"><td>${av(pname(p),'#1e4fae')}<b>${esc(pname(p))}</b>${p.alert?' <span class="tag t-bad">Alert</span>':''}</td><td>${esc(p.phone)}</td><td>${nx?fmtD(nx.date)+' '+fmtT(nx.start):'<span class="sub">None</span>'}</td><td>${lv?fmtD(lv.date):'—'}</td><td>${po?esc(po.insurer):'—'}</td><td class="n" style="${b>0?'color:var(--coral);font-weight:700':''}">${money(b)}</td></tr>`}).join('')||'<tr><td colspan="6" class="empty">No patients match.</td></tr>'}</tbody></table>`;
 };
 ACT.pf=el=>{UI.pf=el.dataset.v;render()};
 ACT.patient=el=>openPatient(el.dataset.p,el.dataset.tab);

@@ -166,9 +166,12 @@ var SYNC=(()=>{
   async function boot(){
     const wasIdle=new URLSearchParams(location.search).get('idle');if(wasIdle)history.replaceState(null,'',location.pathname);
     const{data:{session}}=await sb.auth.getSession();
-    if(!session)return showLogin(wasIdle?'You were signed out after 15 minutes without activity.':'');
+    const wasOut=new URLSearchParams(location.search).get('out');if(wasOut)history.replaceState(null,'',location.pathname);
+    if(!session)return showLogin(wasIdle?'You were signed out after 15 minutes without activity.':wasOut?'You were signed out (on another tab or after a while). Sign in again to continue.':'');
     if(linkType==='invite'||linkType==='recovery')return showSetPassword();
     mfaStep();
+    /* signed out elsewhere (another tab, idle timer, or the session ended): go straight to sign-in instead of failing quietly */
+    sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&$('.shell').style.display!=='none'){location.href=location.pathname+'?out=1'}});
   }
   return{boot,queue,flush,audit:auditRemote,nextInv,signOut,staffUsers,access,status:()=>status,sb};
 })();

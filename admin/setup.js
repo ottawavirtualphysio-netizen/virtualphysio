@@ -140,7 +140,7 @@ ACT.mailSave=async el=>{const u=$('#mlU').value.trim(),pw=$('#mlP').value.replac
   if(pw.length!==16)return toast('The app password is 16 letters (spaces are fine)');
   el.disabled=true;el.textContent='Saving…';
   const{error}=await SYNC.sb.rpc('set_mail_login',{p_user:u,p_pass:pw});
-  if(error){el.disabled=false;el.textContent='Save and send test email';return toast(error.message,5000)}
+  if(error){el.disabled=false;el.textContent='Save and send test email';return toast(/permission denied|JWT|401/i.test(error.message+(error.code||''))?'You have been signed out. Refresh the page and sign in again, then try once more.':error.message,6000)}
   $('#mlP').value='';D.mail={...(D.mail||{}),user:u,configured:true,error:undefined};UI.mailEdit=false;audit('Changed the email sending account to '+u);render();
   await mailTestRun()};
 ACT.mailTest=()=>mailTestRun();

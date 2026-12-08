@@ -74,8 +74,7 @@ VIEW.schedule=()=>{
   let cols;
   if(isDay)cols=staff.map(s=>({key:s.id,date:S.date,st:s,title:esc(s.name),sub:(()=>{const sh=s.shifts[dow(S.date)];return s.off.includes(S.date)?'Time off':sh?fmtT(sh.s)+'–'+fmtT(sh.e):'Not working'})()}));
   else{const st=ST(S.wstaff)||staff[0],start=addDays(S.date,-((dow(S.date)+6)%7));cols=[0,1,2,3,4,5,6].map(i=>{const d=addDays(start,i);return{key:d,date:d,st,title:fmtD(d,{weekday:'short',day:'numeric'}),sub:st.shifts[dow(d)]&&!st.off.includes(d)?fmtT(st.shifts[dow(d)].s)+'–'+fmtT(st.shifts[dow(d)].e):'Off',today:d===TODAY}})}
-  let lo=24*60,hi=0;D.staff.forEach(s=>Object.values(s.shifts).forEach(sh=>{lo=Math.min(lo,toMin(sh.s));hi=Math.max(hi,toMin(sh.e))}));
-  lo=Math.min(lo,8*60)-60;hi=Math.max(hi,18*60)+60;lo=Math.floor(lo/60)*60;
+  const[lo,hi]=schedRange(cols);UI.schedLo=lo;
   const PX=1.25,H=(hi-lo)*PX,y=m=>(m-lo)*PX;
   let times='',lines='';for(let m=lo+60;m<hi;m+=60){times+=`<div style="top:${y(m)}px">${fmtT(toT(m))}</div>`;lines+=`<div class="hl" style="top:${y(m)}px"></div><div class="hl half" style="top:${y(m-30)}px"></div>`}
   const n=new Date(),nowM=n.getHours()*60+n.getMinutes();
@@ -104,13 +103,13 @@ VIEW.schedule=()=>{
    <span class="grow"></span>
    <div class="chips">${isDay?`<button class="chip ${S.staff==='all'?'on':''}" data-act="schedStaff" data-s="all">Everyone</button>`:''}${D.staff.filter(s=>s.bookable).map(s=>`<button class="chip ${(isDay?S.staff===s.id:cols[0].st.id===s.id)?'on':''}" data-act="schedStaff" data-s="${s.id}"><span class="dot" style="background:${esc(s.color)}"></span>${esc(s.name.replace(/^Sample:\s*/,''))}</button>`).join('')}</div></div>
   <div class="sched" id="schedGrid" style="grid-template-columns:62px repeat(${cols.length},minmax(${isDay?170:120}px,1fr))">
-   <div class="hd" style="border-left:0;left:0;z-index:4"></div>${cols.map(c=>`<div class="hd ${c.today?'today':''}">${isDay?`<span class="dot" style="background:${esc(c.st.color)}"></span> `:''}${c.title}<small>${esc(c.sub)}</small></div>`).join('')}
+   <div class="hd" style="border-left:0;left:0;z-index:4"></div>${cols.map(c=>`<div class="hd ${c.today?'today':''}">${isDay?`<span class="dot" style="background:${esc(c.st.color)}"></span> `:''}${c.title}<small>${esc(c.sub)}</small>${waitChips(c.date,c.st.id)}</div>`).join('')}
    <div class="times" style="height:${H}px">${times}</div>${body}</div>
   <div class="legend"><span><i style="background:var(--blueBg)"></i>Booked</span><span><i style="background:var(--warnBg)"></i>Arrived</span><span><i style="background:var(--okBg)"></i>Checked out</span><span><i style="background:var(--coralBg)"></i>No-show</span><span><i style="background:repeating-linear-gradient(135deg,var(--soft) 0 4px,transparent 4px 8px);border:1px solid var(--line)"></i>Not working</span>
    <label class="chk" style="margin:0 0 0 auto;font-size:13px"><input type="checkbox" data-act="toggleCancelled" ${UI.showCancelled?'checked':''}> Show cancelled</label></div>`;
 };
-VIEW.schedule.after=()=>{const g=$('#schedGrid');if(g&&!UI.schedScrolled){const S=UI.sched;let target=8*60;if(S.date===TODAY){const n=new Date();target=Math.max(8*60,n.getHours()*60-60)}
-  let lo=24*60;D.staff.forEach(s=>Object.values(s.shifts).forEach(sh=>lo=Math.min(lo,toMin(sh.s))));lo=Math.floor((Math.min(lo,480)-60)/60)*60;g.scrollTop=Math.max(0,(target-lo)*1.25-10);UI.schedScrolled=true}};
+VIEW.schedule.after=()=>{const g=$('#schedGrid');if(g&&!UI.schedScrolled){const S=UI.sched;let target=0;if(S.date===TODAY){const n=new Date();target=n.getHours()*60-60}
+  const lo=UI.schedLo||0;g.scrollTop=Math.max(0,(target-lo)*1.25-10);UI.schedScrolled=true}};
 ACT.schedNav=el=>{const n=+el.dataset.n,S=UI.sched;S.date=n===0?TODAY:addDays(S.date,n*(S.view==='week'?7:1));UI.schedScrolled=false;render()};
 ACT.schedJump=el=>{if(el.value){UI.sched.date=el.value;UI.schedScrolled=false;render()}};
 ACT.schedView=el=>{UI.sched.view=el.dataset.v;if(el.dataset.v==='week'&&UI.sched.staff!=='all')UI.sched.wstaff=UI.sched.staff;render()};
@@ -259,6 +258,54 @@ ACT.bkSave=()=>{
 };
 
 /* ---------- waitlist matching ---------- */
+/* visible hours: from earliest shift start to latest shift end of the people shown, widened for any appointment or block outside that */
+function schedRange(cols){
+  let lo=24*60,hi=0;
+  cols.forEach(c=>{const sh=c.st.shifts[dow(c.date)];if(sh&&!c.st.off.includes(c.date)){lo=Math.min(lo,toMin(sh.s));hi=Math.max(hi,toMin(sh.e))}
+    D.appts.filter(a=>a.stid===c.st.id&&a.date===c.date&&(a.status!=='cancelled'||UI.showCancelled)).forEach(a=>{lo=Math.min(lo,toMin(a.start));hi=Math.max(hi,apEnd(a))});
+    blocksFor(c.st.id,c.date).filter(b=>!b.all).forEach(b=>{lo=Math.min(lo,toMin(b.s));hi=Math.max(hi,toMin(b.e))})});
+  if(lo>=hi){lo=9*60;hi=17*60}
+  return[Math.floor(lo/60)*60,Math.min(24*60,Math.ceil(hi/60)*60)];
+}
+/* waitlisted patients who could be seen by this person on this day */
+function waitFor(date,stid){
+  if(date<TODAY)return[];
+  return(D.waitlist||[]).filter(w=>{const v=SV(w.sid);if(!v||v.id==='?')return false;
+    if(w.stid==='any'?!(v.staff||[]).includes(stid):w.stid!==stid)return false;
+    if(!(w.days||[]).includes(dow(date))||(w.until&&date>w.until))return false;
+    if(D.appts.some(a=>a.pid===w.pid&&a.date===date&&apLive(a)))return false;
+    return true});
+}
+function waitOpen(w,date,stid){const v=SV(w.sid);return freeSlots(stid,date,v.mins).filter(t=>w.time==='any'||tod(t)===w.time)}
+function waitChips(date,stid){
+  const ws=waitFor(date,stid);if(!ws.length)return'';
+  const show=ws.slice(0,3);
+  return`<div class="wl">${show.map(w=>{const n=waitOpen(w,date,stid).length;return`<button class="wlchip ${n?'':'nofit'}" data-act="waitDay" data-w="${w.id}" data-d="${date}" data-s="${stid}" title="${esc(pname(PT(w.pid)))} · ${esc(SV(w.sid).name)} · ${w.time==='any'?'any time':w.time}${n?' · '+n+' open times':' · no open time that fits'}"><i></i>${(()=>{const q=PT(w.pid)||{};return esc((q.pref||q.first||'?')+' '+(q.last||'').slice(0,1))})()}<span>${w.time==='any'?'any':w.time.slice(0,2)==='mo'?'am':w.time.slice(0,2)==='af'?'pm':'eve'}</span></button>`}).join('')}${ws.length>3?`<button class="wlchip more" data-act="waitDayAll" data-d="${date}" data-s="${stid}">+${ws.length-3} more</button>`:''}</div>`;
+}
+ACT.waitDayAll=el=>{const{d,s}=el.dataset,ws=waitFor(d,s);
+  drawer('Waitlist · '+fmtD(d,{weekday:'short',month:'short',day:'numeric'}),`<p class="sub">${esc(stName(s))} · ${ws.length} waiting patients could fit this day.</p><div class="list">${ws.map(w=>{const n=waitOpen(w,d,s).length;return`<div class="item"><div class="m"><b>${esc(pname(PT(w.pid)))}</b><small>${esc(SV(w.sid).name)} · ${w.time==='any'?'any time':w.time} · ${n?n+' open times':'no open time that fits'}</small></div><button class="btn s ${n?'p':''}" data-act="waitDay" data-w="${w.id}" data-d="${d}" data-s="${s}">Choose time</button></div>`}).join('')}</div>`,`<button class="btn" data-act="closeDrawer">Close</button>`)};
+ACT.waitDay=el=>{const{w:wid,d,s}=el.dataset,w=D.waitlist.find(x=>x.id===wid);if(!w)return toast('No longer on the waitlist');
+  const p=PT(w.pid),v=SV(w.sid),slots=waitOpen(w,d,s),other=freeSlots(s,d,v.mins).filter(t=>!slots.includes(t));
+  const btn=t=>`<button class="btn s slotpick" data-act="waitBookNow" data-w="${w.id}" data-d="${d}" data-s="${s}" data-t="${t}">${fmtT(t)}</button>`;
+  drawer('Book from waitlist',`<div class="note"><b>${esc(pname(p))}</b> is waiting for <b>${esc(v.name)}</b> (${v.mins} min).<br><small>Prefers ${w.time==='any'?'any time':w.time} · ${(w.days||[]).map(x=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][x]).join(', ')}${w.until?' · until '+fmtD(w.until):''}${w.stid==='any'?' · any therapist':''}${w.note?'<br>“'+esc(w.note)+'”':''}</small></div>
+   <h3 style="margin:14px 0 6px">${esc(stName(s))} · ${fmtD(d,{weekday:'long',month:'long',day:'numeric'})}</h3>
+   ${slots.length?`<p class="sub">Click a time to book it right away.</p><div class="slotgrid">${slots.map(btn).join('')}</div>`:`<p class="sub">No open time that matches their ${w.time} preference.</p>`}
+   ${other.length?`<details ${slots.length?'':'open'}><summary class="sub" style="cursor:pointer;margin:10px 0 6px">Other open times (${other.length})</summary><div class="slotgrid">${other.map(btn).join('')}</div></details>`:''}
+   ${!slots.length&&!other.length?'<p class="sub">This day is fully booked.</p>':''}
+   <label class="chk" style="margin-top:14px"><input type="checkbox" id="wlRemove" checked> Take them off the waitlist after booking</label>
+   <label class="chk"><input type="checkbox" id="wlConfirm" checked> Send booking confirmation</label>`,
+   `<button class="btn" data-act="waitBook" data-w="${w.id}" data-d="${d}" data-t="${slots[0]||other[0]||''}" data-s="${s}">Open full booking form</button><button class="btn" data-act="closeDrawer">Cancel</button>`)};
+ACT.waitBookNow=el=>{const{w:wid,d,s,t}=el.dataset,w=D.waitlist.find(x=>x.id===wid);if(!w)return toast('No longer on the waitlist');
+  const v=SV(w.sid);if(!freeSlots(s,d,v.mins).includes(t)){toast('That time was just taken');return ACT.waitDay(el)}
+  const pref=/video|virtual|online/i.test(w.note||'')&&v.modes.includes('virtual')?'virtual':/clinic|in.?person/i.test(w.note||'')&&v.modes.includes('clinic')?'clinic':v.modes[0];
+  const a={id:uid(),pid:w.pid,sid:w.sid,stid:s,date:d,start:t,mode:pref,room:'',status:'booked',inv:'',notes:'Booked from waitlist',via:'staff',created:TODAY,grp:''};
+  D.appts.push(a);
+  const rm=$('#wlRemove')?.checked!==false,cf=$('#wlConfirm')?.checked!==false;
+  if(rm)D.waitlist=D.waitlist.filter(x=>x.id!==w.id);
+  if(cf&&D.notif&&D.notif.tpl&&D.notif.tpl.confirm){send('Confirmation','Email',w.pid,fillTpl(D.notif.tpl.confirm,a))}
+  audit('Booked from waitlist: '+v.name+' '+d+' '+t,w.pid);save();
+  ACT.closeDrawer();render();openAppt(a.id);toast(pname(PT(w.pid))+' booked '+fmtD(d,{weekday:'short',month:'short',day:'numeric'})+' at '+fmtT(t))};
+
 function tod(t){const m=toMin(t);return m<720?'morning':m<1020?'afternoon':'evening'}
 function waitMatches(date,start,mins,stid){
   return D.waitlist.filter(w=>{const v=SV(w.sid);if(!v||v.mins>mins)return false;

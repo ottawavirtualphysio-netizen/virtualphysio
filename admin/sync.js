@@ -85,7 +85,7 @@ var SYNC=(()=>{
     D=emptyD();D.me=rows[0].staff_id;D.role=rows[0].role;
     try{await loadAll()}catch(e){return screen(`<h1>Couldn't load</h1><div class="note warn">${esc(e.message)}</div><button class="btn" onclick="location.reload()">Try again</button>`)}
     if(!ST(D.me))D.staff.push({id:D.me,name:u.email,title:'',reg:'',access:D.role,color:'#5b6676',bookable:false,online:false,email:u.email,bio:'',shifts:{},off:[]});
-    subscribe();idle();
+    subscribe();idle();catchUp();
     box().style.display='none';$('.shell').style.display='';
     if(linkType&&!/^#[a-z-]+$/.test(location.hash))history.replaceState(null,'',location.pathname+'#today');
     UI.topDirty=true;render();
@@ -96,9 +96,9 @@ var SYNC=(()=>{
   /* ---------- load ---------- */
   async function loadAll(){
     snap.clear();let from=0;const P=1000;
-    for(;;){const{data,error}=await sb.from('records').select('coll,id,data').order('coll').order('id').range(from,from+P-1);
+    for(;;){const{data,error}=await sb.from('records').select('coll,id,data,updated_at').order('coll').order('id').range(from,from+P-1);
       if(error)throw error;
-      data.forEach(r=>{snap.set(r.coll+'|'+r.id,stable(r.data));put(r.coll,r.id,r.data)});
+      data.forEach(r=>{snap.set(r.coll+'|'+r.id,stable(r.data));put(r.coll,r.id,r.data);if(r.updated_at>lastSeen)lastSeen=r.updated_at});
       const l=$('#ldp');if(l)l.textContent=(from+data.length)+' records';
       if(data.length<P)break;from+=P}
     D.outbox.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
@@ -141,6 +141,15 @@ var SYNC=(()=>{
       else{const n=p.new;const k=n.coll+'|'+n.id,s=stable(n.data);if(snap.get(k)===s)return;snap.set(k,s);put(n.coll,n.id,n.data)}
       softRender()}).subscribe();
   }
+  /* safety net for missed live updates: every 30 s, and when the tab comes back, fetch anything changed since the newest record we have */
+  let lastSeen='',catching=false;
+  async function pull(){if(catching||!lastSeen)return;catching=true;
+    try{const{data,error}=await sb.from('records').select('coll,id,data,updated_at').gt('updated_at',lastSeen).order('updated_at').limit(500);
+      if(!error&&data&&data.length){let changed=false;data.forEach(r=>{if(r.updated_at>lastSeen)lastSeen=r.updated_at;const k=r.coll+'|'+r.id,st=stable(r.data);if(snap.get(k)===st)return;
+        if(dirty&&r.coll!=='settings'){const mine=(D[r.coll]||[]).find(x=>idOf(r.coll,x)===r.id);if(mine&&stable(mine)!==snap.get(k))return}
+        snap.set(k,st);put(r.coll,r.id,r.data);changed=true});if(changed)softRender()}}catch(e){}
+    catching=false}
+  function catchUp(){setInterval(()=>{if(!document.hidden)pull()},30000);addEventListener('focus',pull);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()})}
   function softRender(){const f=document.activeElement;if(drawerOpen()||(f&&/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName))){UI.pendingRender=true;return}render()}
 
   /* ---------- sign out when idle ---------- */

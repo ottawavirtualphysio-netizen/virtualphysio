@@ -207,7 +207,8 @@ function drawBook(){
    ${B.newPt?`<div class="row"><div><label for="nF">First name</label><input id="nF"></div><div><label for="nL">Last name</label><input id="nL"></div></div><div class="row"><div><label for="nE">Email</label><input id="nE" type="email"></div><div><label for="nP">Mobile</label><input id="nP" type="tel"></div></div>`
     :`<select id="bkPt" data-act="bkSet" data-k="pid"><option value="">Choose a patient…</option>${ptOptions(B.pid)}</select>`}`}
    <div class="row"><div><label for="bkSt">Practitioner</label><select id="bkSt" data-act="bkSet" data-k="stid">${stOptions(B.stid,true)}</select></div>
-   ${a?'':`<div><label for="bkSv">Service</label><select id="bkSv" data-act="bkSet" data-k="sid">${svOptions(B.sid,B.stid)}</select></div>`}</div>
+   ${a?'':`<div><label for="bkSv">Service</label><select id="bkSv" data-act="bkSet" data-k="sid">${svOptions(B.sid,D.services.some(x=>x.staff.includes(B.stid))?B.stid:'')}</select></div>`}</div>
+   ${a||D.services.some(x=>x.staff.includes(B.stid))?'':`<div class="note warn" style="margin-top:10px">${esc(ST(B.stid).name)} isn't set up to offer any services yet, so all services are shown. To fix it, go to Setup › Services and tick ${esc(ST(B.stid).name)} under "Who offers it". ${can('setup')?'<button class="link" data-act="goServices">Open Services</button>':''}</div>`}
    ${a?'':`<label>Visit type</label><div class="seg">${v.modes.map(m=>`<button class="${B.mode===m?'on':''}" data-act="bkMode" data-v="${m}">${modeLabel(m)}</button>`).join('')}</div>`}
    <div class="row"><div><label for="bkD">Date</label><input type="date" id="bkD" value="${B.date}" data-act="bkSet" data-k="date"></div><div><label for="bkT">Time</label><select id="bkT" data-act="bkSet" data-k="start"><option value="">Pick a time</option>${timeOptions(B.start)}</select></div></div>
    <label>Open times for ${esc(ST(B.stid).name)} on ${fmtD(B.date)}</label>
@@ -223,7 +224,7 @@ function drawBook(){
 }
 ACT.bkNewPt=()=>{UI.bk.newPt=!UI.bk.newPt;drawBook()};
 ACT.bkSet=el=>{const B=UI.bk,k=el.dataset.k;B[k]=el.value;
-  if(k==='stid'&&!SV(B.sid).staff.includes(B.stid))B.sid=(D.services.find(v=>v.staff.includes(B.stid))||D.services[0]).id;
+  if(k==='stid'&&!SV(B.sid).staff.includes(B.stid))B.sid=(D.services.find(v=>v.staff.includes(B.stid))||SV(B.sid)||D.services[0]).id;
   if(k==='sid'||k==='stid'){if(!SV(B.sid).modes.includes(B.mode))B.mode=SV(B.sid).modes[0]}
   if(k==='stid'||k==='date'||k==='sid')B.start='';
   if(k!=='pid')drawBook()};
@@ -324,3 +325,5 @@ ACT.blDelete=el=>{const b=D.blocks.find(x=>x.id===el.dataset.b);
   if(b.grp&&D.blocks.filter(x=>x.grp===b.grp&&x.date>b.date).length)return drawer('Remove block',`<p>This block repeats. Remove just this one, or this one and all later ones?</p>`,`<button class="btn p" data-act="blDel" data-b="${b.id}" data-all="0">Just this one</button><button class="btn" data-act="blDel" data-b="${b.id}" data-all="1">This and later ones</button>`);
   ACT.blDel({dataset:{b:b.id,all:'0'}})};
 ACT.blDel=el=>{const b=D.blocks.find(x=>x.id===el.dataset.b);D.blocks=D.blocks.filter(x=>el.dataset.all==='1'?!(x.grp===b.grp&&x.date>=b.date):x.id!==b.id);save();ACT.closeDrawer();render();toast('Block removed')};
+
+ACT.goServices=()=>{ACT.closeDrawer();UI.stab='services';location.hash='setup'};

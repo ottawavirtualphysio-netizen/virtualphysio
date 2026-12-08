@@ -128,6 +128,7 @@ function mailCard(){const m=D.mail||{},set=m.configured||m.active,adm=D.role==='
    <div><label for="mlP">App password</label><input id="mlP" type="password" autocomplete="new-password" placeholder="16 letters" spellcheck="false"></div></div>
    <div class="bar" style="margin-top:12px"><button class="btn p" data-act="mailSave">Save and send test email</button>${set?'<button class="btn" data-act="mailCancel">Cancel</button>':''}</div>`
    :`<div class="bar"><button class="btn" data-act="mailTest">Send test email</button><button class="btn" data-act="mailChange">Change email account</button><button class="btn d" data-act="mailOff">Turn off email</button></div>`}</div>`}
+ACT.staffEv=el=>{const n=D.notif.staff=D.notif.staff||{};n.ev=n.ev||{};n.ev[el.dataset.w]=n.ev[el.dataset.w]||{};n.ev[el.dataset.w][el.dataset.e]=el.checked;save()};
 ACT.mailChange=()=>{UI.mailEdit=true;render()};
 ACT.mailCancel=()=>{UI.mailEdit=false;render()};
 async function mailTestRun(){const{data,error}=await SYNC.sb.functions.invoke('send-mail',{body:{test:true}});
@@ -148,9 +149,9 @@ ACT.mailOff=async()=>{if(!confirm('Turn off email? Confirmations, reminders and 
   D.mail={...(D.mail||{}),active:false,configured:false};audit('Turned off email sending');render();toast('Email turned off')};
 STAB.notif=()=>{const N='notif',_n=NOTSENT,row=(k,title,desc,extra,tpls)=>`<div class="card" style="margin-bottom:12px"><label class="chk" style="font-weight:700"><input type="checkbox" data-path="${N}.${k}.on|b" ${D.notif[k].on?'checked':''}> ${title}</label><p class="hint">${desc}</p>${extra||''}${(tpls||[]).map(([t,l])=>`<label>${l}</label><textarea data-path="${N}.tpl.${t}" style="min-height:58px">${esc(D.notif.tpl[t])}</textarea>`).join('')}</div>`;
  return`${_n}${mailCard()}<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">Staff notifications</h3>
-   <p class="hint">An email whenever an appointment is booked, moved or cancelled, online or by staff. Nobody is emailed about a change they made themselves. Emails show only the time and visit type, never the patient's name or health details.</p>
-   <label class="chk"><input type="checkbox" data-path="notif.staff.on|b" ${(D.notif.staff||{}).on!==false?'checked':''}> Email the therapist (each person can be turned off in Setup › Staff)</label>
-   <label class="chk"><input type="checkbox" data-path="notif.staff.clinic|b" ${(D.notif.staff||{}).clinic!==false?'checked':''}> Send a copy to the clinic inbox (${esc(D.clinic.email||(D.mail||{}).user||'the sending Gmail')})</label></div>
+   <p class="hint">Choose which schedule changes send an email, and to whom. Nobody is emailed about a change they made themselves. Emails show only the time and visit type, never the patient's name or health details.</p>
+   <table class="evtable"><thead><tr><th></th><th>Therapist</th><th>Clinic inbox</th></tr></thead><tbody>${Object.entries(STAFF_EV).map(([k,l])=>`<tr><td>${l}</td>${['t','c'].map(w=>`<td><input type="checkbox" aria-label="${l}: ${w==='t'?'therapist':'clinic inbox'}" data-act="staffEv" data-w="${w}" data-e="${k}" ${staffEv(w,k)?'checked':''}></td>`).join('')}</tr>`).join('')}</tbody></table>
+   <p class="hint" style="margin-bottom:0">Therapist emails go to the address in Setup › Staff (each person can also be turned off there). Clinic inbox: ${esc(D.clinic.email||(D.mail||{}).user||'the sending Gmail')}.</p></div>
  <p class="sub">Placeholders: {first} {service} {practitioner} {date} {time} {link} {amount}. Texts go only to patients who allow them.</p>
  ${row('confirm','Booking confirmation','Sent as soon as a visit is booked, by staff or online.',chk('notif.confirm.sms','Also send by text'),[['confirm','Email']])}
  ${row('reminder','Appointment reminders','The biggest cut to no-shows.',`<div class="row"><div><label>Email, hours before</label>${inp('notif.reminder.emailHrs','number','min="1"')}</div><div><label>Text, hours before</label>${inp('notif.reminder.smsHrs','number','min="1"')}</div></div>`,[['reminder','Email'],['sms','Text']])}

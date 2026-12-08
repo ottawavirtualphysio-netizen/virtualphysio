@@ -141,15 +141,16 @@ Deno.serve(async (req) => {
     const fmtD = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
     const fmtT = (t: string) => { let [h, m] = t.split(':').map(Number); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + ':' + pad(m) + ' ' + ap; };
     // staff emails: time and visit type only, never the patient's name or health details
-    const ns = notif.staff || {};
-    if (ns.on !== false || ns.clinic !== false) {
+    const ev = (notif.staff || {}).ev || {};
+    const toTherapist = ev.t?.online !== undefined ? !!ev.t.online : true, toClinic = ev.c?.online !== undefined ? !!ev.c.online : true;
+    if (toTherapist || toClinic) {
       const site = String(cfg.clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '');
       const short = new Date(date + 'T12:00:00Z').toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }) + ' at ' + fmtT(start);
       const label = ({ virtual: 'Video', 'in-home': 'In home', 'in-person': 'In clinic' } as Any)[mode] || mode;
       const mk = (toStaff: string) => ({ id: 'm' + uid(), at: n.stamp, ch: 'Email', to: '', toStaff, kind: 'Staff · New booking', subject: `New booking: ${short}`, status: 'queued', via: 'online',
         body: `New booking for ${s.name}: ${short}. ${v.name} (${label}, ${v.mins} min).\nBooked online by the patient${isNew ? ' (new patient)' : ''}.\n\nOpen the admin to see the details: ${site}/admin/` });
-      if (ns.on !== false && s.email && s.notify !== false) { const o = mk(s.id); rows.push({ coll: 'outbox', id: o.id, data: o }); }
-      if (ns.clinic !== false) { const o = mk('clinic'); rows.push({ coll: 'outbox', id: o.id, data: o }); }
+      if (toTherapist && s.email && s.notify !== false) { const o = mk(s.id); rows.push({ coll: 'outbox', id: o.id, data: o }); }
+      if (toClinic) { const o = mk('clinic'); rows.push({ coll: 'outbox', id: o.id, data: o }); }
     }
     if (notif.confirm?.on !== false && notif.confirm?.email !== false && p.email) {
       const tpl = notif.tpl?.confirm || 'Hi {first}, your {service} with {practitioner} is booked for {date} at {time}.';

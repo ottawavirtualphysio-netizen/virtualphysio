@@ -350,6 +350,10 @@ td .av{width:32px;height:32px;font-size:12px;display:inline-grid;vertical-align:
 .gapbtns{display:flex;gap:6px}
 .blkrow{border-style:solid!important;border-color:var(--line)!important;background:repeating-linear-gradient(135deg,var(--soft,#f3f5f9) 0 6px,transparent 6px 12px)!important}
 .blkrow .gapic{background:#eef1f6;color:var(--mute);font-size:15px}.blkrow .m b{color:var(--ink)}
+.evtable{border-collapse:collapse;margin:10px 0;min-width:min(100%,520px)}
+.evtable th{font-size:12.5px;color:var(--mute);font-weight:600;text-align:center;padding:6px 14px}.evtable th:first-child{text-align:left}
+.evtable td{padding:9px 14px;border-top:1px solid var(--line);font-size:14.5px}.evtable td:not(:first-child){text-align:center}
+.evtable input{width:18px;height:18px}
 input.swatch{height:40px;padding:3px;width:64px;cursor:pointer}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -366,15 +370,15 @@ input.swatch{height:40px;padding:3px;width:64px;cursor:pointer}
 <div class="scrim" id="scrim" data-act="closeDrawer"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true"></aside>
 <div class="toast" id="toast" role="status"></div>
-<script src="vendor/supabase.js?v=20261208o"></script>
-<script src="core.js?v=20261208o"></script>
-<script src="schedule.js?v=20261208o"></script>
-<script src="clinical.js?v=20261208o"></script>
-<script src="money.js?v=20261208o"></script>
-<script src="comms.js?v=20261208o"></script>
-<script src="setup.js?v=20261208o"></script>
-<script src="portal.js?v=20261208o"></script>
-<script src="sync.js?v=20261208o"></script>
-<script src="app.js?v=20261208o"></script>
+<script src="vendor/supabase.js?v=20261208p"></script>
+<script src="core.js?v=20261208p"></script>
+<script src="schedule.js?v=20261208p"></script>
+<script src="clinical.js?v=20261208p"></script>
+<script src="money.js?v=20261208p"></script>
+<script src="comms.js?v=20261208p"></script>
+<script src="setup.js?v=20261208p"></script>
+<script src="portal.js?v=20261208p"></script>
+<script src="sync.js?v=20261208p"></script>
+<script src="app.js?v=20261208p"></script>
 </body>
 </html>

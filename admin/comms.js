@@ -22,7 +22,7 @@ VIEW.messages=()=>{
     save();
   } else {
     body=`${NOTSENT}<div class="bar"><span class="grow sub">Everything the system will send automatically or on your behalf.</span><button class="btn p" data-act="runReminders">Send due reminders now</button></div>
-     <table class="stack"><thead><tr><th>When</th><th>Type</th><th>Channel</th><th>To</th><th>Message</th></tr></thead><tbody>${D.outbox.slice(0,120).map(o=>`<tr><td style="white-space:nowrap">${esc(o.at)}</td><td>${esc(o.kind)}</td><td>${esc(o.ch)}</td><td>${esc(pname(PT(o.to)))}</td><td>${esc(o.body)}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">Nothing sent yet.</td></tr>'}</tbody></table>`;
+     <table class="stack"><thead><tr><th>When</th><th>Type</th><th>Channel</th><th>To</th><th>Status</th><th>Message</th></tr></thead><tbody>${D.outbox.slice(0,120).map(o=>`<tr><td style="white-space:nowrap">${esc(o.sentAt||o.at)}</td><td>${esc(o.kind)}</td><td>${esc(o.ch)}</td><td>${esc(pname(PT(o.to)))}</td><td>${outStatus(o)}</td><td>${esc(o.body)}${o.att?`<br><small class="sub">Attachment: ${esc(o.att.name)}</small>`:''}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Nothing sent yet.</td></tr>'}</tbody></table>`;
   }
   return`<h1>Messages</h1><p class="sub">Secure messages with patients, and the reminders the clinic sends</p>${UI.mtab==='inbox'?'<div class="livenote">Patients will see these messages once the patient portal is switched on. For now, use them as notes of what you sent by phone or email.</div>':''}
    <div class="tabs"><button class="${UI.mtab==='inbox'?'on':''}" data-act="mtab" data-v="inbox">Conversations${unread?' ('+unread+')':''}</button><button class="${UI.mtab==='out'?'on':''}" data-act="mtab" data-v="out">Sent reminders and notifications</button></div>${body}`;
@@ -31,6 +31,8 @@ VIEW.messages.after=()=>{const b=$('#bubbles');if(b)b.scrollTop=b.scrollHeight};
 ACT.mtab=el=>{UI.mtab=el.dataset.v;render()};
 ACT.thread=el=>{UI.mpid=el.dataset.p;render()};
 ACT.newThread=el=>{if(el.value){UI.mpid=el.value;render()}};
+function outStatus(o){const s=o.status||'queued',t={sent:['t-ok','Sent'],failed:['t-bad','Failed'],skipped:['','Not sent'],queued:['t-warn',mailOn()&&o.ch==='Email'?'Sending…':'Waiting']}[s]||['',s];
+  return`<span class="tag ${t[0]}" title="${esc(o.note||o.toEmail||'')}">${t[1]}</span>${o.note&&s!=='sent'?`<br><small class="sub">${esc(o.note)}</small>`:''}`}
 ACT.runReminders=()=>{
   const N=D.notif,now=new Date();let n=0;
   if(N.reminder.on)D.appts.filter(a=>a.status==='booked').forEach(a=>{const h=(new Date(a.date+'T'+a.start)-now)/36e5,p=PT(a.pid);if(h<=0)return;

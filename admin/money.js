@@ -115,6 +115,11 @@ ACT.receipt=el=>{const i=INV(el.dataset.i),t=receiptText(i);drawer('Receipt '+es
 ACT.copyReceipt=el=>copyText(receiptText(INV(el.dataset.i)));
 ACT.emailReceipt=async el=>{const i=INV(el.dataset.i),p=PT(i.pid);
   if(!p||!p.email)return toast('Add an email address to this patient first');
+  if(mailOn()){const b64=await invoicePDF(i,'b64');if(!b64)return;const paid=invDue(i)<=0.004;
+    D.outbox.unshift({id:uid(),at:nowStamp(),ch:'Email',to:p.id,kind:paid?'Receipt':'Invoice',subject:(paid?'Your receipt ':'Your invoice ')+i.num+' from '+D.clinic.name,
+      body:`Hi ${p.pref||p.first},\n\nYour ${paid?'receipt':'invoice'} ${i.num} for your visit on ${fmtD(i.date,{month:'long',day:'numeric',year:'numeric'})} is attached.${paid?'':' Balance owing: '+money(invDue(i))+'.'}\n\nThank you,\n${D.clinic.name}`,
+      status:'queued',att:{name:pdfName(i),b64}});
+    audit('Emailed '+i.num+' to patient',i.pid);save();render();return toast((paid?'Receipt':'Invoice')+' will be emailed to '+p.email+' within a few minutes')}
   const ok=await invoicePDF(i,'download');if(!ok)return;
   const paid=invDue(i)<=0.004,subj=(paid?'Receipt ':'Invoice ')+i.num+' from '+D.clinic.name;
   const body=`Hi ${p.pref||p.first},\n\nPlease find your ${paid?'receipt':'invoice'} ${i.num} for your visit on ${fmtD(i.date,{month:'long',day:'numeric',year:'numeric'})} attached.${paid?'':' Balance owing: '+money(invDue(i))+'.'}\n\nThank you,\n${D.clinic.name}${D.clinic.phone?'\n'+D.clinic.phone:''}`;
@@ -124,7 +129,9 @@ ACT.emailReceipt=async el=>{const i=INV(el.dataset.i),p=PT(i.pid);
 
 /* ---------- PDF invoices and receipts ---------- */
 function loadScript(src){return new Promise((res,rej)=>{if(document.querySelector(`script[src="${src}"]`))return res();const t=document.createElement('script');t.src=src;t.onload=res;t.onerror=()=>rej(new Error('Could not load '+src));document.head.appendChild(t)})}
-async function logoData(){if(UI.logo!==undefined)return UI.logo;try{const b=await (await fetch('/Logo.png')).blob();UI.logo=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});const im=new Image();im.src=UI.logo;await im.decode();UI.logoR=im.width/im.height}catch(e){UI.logo=null}return UI.logo}
+async function logoData(){if(UI.logo!==undefined)return UI.logo;try{const b=await (await fetch('/Logo.png')).blob();const src=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});const im=new Image();im.src=src;await im.decode();UI.logoR=im.width/im.height;
+  /* shrink and flatten to a small JPEG so PDFs stay light for emailing */
+  const W=Math.min(360,im.width),H=Math.round(W/UI.logoR),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.drawImage(im,0,0,W,H);UI.logo=c.toDataURL('image/jpeg',0.9)}catch(e){UI.logo=null}return UI.logo}
 var pdfName=i=>(invDue(i)<=0.004?'Receipt':'Invoice')+'-'+i.num+'-'+(pname(PT(i.pid))||'patient').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'-')+'.pdf';
 ACT.pdfDownload=el=>invoicePDF(INV(el.dataset.i),'download');
 ACT.pdfPrint=el=>invoicePDF(INV(el.dataset.i),'print');
@@ -137,7 +144,7 @@ async function invoicePDF(i,how){
   const ink=[20,26,34],mute=[91,102,118],blue=[31,71,200];
   let y=M;
   const logo=await logoData();
-  if(logo){const h=46,w=Math.min(140,h*(UI.logoR||1));doc.addImage(logo,'PNG',M,y,w,h);}
+  if(logo){const h=46,w=Math.min(140,h*(UI.logoR||1));doc.addImage(logo,'JPEG',M,y,w,h);}
   doc.setFont('helvetica','bold');doc.setFontSize(22);doc.setTextColor(...blue);doc.text(paid?'RECEIPT':'INVOICE',W-M,y+18,{align:'right'});
   doc.setFontSize(10);doc.setTextColor(...mute);doc.setFont('helvetica','normal');
   doc.text([i.num,'Issued '+fmtD(TODAY,{year:'numeric',month:'short',day:'numeric'})],W-M,y+34,{align:'right'});
@@ -173,6 +180,7 @@ async function invoicePDF(i,how){
   if(i.note){y+=10;doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...mute);doc.text(doc.splitTextToSize('Note: '+i.note,W-2*M),M,y+12);y+=20}
   doc.setFontSize(9);doc.setTextColor(...mute);doc.setFont('helvetica','normal');
   doc.text(doc.splitTextToSize('Physiotherapy services by a registered physiotherapist. Keep this '+(paid?'receipt':'invoice')+' for your insurance claim. Thank you for choosing '+(c.name||'Virtual Physio')+'.',W-2*M),M,742);
+  if(how==='b64')return doc.output('datauristring').split(',')[1];
   if(how==='print'){const url=doc.output('bloburl');const w=window.open(url,'_blank');if(!w){doc.save(pdfName(i));toast('Pop-up blocked, so the PDF was downloaded instead')}else setTimeout(()=>{try{w.print()}catch(e){}},700)}
   else{doc.save(pdfName(i));toast('PDF saved to your Downloads')}
   audit((how==='print'?'Printed ':'Downloaded ')+i.num,i.pid);

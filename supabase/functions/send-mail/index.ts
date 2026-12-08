@@ -1,0 +1,150 @@
+// Sends the clinic's emails through the clinic's own Gmail account.
+// Runs every few minutes (scheduled in the database). Each run:
+//   1. works out which appointment reminders are due and queues them,
+//   2. sends every queued email in the outbox and marks it sent or failed.
+// Nothing queued before email was switched on is ever sent (it is marked "skipped").
+// Texts are not connected, so SMS entries are marked "skipped".
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import nodemailer from 'npm:nodemailer@6.9.16';
+
+const SB_URL = Deno.env.get('SUPABASE_URL')!;
+const KEY = (() => { try { return JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS')!)['default']; } catch { return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!; } })();
+const db = createClient(SB_URL, KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+const GMAIL_USER = (Deno.env.get('GMAIL_USER') || '').trim();
+const GMAIL_PASS = (Deno.env.get('GMAIL_APP_PASSWORD') || '').replace(/\s+/g, '');
+const TZ = 'America/Toronto';
+const MAX_PER_RUN = 40;
+
+type Any = Record<string, any>;
+const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { 'Content-Type': 'application/json' } });
+const pad = (n: number) => String(n).padStart(2, '0');
+const toMin = (t: string) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
+const addDays = (s: string, n: number) => { const d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const dayDiff = (a: string, b: string) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
+const uid = () => crypto.randomUUID().replace(/-/g, '').slice(0, 10);
+const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+function now() {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, min: Number(p.hour) * 60 + Number(p.minute), stamp: `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}` };
+}
+const fmtD = (s: string) => new Date(s + 'T12:00:00Z').toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
+const fmtT = (t: string) => { let [h, m] = String(t || '09:00').split(':').map(Number); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + ':' + pad(m) + ' ' + ap; };
+
+const SUBJECT: Record<string, string> = {
+  'Confirmation': 'Your appointment is booked',
+  'Reminder': 'Reminder: your upcoming appointment',
+  'Rescheduled': 'Your appointment has moved',
+  'Cancellation': 'Your appointment has been cancelled',
+  'Waitlist alert': 'A spot has opened up',
+  'Intake form': 'Please complete your intake form',
+  'Intake reminder': 'Reminder: please complete your intake form',
+  'Missed visit': 'We missed you today',
+  'Return visit reminder': 'Time for your next visit?',
+  'Payment reminder': 'A balance is owing on your account',
+  'Review request': 'How was your visit?',
+};
+
+async function rows(coll: string) {
+  const { data, error } = await db.from('records').select('id,data').eq('coll', coll);
+  if (error) throw error;
+  return (data || []) as { id: string; data: Any }[];
+}
+async function put(coll: string, id: string, data: Any) {
+  const { error } = await db.from('records').upsert({ coll, id, data });
+  if (error) throw error;
+}
+
+function htmlMail(clinic: Any, text: string) {
+  const color = clinic.color || '#1f47c8';
+  const body = esc(text).replace(/(https?:\/\/[^\s<]+|virtualphysio\.ca\/[^\s<]*)/g, (u) => `<a href="${u.startsWith('http') ? u : 'https://' + u}" style="color:${color}">${u}</a>`).replace(/\n/g, '<br>');
+  const foot = [clinic.name, clinic.phone, clinic.address].filter(Boolean).map(esc).join(' · ');
+  return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#1d2433">
+  <div style="background:${esc(color)};color:#fff;padding:14px 20px;border-radius:10px 10px 0 0;font-size:18px;font-weight:bold">${esc(clinic.name || 'Virtual Physio')}</div>
+  <div style="border:1px solid #e3e7ef;border-top:0;padding:20px;border-radius:0 0 10px 10px;font-size:15px;line-height:1.55">${body}</div>
+  <p style="color:#7a8396;font-size:12px;margin:12px 4px">${foot}<br>You're receiving this because you have an appointment with us. Reply to this email if you have any questions.</p></div>`;
+}
+
+Deno.serve(async (req) => {
+  // the database timer sends a private key that only the database and this function can read
+  const { data: runKey } = await db.rpc('mail_run_key');
+  const given = req.headers.get('x-run-key') || '';
+  if (!runKey || given.length !== String(runKey).length || given !== runKey) return json({ error: 'Not allowed' }, 401);
+  const b: Any = await req.json().catch(() => ({}));
+  if (!GMAIL_USER || !GMAIL_PASS) return json({ ok: false, configured: false, note: 'Add GMAIL_USER and GMAIL_APP_PASSWORD in Supabase secrets to switch email on.' });
+
+  const mailer = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: GMAIL_USER, pass: GMAIL_PASS } });
+  const n = now();
+  const settings = Object.fromEntries((await rows('settings')).map((r) => [r.id, r.data]));
+  const clinic = settings.clinic || {}, notif = settings.notif || {};
+  const from = `"${String(clinic.name || 'Virtual Physio').replace(/"/g, '')}" <${GMAIL_USER}>`;
+
+  // test: send one email to the clinic's own inbox only
+  if (b.test) {
+    try {
+      await mailer.sendMail({ from, to: GMAIL_USER, subject: 'Test from your booking system', text: 'Email sending is working. Patients will now get confirmations and reminders from this address.', html: htmlMail(clinic, 'Email sending is working. Patients will now get confirmations and reminders from this address.') });
+      return json({ ok: true, test: 'sent' });
+    } catch (e) { return json({ ok: false, test: 'failed', error: String((e as Error).message || e).slice(0, 300) }); }
+  }
+
+  // first run with a working password: remember the start, so older queued items are never sent
+  let mail = settings.mail;
+  if (!mail || !mail.since) { mail = { since: n.stamp, user: GMAIL_USER }; }
+  mail.lastRun = n.stamp; mail.user = GMAIL_USER; mail.active = true;
+
+  const patients = new Map((await rows('patients')).map((r) => [r.id, r.data]));
+  const services = new Map((await rows('services')).map((r) => [r.id, r.data]));
+  const staff = new Map((await rows('staff')).map((r) => [r.id, r.data]));
+  const outbox = await rows('outbox');
+  const fill = (t: string, a: Any) => {
+    const p = patients.get(a.pid) || {}, v = services.get(a.sid) || {}, s = staff.get(a.stid) || {};
+    return String(t || '').replace(/\{(\w+)\}/g, (m, k) => (({ first: p.pref || p.first, service: v.name, practitioner: s.name, date: fmtD(a.date), time: fmtT(a.start), link: 'virtualphysio.ca/book' } as Any)[k] ?? m));
+  };
+
+  // 1. queue due email reminders (appointments booked after email was switched on, or queued by staff)
+  let queued = 0;
+  if (notif.reminder?.on !== false) {
+    const hrs = Number(notif.reminder?.emailHrs) || 24;
+    const haveRef = new Set(outbox.map((o) => o.data.ref).filter(Boolean));
+    const { data: appts } = await db.from('records').select('id,data').eq('coll', 'appts').gte('data->>date', n.date).lte('data->>date', addDays(n.date, Math.ceil(hrs / 24) + 1));
+    for (const r of appts || []) {
+      const a = r.data;
+      if (a.status !== 'booked' || a.remE) continue;
+      if (String(a.created || '') < mail.since.slice(0, 10)) continue;
+      const minsAway = dayDiff(n.date, a.date) * 1440 + toMin(a.start) - n.min;
+      if (minsAway <= 0 || minsAway > hrs * 60) continue;
+      const p = patients.get(a.pid);
+      if (!p || !p.email || p.remind?.email === false) continue;
+      const ref = 'rem:' + a.id;
+      if (haveRef.has(ref)) continue;
+      const tpl = notif.tpl?.reminder || 'Reminder: {service} with {practitioner} on {date} at {time}.';
+      const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: a.pid, kind: 'Reminder', body: fill(tpl, a), status: 'queued', ref, via: 'auto' };
+      await put('outbox', o.id, o); outbox.push({ id: o.id, data: o }); haveRef.add(ref); queued++;
+    }
+  }
+
+  // 2. send queued emails
+  let sent = 0, failed = 0, skipped = 0;
+  const todo = outbox.filter((o) => o.data.status === 'queued').sort((x, y) => String(x.data.at).localeCompare(String(y.data.at)));
+  for (const o of todo) {
+    const m = { ...o.data };
+    if (String(m.at) < mail.since) { m.status = 'skipped'; m.note = 'Queued before email was switched on'; await put('outbox', o.id, m); skipped++; continue; }
+    if (m.ch !== 'Email') { m.status = 'skipped'; m.note = 'Text messages are not connected'; await put('outbox', o.id, m); skipped++; continue; }
+    if (sent + failed >= MAX_PER_RUN) break;
+    const p = patients.get(m.to);
+    if (!p || !p.email) { m.status = 'failed'; m.note = 'No email address on file'; await put('outbox', o.id, m); failed++; continue; }
+    try {
+      const att = m.att && m.att.b64 ? [{ filename: String(m.att.name || 'document.pdf').replace(/[^\w.\- ]/g, ''), content: m.att.b64, encoding: 'base64', contentType: 'application/pdf' }] : undefined;
+      await mailer.sendMail({ from, to: p.email, replyTo: GMAIL_USER, subject: m.subject || SUBJECT[m.kind] || `${m.kind} from ${clinic.name || 'Virtual Physio'}`, text: m.body, html: htmlMail(clinic, m.body), attachments: att });
+      m.status = 'sent'; m.sentAt = now().stamp; m.toEmail = p.email; delete m.note;
+      if (m.att) m.att = { name: m.att.name }; // keep the record small once sent
+      sent++;
+    } catch (e) {
+      m.status = 'failed'; m.note = String((e as Error).message || e).slice(0, 200); failed++;
+      if (/Invalid login|Username and Password not accepted|535/i.test(m.note)) { m.status = 'queued'; mail.error = 'Gmail rejected the app password. Create a new one and update it in Supabase.'; await put('settings', 'mail', mail); return json({ ok: false, error: mail.error }); }
+    }
+    await put('outbox', o.id, m);
+  }
+  delete mail.error;
+  await put('settings', 'mail', mail);
+  return json({ ok: true, queued, sent, failed, skipped });
+});

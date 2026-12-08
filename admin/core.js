@@ -105,7 +105,12 @@ function drawer(title,body,foot,wide){
   d.classList.add('on');$('#scrim').classList.add('on');d.scrollTop=0;
 }
 ACT.closeDrawer=()=>{$('#drawer').classList.remove('on');$('#scrim').classList.remove('on');UI.drawer=null;if(UI.pendingRender){UI.pendingRender=false;render()}};
-var NOTSENT='<div class="livenote">Emails and texts are not being sent yet. They are listed here so you can see what will go out once an email and SMS service is connected.</div>';
+function mailOn(){return !!(D.mail&&D.mail.active&&!D.mail.error)}
+function notSent(){const m=D.mail||{};
+  if(m.error)return`<div class="livenote" style="border-color:var(--coral);background:var(--coralBg)"><b>Emails have stopped.</b> ${esc(m.error)}</div>`;
+  if(mailOn())return`<div class="livenote" style="border-color:var(--ok);background:var(--okBg)"><b>Emails are on.</b> Confirmations, reminders and receipts go out from ${esc(m.user||'your Gmail')} within a few minutes. Texts are not connected, so text messages are skipped.</div>`;
+  return'<div class="livenote">Emails and texts are not being sent yet. They are listed here so you can see what will go out once email is switched on.</div>'}
+Object.defineProperty(window,'NOTSENT',{get:notSent,configurable:true});
 var drawerOpen=()=>$('#drawer').classList.contains('on');
 function av(name,color){return`<span class="av" style="background:${esc(color||'#5b6676')}">${esc(initials(name))}</span>`}
 function ptOptions(sel){return D.patients.slice().sort((a,b)=>pname(a).localeCompare(pname(b))).map(p=>`<option value="${p.id}" ${p.id===sel?'selected':''}>${esc(pname(p))} · ${esc(p.phone)}</option>`).join('')}

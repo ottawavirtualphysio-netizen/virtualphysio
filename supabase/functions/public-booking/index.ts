@@ -27,7 +27,7 @@ async function loadConfig() {
   const c: Any = { staff: [], services: [], forms: [] };
   for (const r of data) { if (r.coll === 'settings') c[r.id] = r.data; else c[r.coll].push(r.data); }
   const pol = { leadHrs: 12, maxDays: 60, slotStep: 15, buffer: 15, newPatientsOnline: true, text: '', ...(c.clinic?.policy || {}) };
-  return { clinic: c.clinic || {}, pol, staff: c.staff, services: c.services, forms: c.forms };
+  return { clinic: c.clinic || {}, notif: c.notif || {}, pol, staff: c.staff, services: c.services, forms: c.forms };
 }
 async function busyFor(from: string, to: string, services: Any[], buffer: number) {
   const { data, error } = await db.from('records').select('data').eq('coll', 'appts').gte('data->>date', from).lte('data->>date', to);
@@ -137,6 +137,15 @@ Deno.serve(async (req) => {
     if (insurer) { const po = { id: 'w' + uid(), pid: p.id, insurer, plan: '', member: clip(b.member, 60), holder: 'Self', coverage: 80, max: 500, direct: false }; rows.push({ coll: 'policies', id: po.id, data: po }); }
     const task = { id: 'w' + uid(), text: `New online booking: ${first} ${lastName}, ${v.name} on ${date} at ${start}${isNew ? ' (new patient)' : ''}`, due: n.date, who: s.id, done: false, pid: p.id };
     rows.push({ coll: 'tasks', id: task.id, data: task });
+    const notif = cfg.notif || {};
+    if (notif.confirm?.on !== false && notif.confirm?.email !== false && p.email) {
+      const fmtD = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
+      const fmtT = (t: string) => { let [h, m] = t.split(':').map(Number); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + ':' + pad(m) + ' ' + ap; };
+      const tpl = notif.tpl?.confirm || 'Hi {first}, your {service} with {practitioner} is booked for {date} at {time}.';
+      const body = tpl.replace(/\{(\w+)\}/g, (m: string, k: string) => (({ first: p.pref || p.first, service: v.name, practitioner: s.name, date: fmtD(date), time: fmtT(start), link: 'virtualphysio.ca/book' } as Any)[k] ?? m));
+      const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: p.id, kind: 'Confirmation', body, status: 'queued', via: 'online' };
+      rows.push({ coll: 'outbox', id: o.id, data: o });
+    }
     const { error } = await db.from('records').insert(rows);
     if (error) throw error;
     await db.from('audit_log').insert({ who: 'Patient (online booking)', what: 'Booked online', pid: p.id });

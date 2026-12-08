@@ -16,7 +16,7 @@ function drawTop(){
   $('#top').innerHTML=`<div class="search">${icon('search')}<input id="gsearch" placeholder="Find a patient" autocomplete="off" data-live="gsearch" aria-label="Find a patient"><div class="results" id="gres" hidden></div></div>
    <span class="grow"></span>
    ${pub?'':`<div class="menu" id="newMenu"><button class="btn p" data-act="newMenu">+ New</button><div class="pop">
-    <button data-act="book" data-s="${(D.staff.find(s=>s.bookable)||D.staff[0]).id}" data-d="${TODAY}" data-t="">Appointment</button><button data-act="editPatient" data-p="">Patient</button><button data-act="sale" data-p="">Sale or gift card</button><button data-act="editWait" data-w="">Waitlist entry</button><button data-act="newTask">Task</button></div></div>`}
+    <button data-act="book" data-s="${(D.staff.find(s=>s.bookable)||D.staff[0]).id}" data-d="${TODAY}" data-t="">Appointment</button><button data-act="blockTime">Block time</button><button data-act="editPatient" data-p="">Patient</button><button data-act="sale" data-p="">Sale or gift card</button><button data-act="editWait" data-w="">Waitlist entry</button><button data-act="newTask">Task</button></div></div>`}
    <span class="sync saved" id="syncState">All changes saved</span>
    <span class="who">${esc(me().name)} · ${D.role==='frontdesk'?'Front desk':cap(D.role)}</span><button class="btn s" data-act="signOut">Sign out</button>`;
 }

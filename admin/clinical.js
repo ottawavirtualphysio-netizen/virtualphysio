@@ -84,6 +84,73 @@ function chartReadHTML(c){const a=AP(c.aid),t=TPL(c.tpl),val=v=>Array.isArray(v)
    ${(c.add||[]).map(x=>`<div class="note" style="margin-top:10px"><b>Addendum ${esc(x.at)} · ${esc(x.by)}</b><br>${esc(x.text)}</div>`).join('')}`}
 ACT.chartPeek=el=>{const c=D.charts.find(x=>x.id===el.dataset.c);if(!c||!can('chart'))return;audit('Viewed chart note',c.pid);save();
   modal(`${esc(pname(PT(c.pid)))} · ${fmtD(chDate(c))}`,chartReadHTML(c),`<button class="btn p" data-act="closeModal">Close</button>`)};
+PTAB.billing=p=>{const list=D.invoices.filter(i=>i.pid===p.id).sort((a,b)=>b.date.localeCompare(a.date));const bal=ptBalance(p.id);
+  return`<div class="kpis"><div class="kpi ${bal>0?'alert':''}"><b>${money(bal)}</b><span>patient balance</span></div><div class="kpi"><b>${money(list.reduce((s,i)=>s+invPaid(i),0))}</b><span>paid to date</span></div><div class="kpi"><b>${money(list.reduce((s,i)=>s+(i.claim&&i.claim.status==='submitted'?i.claim.amt:0),0))}</b><span>waiting on insurer</span></div></div>
+  <div class="bar">${bal>0?`<button class="btn p" data-act="payBalance" data-p="${p.id}">Take payment</button><button class="btn" data-act="payRequest" data-p="${p.id}">Email payment request</button>`:''}<button class="btn" data-act="statement" data-p="${p.id}">Statement</button></div>
+  ${invTable(list)}`};
+PTAB.insurance=p=>{const pol=D.policies.filter(x=>x.pid===p.id);
+  const claims=D.invoices.filter(i=>i.pid===p.id&&i.claim);
+  return`<div class="bar"><span class="grow sub">${pol.length} polic${pol.length===1?'y':'ies'} on file</span><button class="btn" data-act="editPolicy" data-p="${p.id}" data-o="">Add insurance policy</button></div>
+  <div class="grid g2">${pol.map(x=>{const used=D.invoices.filter(i=>i.claim&&i.claim.po===x.id&&i.claim.status!=='rejected'&&i.date.slice(0,4)===TODAY.slice(0,4)).reduce((s,i)=>s+i.claim.amt,0);
+   return`<div class="card"><div class="bar" style="margin:0"><h3 class="grow" style="margin:0">${esc(x.insurer)}</h3>${x.direct?'<span class="tag t-blue">Direct bill</span>':'<span class="tag">Patient submits</span>'}</div>
+   <p style="margin:8px 0">${esc(x.plan)} · Member ${esc(x.member)} · Holder: ${esc(x.holder)}<br>Covers ${x.coverage}% up to ${money(x.max)} per year</p>
+   <div class="barrow" style="grid-template-columns:minmax(0,1fr) 140px"><div class="tr"><i style="width:${Math.min(100,used/x.max*100)}%"></i></div><div class="v">${money(used)} of ${money(x.max)}</div></div><p class="hint">Used this calendar year (claims through the clinic)</p>
+   <button class="btn s" data-act="editPolicy" data-p="${p.id}" data-o="${x.id}">Edit</button></div>`}).join('')||'<div class="empty card">No insurance on file.</div>'}</div>
+  <h2>Claims</h2>${claimTable(claims)}`};
+PTAB.forms=p=>{const rs=D.responses.filter(r=>r.pid===p.id);
+  return`<div class="bar"><span class="grow sub">Forms sent to this patient</span><select id="sendForm" style="width:auto">${D.forms.map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join('')}</select><button class="btn" data-act="sendForm" data-p="${p.id}">Send form</button></div>
+  ${rs.map(r=>{const f=D.forms.find(x=>x.id===r.fid);return`<div class="card" style="margin-bottom:12px"><div class="bar" style="margin:0"><h3 class="grow" style="margin:0">${esc(f.name)}</h3>${r.status==='complete'?`<span class="tag t-ok">Completed ${fmtD(r.done)}</span>`:`<span class="tag t-warn">Sent ${fmtD(r.sent)}, not done</span> <button class="btn s" data-act="resendIntake" data-p="${p.id}">Remind</button>`}</div>
+   ${r.status==='complete'?`<table style="margin-top:8px">${f.qs.map(q=>`<tr><td style="width:40%;color:var(--mute)">${esc(q.q)}</td><td>${esc(r.a[q.id]||'—')}</td></tr>`).join('')}<tr><td style="color:var(--mute)">Consent</td><td>Signed electronically ${fmtD(r.done)}</td></tr></table>`:''}</div>`}).join('')||'<div class="empty">No forms yet.</div>'}`};
+PTAB.messages=p=>`<div class="card" style="padding:0;overflow:hidden">${convo(p.id)}</div>`;
+PTAB.files=p=>`<div class="bar"><label class="btn" style="margin:0">Upload file<input type="file" data-act="upload" data-p="${p.id}" multiple style="display:none"></label><span class="sub">Imaging reports, referral letters, photos. In this prototype only the file name is kept.</span></div>
+  <table class="stack"><thead><tr><th>File</th><th>Size</th><th>Added</th></tr></thead><tbody>${p.files.map(f=>`<tr><td>${esc(f.name)}</td><td>${Math.ceil(f.size/1024)} KB</td><td>${fmtD(f.date)}</td></tr>`).join('')||'<tr><td colspan="3" class="empty">No files.</td></tr>'}</tbody></table>`;
+ACT.upload=el=>{const p=PT(el.dataset.p);[...el.files].forEach(f=>p.files.push({name:f.name,size:f.size,date:TODAY}));audit('Uploaded file',p.id);save();render();toast('File added')};
+ACT.sendForm=el=>{const p=PT(el.dataset.p),fid=$('#sendForm').value;D.responses.push({id:uid(),pid:p.id,fid,status:'sent',sent:TODAY,done:'',a:{}});send('Form','Email',p.id,'Please complete: '+D.forms.find(f=>f.id===fid).name);save();render();toast('Form sent')};
+
+/* edit patient */
+ACT.editPatient=el=>{
+  const p=PT(el.dataset.p)||{id:'',first:'',last:'',pref:'',dob:'',sex:'',email:'',phone:'',address:'',emerg:'',alert:'',tags:[],remind:{email:true,sms:true},card:'',family:''};
+  drawer(p.id?'Edit patient':'New patient',`
+   <div class="row"><div><label for="eF">First name</label><input id="eF" value="${esc(p.first)}"></div><div><label for="eL">Last name</label><input id="eL" value="${esc(p.last)}"></div><div><label for="eN">Preferred name</label><input id="eN" value="${esc(p.pref)}"></div></div>
+   <div class="row"><div><label for="eD">Date of birth</label><input type="date" id="eD" value="${esc(p.dob)}"></div><div><label for="eS">Sex</label><select id="eS">${['','Female','Male','Intersex','Prefer not to say'].map(x=>`<option ${x===p.sex?'selected':''}>${x}</option>`).join('')}</select></div></div>
+   <div class="row"><div><label for="eE">Email</label><input type="email" id="eE" value="${esc(p.email)}"></div><div><label for="eP">Mobile</label><input type="tel" id="eP" value="${esc(p.phone)}"></div></div>
+   <label for="eA">Address</label><input id="eA" value="${esc(p.address)}">
+   <label for="eM">Emergency contact</label><input id="eM" value="${esc(p.emerg)}" placeholder="Name, relationship, phone">
+   <label for="eY">Family members at this clinic</label><input id="eY" value="${esc(p.family)}" placeholder="e.g. Parent of Maya Patel">
+   <label for="eX">Alert (shown on every appointment)</label><input id="eX" value="${esc(p.alert)}" placeholder="e.g. Latex allergy">
+   <label for="eT">Tags</label><input id="eT" value="${esc(p.tags.join(', '))}" placeholder="Comma separated, e.g. WSIB, Motor vehicle claim">
+   <label>Reminders</label><label class="chk"><input type="checkbox" id="eRE" ${p.remind.email?'checked':''}> Email</label><label class="chk"><input type="checkbox" id="eRS" ${p.remind.sms?'checked':''}> Text message</label>`,
+   `<button class="btn p" data-act="savePatient" data-p="${p.id}">${p.id?'Save':'Add patient'}</button>`);
+};
+ACT.savePatient=async el=>{
+  const f=$('#eF').value.trim(),l=$('#eL').value.trim();if(!f||!l)return toast('First and last name are needed');
+  let p=PT(el.dataset.p);const isNew=!p;
+  // new file: stop if this phone or email already belongs to a patient
+  if(isNew&&!el.dataset.dupok){let d=null;try{d=await findDup($('#eE').value,$('#eP').value)}catch(e){return toast(e.message)}
+    if(d){let n=$('#ptDup');if(!n){n=document.createElement('div');n.id='ptDup';n.className='note warn';n.style.margin='10px 0';el.closest('.foot,.drawer-foot,div').before(n)}
+      n.innerHTML=`<b>${esc(pname(d))} is already on file</b> with this phone or email. <div class="bar" style="margin:8px 0 0"><button class="btn p s" data-act="dupOpen" data-p="${d.id}">Open ${esc(d.first||'their')} file</button><button class="btn s" data-act="savePatient" data-dupok="1">Different person, create a new file</button></div>`;n.scrollIntoView({block:'nearest'});return}}
+  if(!p){p={id:uid(),created:TODAY,plan:null,files:[],card:'',tags:[],remind:{}};D.patients.push(p)}
+  Object.assign(p,{first:f,last:l,pref:$('#eN').value.trim(),dob:$('#eD').value,sex:$('#eS').value,email:$('#eE').value.trim(),phone:$('#eP').value.trim(),address:$('#eA').value,emerg:$('#eM').value,family:$('#eY').value,alert:$('#eX').value.trim(),tags:$('#eT').value.split(',').map(s=>s.trim()).filter(Boolean),remind:{email:$('#eRE').checked,sms:$('#eRS').checked}});
+  audit(isNew?'Created patient':'Edited patient details',p.id);save();ACT.closeDrawer();openPatient(p.id);toast(isNew?'Patient added':'Saved');
+};
+ACT.dupOpen=el=>{ACT.closeDrawer();openPatient(el.dataset.p)};
+ACT.editPlan=el=>{const p=PT(el.dataset.p),pl=p.plan||{dx:'',goals:'',visits:6,freq:'Weekly',start:TODAY};
+  drawer('Treatment plan',`<label for="plD">Diagnosis / problem</label><input id="plD" value="${esc(pl.dx)}"><label for="plG">Goals</label><textarea id="plG">${esc(pl.goals)}</textarea>
+   <div class="row"><div><label for="plV">Visits planned</label><input type="number" min="1" id="plV" value="${pl.visits}"></div><div><label for="plF">Frequency</label><select id="plF">${['Twice weekly','Weekly','Every 2 weeks','Monthly'].map(x=>`<option ${x===pl.freq?'selected':''}>${x}</option>`).join('')}</select></div><div><label for="plS">Start</label><input type="date" id="plS" value="${pl.start}"></div></div>`,
+   `<button class="btn p" data-act="savePlan" data-p="${p.id}">Save plan</button>${p.plan?`<button class="btn d" data-act="endPlan" data-p="${p.id}">Remove plan</button>`:''}`)};
+ACT.savePlan=el=>{const p=PT(el.dataset.p);p.plan={dx:$('#plD').value,goals:$('#plG').value,visits:Math.max(1,+$('#plV').value||1),freq:$('#plF').value,start:$('#plS').value||TODAY};audit('Updated treatment plan',p.id);save();ACT.closeDrawer();render()};
+ACT.endPlan=el=>{PT(el.dataset.p).plan=null;save();ACT.closeDrawer();render()};
+ACT.editPolicy=el=>{const p=PT(el.dataset.p),x=POL(el.dataset.o)||{insurer:'',plan:'',member:'',holder:'Self',coverage:80,max:500,direct:true};
+  drawer(x.id?'Edit insurance':'Add insurance',`<label for="poI">Insurer</label><input id="poI" list="insurers" value="${esc(x.insurer)}"><datalist id="insurers">${['Sun Life','Manulife','Canada Life','Green Shield','Blue Cross','Desjardins','Industrial Alliance','Equitable Life','WSIB','Motor vehicle (auto insurer)'].map(i=>`<option>${i}</option>`).join('')}</datalist>
+   <div class="row"><div><label for="poP">Plan / group #</label><input id="poP" value="${esc(x.plan)}"></div><div><label for="poM">Member / certificate #</label><input id="poM" value="${esc(x.member)}"></div></div>
+   <div class="row"><div><label for="poH">Plan holder</label><select id="poH">${['Self','Spouse','Parent'].map(h=>`<option ${h===x.holder?'selected':''}>${h}</option>`).join('')}</select></div><div><label for="poC">Coverage %</label><input type="number" id="poC" min="0" max="100" value="${x.coverage}"></div><div><label for="poX">Annual max ($)</label><input type="number" id="poX" min="0" value="${x.max}"></div></div>
+   <label class="chk" style="margin-top:12px"><input type="checkbox" id="poD" ${x.direct?'checked':''}> Clinic direct bills this insurer</label><p class="hint">Direct billing in Canada runs through TELUS eClaims, which the clinic registers for separately.</p>`,
+   `<button class="btn p" data-act="savePolicy" data-p="${p.id}" data-o="${x.id||''}">Save</button>`)};
+ACT.savePolicy=el=>{let x=POL(el.dataset.o);if(!x){x={id:uid(),pid:el.dataset.p};D.policies.push(x)}
+  Object.assign(x,{insurer:$('#poI').value.trim()||'Insurer',plan:$('#poP').value,member:$('#poM').value,holder:$('#poH').value,coverage:Math.min(100,Math.max(0,+$('#poC').value||0)),max:Math.max(0,+$('#poX').value||0),direct:$('#poD').checked});
+  audit('Updated insurance policy',x.pid);save();ACT.closeDrawer();render();toast('Insurance saved')};
+
+/* ---------- charting ---------- */
 ACT.chart=el=>{const a=AP(el.dataset.a);let c=chartOf(a.id);
   if(!c){c={id:uid(),pid:a.pid,aid:a.id,tpl:SV(a.sid).tpl||'t2',f:{},signed:false,signedAt:'',by:a.stid,add:[]};c._new=true}
   chartEditor(c)};

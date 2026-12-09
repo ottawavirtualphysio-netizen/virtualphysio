@@ -115,10 +115,10 @@ var STAGE={booked:['Booked','t-blue'],arrived:['Arrived','t-warn'],done:['Checke
 var stageTag=a=>{const[l,c]=STAGE[apStage(a)];return`<span class="tag ${c}">${l}</span>`};
 var chartOf=aid=>D.charts.find(c=>c.aid===aid);
 // a visit that happened (checked in or checked out) and has no chart note yet
-// a visit whose start time has passed needs a note even if nobody pressed Check in (common for home and video visits)
 var nowHM=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 var hasStarted=a=>a.date<TODAY||(a.date===TODAY&&String(a.start)<=nowHM());
-var unCharted=()=>D.appts.filter(a=>{const st=apStage(a);return(st==='arrived'||st==='done'||(st==='booked'&&hasStarted(a)))&&a.date<=TODAY&&!chartOf(a.id)}).sort((a,b)=>(b.date+b.start).localeCompare(a.date+a.start));
+// only visits that were checked in need a note: a visit never checked in may still be a no-show or a cancellation
+var unCharted=()=>D.appts.filter(a=>{const st=apStage(a);return(st==='arrived'||st==='done')&&a.date<=TODAY&&!chartOf(a.id)}).sort((a,b)=>(b.date+b.start).localeCompare(a.date+a.start));
 var visitState=a=>a.inv?'checked out':a.status==='arrived'?'checked in':'not checked in';
 
 /* availability */

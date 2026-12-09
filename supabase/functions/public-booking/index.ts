@@ -270,7 +270,7 @@ Deno.serve(async (req) => {
       return out({
         me, again, forms,
         manage,
-        clinic: { name: cfg.clinic.name, tagline: cfg.clinic.tagline, address: cfg.clinic.address, phone: cfg.clinic.phone, color: cfg.clinic.color },
+        clinic: { look: cfg.clinic.look || 'classic', name: cfg.clinic.name, tagline: cfg.clinic.tagline, address: cfg.clinic.address, phone: cfg.clinic.phone, color: cfg.clinic.color },
         policy: { leadHrs: cfg.pol.leadHrs, maxDays: cfg.pol.maxDays, slotStep: cfg.pol.slotStep, text: cfg.pol.text, newPatientsOnline: cfg.pol.newPatientsOnline, cancelHrs: cfg.pol.cancelHrs, showPrices: cfg.pol.showPrices === true, selfManage: cfg.pol.selfManage === true, accounts: cfg.pol.accounts === true, reassessMonths: Number(cfg.pol.reassessMonths ?? 6) },
         services: services.map(publicService), staff: staff.map(publicStaff),
         busy: (await busyFor(n.date, last, cfg.services, Number(cfg.pol.buffer) || 0, except)).filter((b) => staff.some((s: Any) => s.id === b.stid)).map(({ stid, date, s, e }) => ({ stid, date, s, e })),

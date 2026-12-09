@@ -13,7 +13,13 @@ ACT.stab=el=>{UI.stab=el.dataset.v;render()};
 var STAB={};
 const inp=(path,type,extra)=>`<input ${type?`type="${type}"`:''} data-path="${path}${type==='number'?'|n':''}" value="${esc(getPath(D,path))}" ${extra||''}>`;
 const chk=(path,label)=>`<label class="chk"><input type="checkbox" data-path="${path}|b" ${getPath(D,path)?'checked':''}> ${label}</label>`;
-STAB.clinic=()=>`<div class="grid g2"><div class="card"><h3>Clinic details</h3>
+// looks: one choice styles the admin, the online booking page and the emails
+var LOOKS={"classic": {"name": "Classic blue", "acc": "#1f47c8", "page": "#f3f6fa", "side": "#12306b", "hi": "#5a9e2f", "note": "The original look"}, "warm": {"name": "Warm sand", "note": "Cream, terracotta and soft brown", "acc": "#b4562f", "page": "#fbf7f1", "side": "#3d2b22", "hi": "#7a9a5f"}, "sage": {"name": "Sage garden", "note": "Cream and sage green", "acc": "#467556", "page": "#f7f5ee", "side": "#2a3d31", "hi": "#6a9f4e"}, "teal": {"name": "Calm teal", "note": "Cream and deep teal", "acc": "#246f6d", "page": "#fbf8f3", "side": "#1f4a49", "hi": "#4f9a6a"}};
+ACT.setLook=el=>{const k=el.dataset.v;if(!LOOKS[k])return;D.clinic.look=k;D.clinic.color=LOOKS[k].acc;save();render();toast(LOOKS[k].name+': admin, booking page and emails updated')};
+const lookCard=()=>`<div class="card" style="margin-bottom:16px"><h3>Look</h3><p class="sub" style="margin-top:0">Changes the admin, your online booking page and the colour of patient emails.</p>
+  <div class="lookgrid">${Object.entries(LOOKS).map(([k,l])=>`<button type="button" class="lookopt ${(D.clinic.look||'classic')===k?'on':''}" data-act="setLook" data-v="${k}" aria-pressed="${(D.clinic.look||'classic')===k}">
+   <span class="lsw"><i style="background:${l.side}"></i><i style="background:${l.page}"></i><i style="background:${l.acc}"></i><i style="background:${l.hi}"></i></span><b>${esc(l.name)}</b><small>${esc(l.note)}</small></button>`).join('')}</div></div>`;
+STAB.clinic=()=>lookCard()+`<div class="grid g2"><div class="card"><h3>Clinic details</h3>
   <label>Clinic name</label>${inp('clinic.name')}<label>Tagline on booking page</label>${inp('clinic.tagline')}
   <div class="row"><div><label>Phone</label>${inp('clinic.phone','tel')}</div><div><label>Email</label>${inp('clinic.email','email')}</div></div>
   <label>Website</label>${inp('clinic.website','text')}<p class="hint">Used for links in emails and on invoices, e.g. virtualphysio.ca</p>

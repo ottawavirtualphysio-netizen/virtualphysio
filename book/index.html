@@ -8,7 +8,7 @@
 <link rel="canonical" href="https://virtualphysio.ca/book">
 <link rel="icon" href="/Logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,800&family=DM+Serif+Display&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--bg:#fff;--ink:#141a22;--mute:#5b6676;--line:#e3e7ee;--soft:#f4f6fa;--blue:#1f47c8;--blueBg:#e8eeff;--coral:#d94a2f;--ok:#127a4a;--okBg:#e5f6ee}
 *{box-sizing:border-box;min-width:0}
@@ -34,7 +34,7 @@ h3{font-size:15px;margin:0 0 12px;color:var(--mute);font-weight:700}
 .nav button:last-child{border-bottom:0}
 .nav button.on{background:var(--blueBg);color:var(--blue)}
 .nav button:hover{color:var(--ink)}
-.panel{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px}
+.panel{background:var(--card,#fff);border:1px solid var(--line);border-radius:16px;padding:24px}
 .desc{color:var(--mute);margin:0 0 22px;max-width:70ch}
 .cols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:26px}
 .tcard{display:block;width:100%;text-align:left;padding:15px 16px;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer;margin-bottom:10px}
@@ -51,7 +51,7 @@ h3{font-size:15px;margin:0 0 12px;color:var(--mute);font-weight:700}
 .person span{display:block;padding:9px 6px;font-weight:600;font-size:14.5px}
 .pro{display:flex;gap:18px;align-items:flex-start;margin-bottom:20px}
 .pro .ph{width:120px;border-radius:14px;flex:none}
-.btn{text-decoration:none;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:#fff;cursor:pointer;font-weight:700}
+.btn{text-decoration:none;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--card,#fff);cursor:pointer;font-weight:700}
 .btn.p{background:var(--blue);border-color:var(--blue);color:#fff}.btn.big{min-height:54px;width:100%;font-size:17px}
 .btn.s{min-height:36px;padding:0 12px;font-size:14px;font-weight:600}
 .btn:disabled{opacity:.5;cursor:wait}
@@ -144,6 +144,14 @@ label{display:block;font-size:14px;font-weight:600;margin:14px 0 5px}
 .vd{width:110px;flex:none}.vd b{display:block;font-size:15px}.vd span{color:var(--mute);font-size:13.5px}
 .vm{flex:1;min-width:160px}.vm b{display:block;font-size:15px}.vm small{color:var(--mute);font-size:13.5px}.va{flex:none}.cx{color:var(--coral);font-weight:600}
 @media(max-width:520px){.vd{width:auto}.va{width:100%}.va .btn{width:100%}}
+
+/* LOOKS (same as the admin) */
+body{font-family:var(--font,Figtree),system-ui,sans-serif}
+:root[data-look]:not([data-look=classic]) h1,:root[data-look]:not([data-look=classic]) h2{font-family:var(--disp,inherit);font-weight:600;letter-spacing:-.2px}
+:root[data-look]:not([data-look=classic]) .panel{border-radius:22px;box-shadow:0 1px 2px rgba(60,40,20,.04),0 6px 20px rgba(60,40,20,.06)}:root[data-look]:not([data-look=classic]) .btn{border-radius:14px}
+:root[data-look=warm]{--font:'Nunito Sans';--disp:Fraunces;--ink:#2f241d;--mute:#7a6a5d;--line:#ebe1d3;--soft:#fbf7f1;--bg:#fffdf9;--card:#fffdf9;--blue:#b4562f;--blueBg:#f8e6da;--ok:#3f7a4f;--okBg:#e7f1e6}
+:root[data-look=sage]{--font:'Nunito Sans';--disp:Fraunces;--ink:#22302a;--mute:#69736a;--line:#e3e0d2;--soft:#f7f5ee;--bg:#fffefa;--card:#fffefa;--blue:#467556;--blueBg:#e3eee5;--ok:#3f7a4f;--okBg:#e7f1e6}
+:root[data-look=teal]{--font:'DM Sans';--disp:'DM Serif Display';--ink:#1f2d2c;--mute:#667574;--line:#e7dfd5;--soft:#fbf8f3;--bg:#fffdfa;--card:#fffdfa;--blue:#246f6d;--blueBg:#dff0ee;--ok:#3f7a4f;--okBg:#e7f1e6}
 </style>
 </head>
 <body>
@@ -195,7 +203,7 @@ function fits(v){const id=ident();if(!id||B.manage)return true;const w=v.who||'a
 const stale=()=>{const id=ident();if(!id||!id.returning)return false;const n=+(C.policy.reassessMonths??6);return n>0&&id.last&&id.last<addDays(C.now.date,-Math.round(n*30.4))&&!(id.lastAny>id.last)};
 
 async function load(keep){try{if(SI){const code=SI;SI=null;history.replaceState(null,'',location.pathname+'#account');V={cat:'',staff:'',acct:true};try{const{r,j}=await post({action:'session',code});if(r.ok&&j.s){S=j.s;store.set('vp_s',S)}else A.note=j.error||'That sign-in link did not work. Please ask for a new one.'}catch(e){A.note='We couldn\u2019t reach the booking system. Please try again.'}}
-  const r=await fetch(apiUrl(),{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)throw 0;C=await r.json();if(C.me&&C.me.expired){S='';store.set('vp_s',null);C.me=null}if(AG&&C.again&&!C.again.invalid&&!keep&&!B.sid){againStart()}if(AG&&C.again&&C.again.invalid){AG=null;A.note='That booking link has expired. You can still book below.'}const cats=catList();if(!cats.includes(V.cat)&&!V.staff)V.cat=cats[0]||'';if(!keep)readHash();sane();render()}catch(e){$('#app').innerHTML='<div class="panel"><h2>Online booking is unavailable right now</h2><p class="desc">Please <a href="/booking">contact us</a> to book, or try again in a few minutes.</p></div>'}}
+  const r=await fetch(apiUrl(),{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)throw 0;C=await r.json();try{document.documentElement.dataset.look=(C.clinic&&C.clinic.look)||'classic'}catch(e){}if(C.me&&C.me.expired){S='';store.set('vp_s',null);C.me=null}if(AG&&C.again&&!C.again.invalid&&!keep&&!B.sid){againStart()}if(AG&&C.again&&C.again.invalid){AG=null;A.note='That booking link has expired. You can still book below.'}const cats=catList();if(!cats.includes(V.cat)&&!V.staff)V.cat=cats[0]||'';if(!keep)readHash();sane();render()}catch(e){$('#app').innerHTML='<div class="panel"><h2>Online booking is unavailable right now</h2><p class="desc">Please <a href="/booking">contact us</a> to book, or try again in a few minutes.</p></div>'}}
 const catList=()=>[...new Set(C.services.filter(fits).map(v=>v.cat||'Services'))];
 const staffBy=id=>C.staff.find(s=>s.id===id);
 const svc=()=>C.services.find(v=>v.id===B.sid);

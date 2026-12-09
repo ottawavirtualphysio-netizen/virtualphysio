@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Virtual Physio · Clinic</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,800&family=DM+Serif+Display&display=swap" rel="stylesheet">
 <link rel="icon" href="/Logo.png">
 <style>
 /* VOICE: calm, clinical, a shipped practice-management product
@@ -364,6 +364,22 @@ td .av{width:32px;height:32px;font-size:12px;display:inline-grid;vertical-align:
 .evtable td{padding:9px 14px;border-top:1px solid var(--line);font-size:14.5px}.evtable td:not(:first-child){text-align:center}
 .evtable input{width:18px;height:18px}
 input.swatch{height:40px;padding:3px;width:64px;cursor:pointer}
+
+.lookgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.lookopt{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:12px;border:2px solid var(--line);border-radius:14px;background:var(--bg);cursor:pointer;font:inherit;color:inherit}
+.lookopt.on{border-color:var(--blue);box-shadow:0 0 0 3px var(--blueBg)}.lookopt small{color:var(--mute)}
+.lsw{display:flex;gap:0;border-radius:8px;overflow:hidden;width:100%;height:34px;margin-bottom:6px;border:1px solid var(--line)}.lsw i{flex:1}
+:root[data-look]:not([data-look=classic]) .top{background:light-dark(color-mix(in srgb,var(--page) 92%,transparent),rgba(20,18,16,.92))}
+:root[data-look]:not([data-look=classic]) .nextup{background:linear-gradient(135deg,var(--navy),color-mix(in srgb,var(--navy) 55%,var(--blue)));box-shadow:0 6px 20px rgba(60,40,20,.18)}
+/* LOOKS: warm themes chosen in Setup > Clinic (classic = the original blue) */
+body{font-family:var(--font,Figtree),system-ui,sans-serif}
+:root[data-look]:not([data-look=classic]) h1,:root[data-look]:not([data-look=classic]) h2{font-family:var(--disp,inherit);font-weight:600;letter-spacing:-.2px}
+:root[data-look]:not([data-look=classic]) .btn{border-radius:12px}:root[data-look]:not([data-look=classic]) .card,:root[data-look]:not([data-look=classic]) .kpi{border-radius:18px}:root[data-look]:not([data-look=classic]) .item{border-radius:14px}
+:root[data-look]:not([data-look=classic]) .tabs button,:root[data-look]:not([data-look=classic]) .chip,:root[data-look]:not([data-look=classic]) .tag{border-radius:99px}
+:root[data-look]:not([data-look=classic]) .card,:root[data-look]:not([data-look=classic]) .item{box-shadow:0 1px 2px rgba(60,40,20,.04),0 4px 14px rgba(60,40,20,.05)}
+:root[data-look=warm]{--font:'Nunito Sans';--disp:Fraunces;--ink:light-dark(#2f241d,#ece6df);--mute:light-dark(#7a6a5d,#a89c90);--line:light-dark(#ebe1d3,#2e2a26);--soft:light-dark(#f5eee4,#1b1916);--bg:light-dark(#fffdf9,#141210);--card:light-dark(#fffdf9,#181512);--page:light-dark(#fbf7f1,#0f0d0b);--blue:light-dark(#b4562f,#f0a07c);--blueBg:light-dark(#f8e6da,#2a211c);--navy:#3d2b22;--navy2:#2a1d17;--green:#7a9a5f;--greenBg:light-dark(#edf3e6,#22281d);--side:light-dark(#fbf7f1,#12100e)}
+:root[data-look=sage]{--font:'Nunito Sans';--disp:Fraunces;--ink:light-dark(#22302a,#ece6df);--mute:light-dark(#69736a,#a89c90);--line:light-dark(#e3e0d2,#2e2a26);--soft:light-dark(#efede3,#1b1916);--bg:light-dark(#fffefa,#141210);--card:light-dark(#fffefa,#181512);--page:light-dark(#f7f5ee,#0f0d0b);--blue:light-dark(#467556,#8fc49e);--blueBg:light-dark(#e3eee5,#2a211c);--navy:#2a3d31;--navy2:#1b2a21;--green:#6a9f4e;--greenBg:light-dark(#e9f2e2,#22281d);--side:light-dark(#f7f5ee,#12100e)}
+:root[data-look=teal]{--font:'DM Sans';--disp:'DM Serif Display';--ink:light-dark(#1f2d2c,#ece6df);--mute:light-dark(#667574,#a89c90);--line:light-dark(#e7dfd5,#2e2a26);--soft:light-dark(#f3eee7,#1b1916);--bg:light-dark(#fffdfa,#141210);--card:light-dark(#fffdfa,#181512);--page:light-dark(#fbf8f3,#0f0d0b);--blue:light-dark(#246f6d,#7cc6c2);--blueBg:light-dark(#dff0ee,#2a211c);--navy:#1f4a49;--navy2:#143433;--green:#4f9a6a;--greenBg:light-dark(#e4f2e8,#22281d);--side:light-dark(#fbf8f3,#12100e)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -379,15 +395,15 @@ input.swatch{height:40px;padding:3px;width:64px;cursor:pointer}
 <div class="scrim" id="scrim" data-act="closeDrawer"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true"></aside>
 <div class="toast" id="toast" role="status"></div>
-<script src="vendor/supabase.js?v=20261210k"></script>
-<script src="core.js?v=20261210k"></script>
-<script src="schedule.js?v=20261210k"></script>
-<script src="clinical.js?v=20261210k"></script>
-<script src="money.js?v=20261210k"></script>
-<script src="comms.js?v=20261210k"></script>
-<script src="setup.js?v=20261210k"></script>
-<script src="portal.js?v=20261210k"></script>
-<script src="sync.js?v=20261210k"></script>
-<script src="app.js?v=20261210k"></script>
+<script src="vendor/supabase.js?v=20261210l"></script>
+<script src="core.js?v=20261210l"></script>
+<script src="schedule.js?v=20261210l"></script>
+<script src="clinical.js?v=20261210l"></script>
+<script src="money.js?v=20261210l"></script>
+<script src="comms.js?v=20261210l"></script>
+<script src="setup.js?v=20261210l"></script>
+<script src="portal.js?v=20261210l"></script>
+<script src="sync.js?v=20261210l"></script>
+<script src="app.js?v=20261210l"></script>
 </body>
 </html>

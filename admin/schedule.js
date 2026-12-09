@@ -44,7 +44,7 @@ VIEW.today=()=>{
   <div class="grid todaygrid">
    <div><div class="bar"><h2 style="margin:0" class="grow">Today's patients</h2>${me().bookable&&!own?`<div class="seg"><button class="${mine?'':'on'}" data-act="todayMine" data-v="0">Everyone</button><button class="${mine?'on':''}" data-act="todayMine" data-v="1">Mine</button></div>`:''}</div>
    <div class="list">${todayRows(list,mine,a=>{const p=PT(a.pid),v=SV(a.sid),na=nextAction(a),s=ST(a.stid);
-     return`<div class="item" style="box-shadow:inset 4px 0 0 ${esc(s.color)},var(--shadow)"><div class="t">${fmtT(a.start)}</div>${av(pname(p),s.color)}<div class="m"><button class="link" data-act="appt" data-a="${a.id}">${esc(pname(p))}</button> ${stageTag(a)} ${a.mode==='virtual'?'<span class="tag">Video</span>':a.mode==='in-home'?'<span class="tag">Home visit</span>':''} ${isFirstVisit(a)?'<span class="tag t-warn">New patient</span>':''}${p.alert?` <span class="tag t-bad">${esc(p.alert)}</span>`:''}${D.responses.some(r=>r.pid===a.pid&&r.status==='complete')?` <button class="link" style="font-size:13px" data-act="viewForms" data-p="${a.pid}">Intake</button>`:''}<small>${esc(v.name)} · ${esc(s.name)}${a.room?' · '+esc((ROOM(a.room)||{}).name||''):''}${a.mode==='in-home'&&(a.address||p.address)?' · '+esc(a.address||p.address):''}</small></div><div>${na.b}</div></div>`})||`<div class="empty card"><b style="display:block;color:var(--ink);font-size:17px;margin-bottom:4px">No appointments today</b>Enjoy the breathing room, or book someone in.<div style="margin-top:12px"><button class="btn p" data-act="book" data-s="${(D.staff.find(s=>s.bookable)||{}).id||''}" data-d="${TODAY}" data-t="">New appointment</button></div></div>`}</div></div>
+     return`<div class="item" style="box-shadow:inset 4px 0 0 ${esc(s.color)},var(--shadow)"><div class="t">${fmtT(a.start)}</div>${av(pname(p),s.color)}<div class="m"><button class="link" data-act="appt" data-a="${a.id}">${esc(pname(p))}</button> ${stageTag(a)} ${a.mode==='virtual'?'<span class="tag">Video</span>':a.mode==='in-home'?'<span class="tag">Home visit</span>':''} ${isFirstVisit(a)?'<span class="tag t-warn">New patient</span>':''}${p.alert?` <span class="tag t-bad">${esc(p.alert)}</span>`:''}${intakeTag(a)}<small>${esc(v.name)} · ${esc(s.name)}${a.room?' · '+esc((ROOM(a.room)||{}).name||''):''}${a.mode==='in-home'&&(a.address||p.address)?' · '+esc(a.address||p.address):''}</small></div><div>${na.b}</div></div>`})||`<div class="empty card"><b style="display:block;color:var(--ink);font-size:17px;margin-bottom:4px">No appointments today</b>Enjoy the breathing room, or book someone in.<div style="margin-top:12px"><button class="btn p" data-act="book" data-s="${(D.staff.find(s=>s.bookable)||{}).id||''}" data-d="${TODAY}" data-t="">New appointment</button></div></div>`}</div></div>
    <div>
     <div class="card"><h3>Needs attention</h3>
      ${noNote.length&&can('chart')?`<p><button class="link" data-act="chartsTab" data-v="todo">${noNote.length} visit${noNote.length>1?'s':''} with no chart note</button></p>`:''}
@@ -192,6 +192,17 @@ function openAppt(id){
 ACT.apNotes=el=>{AP(el.dataset.a).notes=el.value;save()};
 ACT.arrive=el=>{const a=AP(el.dataset.a);a.status='arrived';a.arrivedAt=nowStamp();audit('Checked in patient',a.pid);save();toast(pname(PT(a.pid))+' checked in');refresh()};
 ACT.unarrive=el=>{const a=AP(el.dataset.a);a.status='booked';save();refresh()};
+// intake status on Today: done (open it), not filled (resend), or never sent for a new patient (send)
+function intakeTag(a){const rs=D.responses.filter(r=>r.pid===a.pid&&(r.fid==='f1'||!r.fid));
+  if(rs.some(r=>r.status==='complete'))return` <button class="tag t-ok" style="border:0;cursor:pointer" data-act="viewForms" data-p="${a.pid}">Intake ✓</button>`;
+  if(a.status==='cancelled'||a.status==='noshow'||a.inv)return'';
+  const open=rs.find(r=>r.status!=='complete');
+  if(open)return` <span class="tag t-bad">Intake not filled</span> <button class="link" style="font-size:13px" data-act="intakeNudge" data-p="${a.pid}" data-a="${a.id}">Resend</button>`;
+  return isFirstVisit(a)?` <span class="tag t-bad">No intake form</span> <button class="link" style="font-size:13px" data-act="intakeNudge" data-p="${a.pid}" data-a="${a.id}">Send</button>`:''}
+ACT.intakeNudge=el=>{const p=PT(el.dataset.p),a=AP(el.dataset.a)||{pid:p.id,date:TODAY};
+  if(!D.responses.some(r=>r.pid===p.id&&r.fid==='f1'))D.responses.push({id:uid(),pid:p.id,fid:'f1',status:'sent',sent:TODAY,done:'',a:{}});
+  if(!p.email){save();render();return toast('No email on file for '+pname(p)+'. Ask them to fill it in at check-in.')}
+  send('Intake form','Email',p.id,fillTpl(D.notif.tpl.intake,a));audit('Sent intake form',p.id);save();render();toast('Intake form sent to '+p.email)};
 ACT.resendIntake=el=>{const p=PT(el.dataset.p);const a=D.appts.find(x=>x.pid===p.id&&x.date>=TODAY&&x.status==='booked')||{pid:p.id,date:TODAY};send('Intake form','Email',p.id,fillTpl(D.notif.tpl.intake,a));save();toast('Intake form sent to '+p.email)};
 ACT.copyVideo=el=>{copyText('https://'+site()+'/visit/'+el.dataset.a)};
 ACT.noShow=el=>{

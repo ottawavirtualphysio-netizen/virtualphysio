@@ -57,7 +57,7 @@ document.addEventListener('click',e=>{
   if(el.tagName==='A'||el.tagName==='TR'||el.type==='submit')e.preventDefault();
   if(el.closest('#gres')){$('#gres').hidden=true;$('#gsearch').value=''}
   if(el.closest('#newMenu'))$('#newMenu').classList.remove('on');
-  fn(el,e);
+  const before=place();fn(el,e);if(el.dataset.act!=='navBack')notePlace(before);
 });
 document.addEventListener('change',e=>{
   const el=e.target;if(!FIELD(el))return;
@@ -82,6 +82,24 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.id==='gsearch'){const b=$('#gres button');if(b)b.click()}
   if(e.key==='/'&&!FIELD(document.activeElement)&&!drawerOpen()){e.preventDefault();$('#gsearch')&&$('#gsearch').focus()}
 });
-addEventListener('hashchange',()=>{if(drawerOpen())ACT.closeDrawer();if(route()==='schedule')UI.schedScrolled=false;render()});
+addEventListener('hashchange',()=>{if(drawerOpen())ACT.closeDrawer();if(route()==='schedule')UI.schedScrolled=false;render();if(UI.afterNav){const d=UI.afterNav;UI.afterNav=null;reopenDrawer(d)}});
+/* ---------- Back: step back to exactly where you were (page, tab, and the panel that was open) ---------- */
+UI.hist=[];
+function place(){const d=drawerOpen()&&UI.drawer?UI.drawer.slice(0,2):null;return{h:location.hash||'#today',pid:UI.pid,ptab:UI.ptab,ctab:UI.ctab,dr:d}}
+const placeKey=p=>[p.h,p.h==='#patient'?p.pid+'/'+p.ptab:'',p.h==='#charts'?p.ctab:'',p.dr?p.dr.join(':'):''].join('|');
+function notePlace(before){const now=place();if(placeKey(now)===placeKey(before))return;
+  // just closing a panel isn't a step to go back to
+  if(!now.dr&&before.dr&&placeKey({...before,dr:null})===placeKey(now))return backBtn();
+  UI.hist.push(before);if(UI.hist.length>30)UI.hist.shift();backBtn()}
+const PLACE_NAME={'#today':'Today','#schedule':'Schedule','#patients':'Patients','#charts':'Charts','#billing':'Billing','#messages':'Messages','#waitlist':'Waitlist','#reports':'Reports','#setup':'Setup','#mysched':'My schedule'};
+function backLabel(){const cur=placeKey(place());const p=[...UI.hist].reverse().find(x=>placeKey(x)!==cur);if(!p)return'Back';if(p.dr)return p.dr[0]==='chart'?'Chart':p.dr[0]==='ptc'?'Charts list':'Appointment';if(p.h==='#patient'){if(location.hash==='#patient'&&p.pid===UI.pid)return({overview:'Overview',appts:'Appointments',charts:'Chart',billing:'Billing',insurance:'Insurance',forms:'Forms',messages:'Messages',files:'Files'})[p.ptab]||'Back';return PT(p.pid)?pname(PT(p.pid)):'Patient'}return PLACE_NAME[p.h]||'Back'}
+// a Back button in the open panel when the step before it was another panel
+function backBtn(){const vb=$('#view [data-act="navBack"]');if(vb&&UI.hist.length)vb.textContent='‹ '+backLabel();const h=$('#drawer.on .dh');if(!h)return;const old=h.querySelector('[data-act="navBack"]');if(old)old.remove();
+  const p=UI.hist[UI.hist.length-1];if(p&&p.dr)h.insertAdjacentHTML('afterbegin',`<button class="btn s" data-act="navBack" style="margin-right:8px">‹ ${esc(backLabel())}</button>`)}
+function reopenDrawer(d){if(!d)return;if(d[0]==='chart'){const c=D.charts.find(x=>x.id===d[1]);if(c)chartEditor(c)}else if(d[0]==='appt'&&AP(d[1]))openAppt(d[1]);else if(d[0]==='ptc')ACT.ptCharts({dataset:{p:d[1]}});backBtn()}
+ACT.navBack=()=>{const cur=placeKey(place());let p=UI.hist.pop();while(p&&placeKey(p)===cur)p=UI.hist.pop();if(!p)return ACT.go({dataset:{r:'patients'}});
+  if(UI.chartC&&UI.drawer&&UI.drawer[0]==='chart'&&!UI.chartC.signed&&$('#chartForm')){readChart();const c=UI.chartC;if(chartFilled(c.f)){if(c._new){delete c._new;D.charts.push(c)}save();toast('Draft saved')}}
+  UI.pid=p.pid;UI.ptab=p.ptab;UI.ctab=p.ctab;
+  if(location.hash!==p.h){UI.afterNav=p.dr;location.hash=p.h.slice(1)}else{if(drawerOpen())ACT.closeDrawer();render();reopenDrawer(p.dr)}window.scrollTo(0,0)};
 setInterval(()=>{const n=ymd(new Date());if(n!==TODAY){TODAY=n}if(UI.route==='schedule'&&!drawerOpen()&&document.activeElement.tagName!=='INPUT'){const g=$('#schedGrid'),st=g&&g.scrollTop;render();if(g&&$('#schedGrid'))$('#schedGrid').scrollTop=st}},120000);
 SYNC.boot();

@@ -29,7 +29,7 @@ VIEW.patient=()=>{
   const p=PT(UI.pid);if(!p){location.hash='patients';return''}
   const tabs=[['overview','Overview'],['appts','Appointments'],can('chart')?['charts','Chart']:null,['billing','Billing'],['insurance','Insurance'],['forms','Forms'],['messages','Messages'],['files','Files']].filter(Boolean);
   const bal=ptBalance(p.id),nx=nextVisit(p.id);
-  return`<button class="btn s" data-act="go" data-r="patients">‹ Patients</button>
+  return`${UI.hist.length?`<button class="btn s" data-act="navBack">‹ ${esc(backLabel())}</button> `:''}<button class="btn s" data-act="go" data-r="patients">${UI.hist.length?'All patients':'‹ Patients'}</button>
   <div class="bar" style="margin-top:14px;align-items:flex-start">${av(pname(p),'#1f47c8')}<div class="grow"><h1>${esc(pname(p))}</h1>
    <p class="sub">${p.dob?age(p.dob)+' yrs · DOB '+fmtD(p.dob,{year:'numeric',month:'short',day:'numeric'})+' · ':''}${esc(p.phone)} · ${esc(p.email)}</p>
    <div class="chips" style="margin-top:6px">${p.alert?`<span class="tag t-bad">Alert: ${esc(p.alert)}</span>`:''}${p.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}${bal>0?`<span class="tag t-bad">Owes ${money(bal)}</span>`:''}${nx?`<span class="tag t-blue">Next: ${fmtD(nx.date)} ${fmtT(nx.start)}</span>`:'<span class="tag t-warn">No visit booked</span>'}</div></div>
@@ -74,7 +74,7 @@ function ptChartsHTML(pid){const waiting=unCharted().filter(a=>a.pid===pid),cs=D
    +(drafts.length?h('Drafts to finish',drafts.length)+`<div class="list">${drafts.map(one).join('')}</div>`:'')
    +h('Signed notes',signed.length)+(signed.length?`<div class="list">${signed.map(one).join('')}</div>`:'<div class="empty">No signed notes yet.</div>')}
 // from the Charts page: click a row to see that patient's charts; click the name for the patient file
-ACT.ptCharts=el=>{const pid=el.dataset.p,p=PT(pid);if(!p)return;if(!can('chart'))return;
+ACT.ptCharts=el=>{const pid=el.dataset.p,p=PT(pid);if(!p)return;if(!can('chart'))return;UI.drawer=['ptc',pid];
   drawer(`Charts · ${esc(pname(p))}`,`<div class="bar" style="margin:0"><span class="grow sub">${p.dob?'DOB '+esc(fmtD(p.dob,{year:'numeric',month:'short',day:'numeric'})):''}</span><button class="btn s" data-act="patient" data-p="${pid}">Open patient file</button></div>${ptChartsHTML(pid)}`,
    `<button class="btn" data-act="closeDrawer">Close</button>`,true)};
 // full read-only view of any chart, in a pop-up over the note you're writing
@@ -159,6 +159,7 @@ function chartEditor(c){
      ${(()=>{const others=D.charts.filter(x=>x.pid===c.pid&&x.id!==c.id).sort((x,y)=>chDate(y).localeCompare(chDate(x)));return others.length?`<h3>Previous charts (${others.length})</h3><div class="list" style="max-height:260px;overflow:auto">${others.map(x=>{const xa=AP(x.aid);return`<button type="button" class="item click" style="width:100%;text-align:left;padding:8px 10px" data-act="chartPeek" data-c="${x.id}"><div class="m"><b>${fmtD(chDate(x),{year:'numeric',month:'short',day:'numeric'})}</b> ${x.signed?'<span class="tag t-ok">Signed</span>':'<span class="tag t-warn">Draft</span>'}<small>${esc(xa?SV(xa.sid).name:TPL(x.tpl).name)} · ${esc(stName(x.by))}</small></div></button>`}).join('')}</div>`:''})()}
      ${(()=>{const r=D.responses.find(x=>x.pid===c.pid&&x.fid==='f1'&&x.status==='complete');return r?`<h3>From intake</h3><div class="note">${esc(r.a.q1||'')}<br>Pain ${esc(r.a.q4||'?')}/10 · ${esc(r.a.q5||'')}</div><button class="btn s" style="margin-top:6px" data-act="viewForms" data-p="${c.pid}">View full intake</button>`:''})()}</div></div>`,
    ro?`<button class="btn p" data-act="chartAddendum">Add addendum</button><button class="btn" data-act="chartPrint">Copy note text</button>`:`<button class="btn p" data-act="chartSave" data-sign="1">Sign and lock</button><button class="btn" data-act="chartSave" data-sign="0">Save draft</button>${a&&!a.inv?`<button class="btn" data-act="chartThenCheckout">Sign and check out</button>`:''}`,true);
+  if(window.backBtn)backBtn();
   $$('#chartForm textarea,#chartForm input').forEach(x=>x.addEventListener('focus',()=>UI.lastField=x));
   $$('#chartForm textarea').forEach(x=>{x.addEventListener('input',()=>growBox(x));growBox(x)});
 }

@@ -64,7 +64,8 @@ document.addEventListener('change',e=>{
   if(el.dataset.edit){const[col,id,field,type]=el.dataset.edit.split('|');const o=D[col].find(x=>x.id===id);if(!o)return;
     o[field]=type==='n'?Math.max(0,+el.value||0):type==='b'?el.checked:el.value;save();
     if(['name','color','access','bookable'].includes(field)&&col==='staff')UI.topDirty=true;
-    if(col==='staff'&&field==='bookable'||col==='products')render();else drawSide();return}
+    if(col==='staff'&&field==='name')$$(`[data-stname="${id}"]`).forEach(x=>x.textContent=o.name);
+    if(col==='staff'&&(field==='bookable'||field==='online')||col==='products')render();else drawSide();return}
   if(el.dataset.path){const[p,type]=el.dataset.path.split('|');setPath(D,p,type==='n'?Math.max(0,+el.value||0):type==='b'?el.checked:el.value);save();drawSide();return}
 });
 document.addEventListener('input',e=>{

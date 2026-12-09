@@ -12,7 +12,7 @@ var SYNC=(()=>{
 
   const stable=v=>{if(Array.isArray(v))return'['+v.map(stable).join(',')+']';if(v&&typeof v==='object')return'{'+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}';return JSON.stringify(v===undefined?null:v)};
   const writable=c=>D.role==='admin'||(!CONFIG.includes(c)&&(c!=='charts'||D.role==='practitioner'));
-  function settingsItems(){return[['clinic',D.clinic],['notif',D.notif],['phrases',{list:D.phrases}]]}
+  function settingsItems(){return[['clinic',D.clinic],['notif',D.notif],['phrases',{list:D.phrases}],['perms',D.perms]]}
 
   /* ---------- auth screens ---------- */
   const box=()=>$('#auth');
@@ -106,7 +106,7 @@ var SYNC=(()=>{
       D.audit=(data||[]).map(x=>({at:ymd(new Date(x.at))+' '+pad(new Date(x.at).getHours())+':'+pad(new Date(x.at).getMinutes()),who:x.who||'',what:x.what,pid:x.pid||''}))}
   }
   function put(coll,id,data){
-    if(coll==='settings'){if(id==='clinic')D.clinic={...emptyD().clinic,...data,policy:{...emptyD().clinic.policy,...(data.policy||{})}};if(id==='notif')D.notif=data;if(id==='phrases')D.phrases=data.list||[];if(id==='mail')D.mail=data;return}
+    if(coll==='settings'){if(id==='clinic')D.clinic={...emptyD().clinic,...data,policy:{...emptyD().clinic.policy,...(data.policy||{})}};if(id==='notif')D.notif=data;if(id==='phrases')D.phrases=data.list||[];if(id==='mail')D.mail=data;if(id==='perms')D.perms=data||{};return}
     if(!D[coll])return;
     const i=D[coll].findIndex(x=>idOf(coll,x)===id);if(i>=0)D[coll][i]=data;else D[coll].push(data);
   }

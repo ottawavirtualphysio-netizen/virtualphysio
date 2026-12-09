@@ -66,7 +66,7 @@ ACT.todayMine=(el)=>{UI.todayMine=el.dataset.v==='1';render()};
 function isFirstVisit(a){return !D.appts.some(x=>x.pid===a.pid&&apLive(x)&&x.status!=='noshow'&&(x.date+x.start)<(a.date+a.start))}
 function openGapsToday(){
   const out=[];
-  D.staff.filter(s=>s.bookable).forEach(s=>{const fs=freeSlots(s.id,TODAY,45,{step:30});fs.forEach(t=>{if(waitMatches(TODAY,t,45,s.id).length)out.push([s.id,t])})});
+  bookStaff().forEach(s=>{const fs=freeSlots(s.id,TODAY,45,{step:30});fs.forEach(t=>{if(waitMatches(TODAY,t,45,s.id).length)out.push([s.id,t])})});
   return out;
 }
 
@@ -84,7 +84,7 @@ function apIcons(a,st,i,ch){const L=[];
 function schedLegend(cols){const m=colorBy();let items=[];
   if(m==='service'){const ids=[...new Set(D.appts.filter(a=>cols.some(c=>c.date===a.date&&c.st.id===a.stid)).map(a=>a.sid))];const list=(ids.length?ids.map(SV):D.services).filter(Boolean);items=list.map(v=>[svColor(v),v.name])}
   else if(m==='payer')items=Object.values(PAYER).map(([n,c])=>[c,n]);
-  else items=D.staff.filter(s=>s.bookable).map(s=>[s.color,s.name]);
+  else items=bookStaff().map(s=>[s.color,s.name]);
   return`<div class="legend2"><div class="lg"><b>${m==='service'?'Treatments':m==='payer'?'Payer':'Therapists'}</b>${items.map(([c,n])=>`<span><i style="background:${esc(c)}"></i>${esc(n)}</span>`).join('')}</div>
    <div class="lg"><b>Status</b><span><i class="dot" style="background:#9aa5b5"></i>Booked</span><span><i class="dot" style="background:#2f9e44"></i>Arrived (green outline)</span><span><i class="dot" style="background:#5b6676"></i>Checked out (faded)</span><span><i class="dot" style="background:var(--coral)"></i>No-show</span></div>
    <div class="lg"><b>Icons</b>${[['video','Video'],['new','New patient'],['ins','Insurance'],['owing','Owing'],['note','Note'],['form','Intake not done'],['chart','Chart needed']].map(([k,t])=>`<span><svg class="lgi" viewBox="0 0 20 20" aria-hidden="true">${IC[k]}</svg>${t}</span>`).join('')}</div>
@@ -115,10 +115,10 @@ ACT.gapWait=el=>{const{s,t,m}=el.dataset;waitlistOffer(TODAY,t,s,+m,'')};
 /* ---------- Schedule ---------- */
 VIEW.schedule=()=>{
   const S=UI.sched,isDay=S.view==='day';
-  const staff=D.staff.filter(s=>s.bookable&&(S.staff==='all'||S.staff===s.id));
+  const vis=bookStaff();let staff=vis.filter(s=>S.staff==='all'||S.staff===s.id);if(!staff.length)staff=vis;
   let cols;
   if(isDay)cols=staff.map(s=>({key:s.id,date:S.date,st:s,title:esc(s.name),sub:(()=>{const sh=s.shifts[dow(S.date)];return s.off.includes(S.date)?'Time off':sh?fmtT(sh.s)+'–'+fmtT(sh.e):'Not working'})()}));
-  else{const st=ST(S.wstaff)||staff[0],start=addDays(S.date,-((dow(S.date)+6)%7));cols=[0,1,2,3,4,5,6].map(i=>{const d=addDays(start,i);return{key:d,date:d,st,title:fmtD(d,{weekday:'short',day:'numeric'}),sub:st.shifts[dow(d)]&&!st.off.includes(d)?fmtT(st.shifts[dow(d)].s)+'–'+fmtT(st.shifts[dow(d)].e):'Off',today:d===TODAY}})}
+  else{const st=vis.find(x=>x.id===S.wstaff)||vis.find(x=>x.id===D.me)||staff[0],start=addDays(S.date,-((dow(S.date)+6)%7));cols=[0,1,2,3,4,5,6].map(i=>{const d=addDays(start,i);return{key:d,date:d,st,title:fmtD(d,{weekday:'short',day:'numeric'}),sub:st.shifts[dow(d)]&&!st.off.includes(d)?fmtT(st.shifts[dow(d)].s)+'–'+fmtT(st.shifts[dow(d)].e):'Off',today:d===TODAY}})}
   const[lo,hi]=schedRange(cols);UI.schedLo=lo;
   const PX=1.25,H=(hi-lo)*PX,y=m=>(m-lo)*PX;
   let times='',lines='';for(let m=lo+60;m<hi;m+=60){times+=`<div style="top:${y(m)}px">${fmtT(toT(m))}</div>`;lines+=`<div class="hl" style="top:${y(m)}px"></div><div class="hl half" style="top:${y(m-30)}px"></div>`}
@@ -146,7 +146,7 @@ VIEW.schedule=()=>{
    <input type="date" value="${S.date}" data-act="schedJump" style="width:auto">
    <div class="seg"><button class="${isDay?'on':''}" data-act="schedView" data-v="day">Day</button><button class="${isDay?'':'on'}" data-act="schedView" data-v="week">Week</button></div>
    <span class="grow"></span>
-   <div class="chips">${isDay?`<button class="chip ${S.staff==='all'?'on':''}" data-act="schedStaff" data-s="all">Everyone</button>`:''}${D.staff.filter(s=>s.bookable).map(s=>`<button class="chip ${(isDay?S.staff===s.id:cols[0].st.id===s.id)?'on':''}" data-act="schedStaff" data-s="${s.id}"><span class="dot" style="background:${esc(s.color)}"></span>${esc(s.name.replace(/^Sample:\s*/,''))}</button>`).join('')}</div></div>
+   <div class="chips">${vis.length<2?'':isDay?`<button class="chip ${S.staff==='all'?'on':''}" data-act="schedStaff" data-s="all">Everyone</button>`:''}${vis.length<2?'':vis.map(s=>`<button class="chip ${(isDay?S.staff===s.id:cols[0].st.id===s.id)?'on':''}" data-act="schedStaff" data-s="${s.id}"><span class="dot" style="background:${esc(s.color)}"></span>${esc(s.name.replace(/^Sample:\s*/,''))}</button>`).join('')}</div></div>
   <div class="sched" id="schedGrid" style="grid-template-columns:62px repeat(${cols.length},minmax(${isDay?170:120}px,1fr))">
    <div class="hd" style="border-left:0;left:0;z-index:4"></div>${cols.map(c=>`<div class="hd ${c.today?'today':''}">${isDay?`<span class="dot" style="background:${esc(c.st.color)}"></span> `:''}${c.title}<small>${esc(c.sub)}</small>${waitChips(c.date,c.st.id)}</div>`).join('')}
    <div class="times" style="height:${H}px">${times}</div>${body}</div>
@@ -232,7 +232,7 @@ ACT.book=el=>bookDrawer({stid:el.dataset.s,date:el.dataset.d||UI.sched.date,star
 ACT.bookNext=el=>{const a=AP(el.dataset.a);bookDrawer({stid:a.stid,date:addDays(a.date>=TODAY?a.date:TODAY,7),start:a.start,pid:a.pid,sid:a.sid==='v1'?'v2':a.sid,mode:a.mode})};
 ACT.reschedule=el=>{const a=AP(el.dataset.a);bookDrawer({stid:a.stid,date:a.date,start:a.start,pid:a.pid,sid:a.sid,mode:a.mode,resched:a.id})};
 function bookDrawer(o){
-  UI.bk={kind:o.kind||'appt',bs:o.bs||'',be:o.be||'',reason:'Break',all:false,stid:o.stid||D.staff.find(s=>s.bookable).id,date:o.date||TODAY,start:o.start||'',pid:o.pid||'',sid:o.sid||'',mode:o.mode||'',resched:o.resched||'',newPt:false,rep:'none',repN:6};
+  UI.bk={kind:o.kind||'appt',bs:o.bs||'',be:o.be||'',reason:'Break',all:false,stid:o.stid||(bookStaff().find(s=>s.id===D.me)||bookStaff()[0]||D.staff.find(s=>s.bookable)).id,date:o.date||TODAY,start:o.start||'',pid:o.pid||'',sid:o.sid||'',mode:o.mode||'',resched:o.resched||'',newPt:false,rep:'none',repN:6};
   const B=UI.bk;if(!B.sid||!SV(B.sid).staff.includes(B.stid))B.sid=(D.services.find(v=>v.staff.includes(B.stid))||D.services[0]).id;
   if(!B.mode||!SV(B.sid).modes.includes(B.mode))B.mode=SV(B.sid).modes[0];
   drawBook();
@@ -397,7 +397,7 @@ function blockRange(b){const sh=(ST(b.stid)||{shifts:{}}).shifts[dow(b.date)];re
 function blockClash(stid,date,s,e,ignore){const a=toMin(s),z=toMin(e);return blocksFor(stid,date).find(b=>b.id!==ignore&&(()=>{const[x,y]=blockRange(b);return a<y&&z>x})())}
 function kindSeg(){const k=UI.bk.kind;return`<div class="seg" style="margin-bottom:6px"><button class="${k==='appt'?'on':''}" data-act="bkKind" data-v="appt">Appointment</button><button class="${k==='block'?'on':''}" data-act="bkKind" data-v="block">Block time</button></div>`}
 ACT.bkKind=el=>{UI.bk.kind=el.dataset.v;drawBook()};
-ACT.blockTime=()=>bookDrawer({kind:'block',stid:(D.staff.find(s=>s.id===D.me&&s.bookable)||D.staff.find(s=>s.bookable)).id,date:UI.sched.date});
+ACT.blockTime=()=>bookDrawer({kind:'block',stid:(bookStaff().find(s=>s.id===D.me)||bookStaff()[0]||D.staff.find(s=>s.bookable)).id,date:UI.sched.date});
 function drawBlock(){
   const B=UI.bk,ed=B.editId?D.blocks.find(x=>x.id===B.editId):null;
   if(!B.bs){B.bs=B.start||'12:00';B.be=toT(Math.min(toMin(B.bs)+60,23*60+45))}

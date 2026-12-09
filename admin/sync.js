@@ -4,7 +4,7 @@ var SYNC=(()=>{
   const START_HASH=location.hash;
   const linkType=(START_HASH.match(/type=(invite|recovery|signup|magiclink)/)||[])[1]||'';
   const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'}});
-  const COLLS=['staff','rooms','services','templates','forms','packages','products','patients','policies','appts','charts','invoices','ppk','gift','waitlist','messages','tasks','outbox','responses','reviews','blocks'];
+  const COLLS=['staff','rooms','services','templates','forms','packages','products','patients','policies','appts','charts','invoices','ppk','gift','waitlist','messages','tasks','outbox','responses','reviews','blocks','presets'];
   const CONFIG=['settings','staff','rooms','services','templates','forms','packages'];
   const idOf=(c,x)=>c==='gift'?x.code:x.id;
   const snap=new Map();
@@ -118,7 +118,7 @@ var SYNC=(()=>{
     const ups=[],dels=[],seen=new Set();
     if(D.role==='admin')settingsItems().forEach(([id,obj])=>{const k='settings|'+id,s=stable(obj);seen.add(k);if(snap.get(k)!==s)ups.push({coll:'settings',id,data:obj,_s:s})});
     COLLS.filter(writable).forEach(c=>D[c].forEach(x=>{const id=idOf(c,x);if(!id)return;const k=c+'|'+id,s=stable(x);seen.add(k);if(snap.get(k)!==s)ups.push({coll:c,id,data:JSON.parse(s),_s:s})}));
-    for(const k of snap.keys()){const[c,id]=k.split('|');if(!seen.has(k)&&(c==='settings'?D.role==='admin':writable(c))&&!['charts','invoices','patients','settings'].includes(c))dels.push([c,id])}
+    for(const k of snap.keys()){const[c,id]=k.split('|');if(!seen.has(k)&&(c==='settings'?D.role==='admin':COLLS.includes(c)&&writable(c))&&!['charts','invoices','patients','settings'].includes(c))dels.push([c,id])}
     try{
       for(let i=0;i<ups.length;i+=200){const part=ups.slice(i,i+200);
         const{error}=await sb.from('records').upsert(part.map(({coll,id,data})=>({coll,id,data})));if(error)throw error;

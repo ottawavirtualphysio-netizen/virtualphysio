@@ -142,8 +142,33 @@ function chartPatient(p,c){if(!p)return'';
 // chart boxes grow with each line up to 10 lines, then scroll
 function growBox(t){const cs=getComputedStyle(t),lh=parseFloat(cs.lineHeight)||22,pad=parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom)+parseFloat(cs.borderTopWidth)+parseFloat(cs.borderBottomWidth);
   const max=lh*10+pad;t.style.height='auto';const h=t.scrollHeight+parseFloat(cs.borderTopWidth)+parseFloat(cs.borderBottomWidth);t.style.height=Math.min(Math.max(h,parseFloat(cs.minHeight)||0),max)+'px';t.style.overflowY=h>max?'auto':'hidden'}
+// saved prefills: a note filled in once and saved under a name, then chosen again to fill the same entries
+const hasVal=v=>Array.isArray(v)?v.length>0:String(v??'').trim()!=='';
+const chartFilled=f=>Object.values(f||{}).some(hasVal);
+function chartTools(c,prev){
+  const pre=D.presets.filter(x=>x.tpl===c.tpl).sort((a,b)=>a.name.localeCompare(b.name)),cur=D.presets.find(x=>x.id===UI.chartPre);
+  return`<div class="bar chtools">${!chartFilled(c.f)?`<label for="chTpl" style="margin:0">Template</label><select id="chTpl" data-act="chartTpl" style="width:auto">${D.templates.map(x=>`<option value="${x.id}" ${x.id===c.tpl?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:''}
+    ${pre.length?`<label for="chPre" style="margin:0">Prefill</label><select id="chPre" data-act="prefill" style="width:auto"><option value="">Choose a saved prefill…</option>${pre.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>`:''}
+    <button class="btn s" data-act="presetAsk">Save as prefill</button>
+    ${prev&&prev.tpl===c.tpl?`<button class="btn s" data-act="chartCopy" data-c="${prev.id}">Copy forward from ${fmtD((AP(prev.aid)||{date:prev.signedAt}).date)}</button>`:''}</div>
+   ${UI.chartUndo&&cur?`<div class="note bar" style="margin:0 0 8px">Filled from "${esc(cur.name)}". <button class="link" data-act="prefillUndo">Undo</button><span class="grow"></span><button class="link" data-act="presetDel" data-id="${cur.id}" style="color:var(--coral)">Delete this prefill</button></div>`:''}
+   ${UI.presetAsk?`<div class="note" style="margin:0 0 8px"><label for="psName" style="margin-top:0">Save what's filled in now as a prefill for "${esc(TPL(c.tpl).name)}"</label><div class="bar" style="margin:6px 0 0"><input id="psName" class="grow" style="width:auto;flex:1" placeholder="e.g. Low back pain, lifting injury" maxlength="60" value="${esc(cur?cur.name:'')}"><button class="btn p" data-act="presetSave">Save</button><button class="btn" data-act="presetCancel">Cancel</button></div><p class="hint" style="margin:6px 0 0">Everyone on the team can use it. Saving with the same name replaces the old one.</p></div>`:''}`}
+ACT.prefill=el=>{const pr=D.presets.find(x=>x.id===el.value);if(!pr)return;const c=UI.chartC;readChart();
+  UI.chartUndo=JSON.parse(JSON.stringify(c.f));UI.chartPre=pr.id;UI.presetAsk=false;
+  Object.entries(pr.f).forEach(([k,v])=>{if(hasVal(v))c.f[k]=JSON.parse(JSON.stringify(v))});
+  chartEditor(c);toast('Filled from "'+pr.name+'". Edit anything that is different today.')};
+ACT.prefillUndo=()=>{const c=UI.chartC;if(!UI.chartUndo)return;c.f=UI.chartUndo;UI.chartUndo=null;chartEditor(c)};
+ACT.presetAsk=()=>{readChart();if(!chartFilled(UI.chartC.f))return toast('Fill in the entries you want to save first');UI.presetAsk=true;chartEditor(UI.chartC);const i=$('#psName');if(i)i.focus()};
+ACT.presetCancel=()=>{readChart();UI.presetAsk=false;chartEditor(UI.chartC)};
+ACT.presetSave=()=>{const name=($('#psName').value||'').trim();if(!name)return toast('Give the prefill a name');const c=UI.chartC;readChart();
+  const f={};Object.entries(c.f).forEach(([k,v])=>{if(hasVal(v))f[k]=v});
+  let x=D.presets.find(p=>p.tpl===c.tpl&&p.name.toLowerCase()===name.toLowerCase());
+  if(x)Object.assign(x,{name,f,by:D.me,at:nowStamp()});else{x={id:uid(),tpl:c.tpl,name,f,by:D.me,at:nowStamp()};D.presets.push(x)}
+  UI.presetAsk=false;UI.chartPre=x.id;save();chartEditor(c);toast('Prefill "'+name+'" saved')};
+ACT.presetDel=el=>{const x=D.presets.find(p=>p.id===el.dataset.id);if(!x)return;readChart();D.presets=D.presets.filter(p=>p!==x);UI.chartPre=null;UI.chartUndo=null;save();chartEditor(UI.chartC);toast('Prefill "'+x.name+'" deleted')};
 function chartEditor(c){
   if(!can('chart'))return toast('Your role cannot open chart notes');
+  if(!UI.chartC||UI.chartC.id!==c.id){UI.chartUndo=null;UI.chartPre=null;UI.presetAsk=false}
   UI.chartC=c;UI.drawer=['chart',c.id];
   const p=PT(c.pid),a=AP(c.aid),t=TPL(c.tpl),ro=c.signed;
   const prev=D.charts.filter(x=>x.pid===c.pid&&x.id!==c.id&&x.signed).sort((x,y)=>((AP(y.aid)||{}).date||y.signedAt).localeCompare((AP(x.aid)||{}).date||x.signedAt))[0];
@@ -157,7 +182,7 @@ function chartEditor(c){
   drawer(`Chart · ${esc(pname(p))}`,`
    ${chartPatient(p,c)}
    <p class="sub">${a?esc(SV(a.sid).name)+' · '+fmtDL(a.date)+' '+fmtT(a.start):'Chart entry without an appointment'} · ${esc(stName(c.by))}${c.signed?'':' · <span class="tag t-warn">Draft</span>'}</p>
-   ${!ro&&!Object.keys(c.f).length?`<div class="bar"><label for="chTpl" style="margin:0">Template</label><select id="chTpl" data-act="chartTpl" style="width:auto">${D.templates.map(x=>`<option value="${x.id}" ${x.id===c.tpl?'selected':''}>${esc(x.name)}</option>`).join('')}</select>${prev&&prev.tpl===c.tpl?`<button class="btn s" data-act="chartCopy" data-c="${prev.id}">Copy forward from ${fmtD((AP(prev.aid)||{date:prev.signedAt}).date)}</button>`:''}</div>`:''}
+   ${ro?'':chartTools(c,prev)}
    ${ro?`<div class="note">Signed and locked ${fmtD(c.signedAt)} by ${esc(stName(c.by))}. Changes are added as a dated addendum so the original stays intact.</div>`:''}
    <div class="chartgrid" style="margin-top:8px"><div id="chartForm">${t.fields.map(f=>`<label>${esc(f.l)}</label>${field(f)}`).join('')}
     ${c.add.map(x=>`<div class="note" style="margin-top:12px"><b>Addendum ${esc(x.at)} · ${esc(x.by)}</b><br>${esc(x.text)}</div>`).join('')}
@@ -180,7 +205,7 @@ function readChart(){const c=UI.chartC,f={};
   $$('#chartForm [data-f]').forEach(x=>f[x.dataset.f]=x.value);
   TPL(c.tpl).fields.forEach(fd=>{if(fd.t==='yesno'){const r=$(`#chartForm input[name="f_${fd.k}"]:checked`);f[fd.k]=r?r.value:''}if(fd.t==='checks')f[fd.k]=$$(`#chartForm [data-fc="${fd.k}"]:checked`).map(x=>x.value)});
   c.f=f;}
-ACT.chartSave=el=>{const c=UI.chartC;readChart();
+ACT.chartSave=el=>{const c=UI.chartC;readChart();UI.chartUndo=null;UI.presetAsk=false;
   if(el.dataset.sign==='1'){c.signed=true;c.signedAt=TODAY;c.by=c.by||D.me}
   if(c._new){delete c._new;D.charts.push(c)}
   audit(el.dataset.sign==='1'?'Signed chart note':'Saved chart draft',c.pid);save();

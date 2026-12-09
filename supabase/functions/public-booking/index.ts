@@ -51,6 +51,19 @@ async function linkFor(aid: string) {
   await db.from('appt_links').upsert({ aid, token });
   return token;
 }
+// forms to fill online: a secret link per patient (sent by email) or a signed-in session
+async function formLinkOk(pid: string, t: string) {
+  if (!pid || !t || t.length < 20) return false;
+  const { data } = await db.from('form_links').select('token').eq('pid', pid).maybeSingle();
+  return !!data && data.token === t;
+}
+async function pendingForms(pid: string, cfg: Any) {
+  const { data } = await db.from('records').select('data').eq('coll', 'responses').eq('data->>pid', pid);
+  return (data || []).map((r) => r.data as Any).filter((r) => r.status === 'sent').map((r) => {
+    const f = (cfg.forms || []).find((x: Any) => x.id === r.fid);
+    return f ? { rid: r.id, fid: f.id, name: f.name, qs: f.qs || [], consent: f.consent || '' } : null;
+  }).filter(Boolean);
+}
 async function apptByLink(aid: string, t: string) {
   aid = clip(aid, 40); t = clip(t, 80);
   if (!aid || !t) return null;
@@ -105,7 +118,8 @@ async function accountFor(email: string, cfg: Any, n: Any) {
   const { data: po } = await db.from('records').select('data').eq('coll', 'policies').in('data->>pid', ids);
   const mask = (m: string) => { m = String(m || ''); return m.length > 4 ? '•••• ' + m.slice(-4) : m; };
   const ins = (pid: string) => (po || []).map((r) => r.data as Any).filter((x) => x.pid === pid && !x.removed).map((x) => ({ id: x.id, insurer: x.insurer, member: mask(x.member), direct: !!x.direct }));
-  return { email, patients: pts.map((p) => ({ id: p.id, first: p.first, last: p.last, dob: p.dob || '', address: p.address || '', intake: done.has(p.id), ins: ins(p.id) })), visits, invoices };
+  const plist = await Promise.all(pts.map(async (p) => ({ id: p.id, first: p.first, last: p.last, dob: p.dob || '', address: p.address || '', intake: done.has(p.id), ins: ins(p.id), forms: (await pendingForms(p.id, cfg)).length })));
+  return { email, patients: plist, visits, invoices };
 }
 // returning-patient facts for the booking rules: earlier visits, last attended visit
 async function history(pid: string) {
@@ -231,6 +245,15 @@ Deno.serve(async (req) => {
       // signed-in patient (account) and "Book again" links
       let me: Any = null, again: Any = null;
       if (q.get('s') && cfg.pol.accounts === true) { const em = await sessionEmail(q.get('s') || ''); me = em ? await accountFor(em, cfg, n) : { expired: true }; }
+      let forms: Any = null;
+      if (q.get('forms')) {
+        const pid = clip(q.get('forms'), 40);
+        if (!(await formLinkOk(pid, clip(q.get('ft'), 80)))) forms = { invalid: true };
+        else { const { data: pr } = await db.from('records').select('data').eq('coll', 'patients').eq('id', pid).maybeSingle(); forms = { pid, first: pr?.data?.pref || pr?.data?.first || '', items: await pendingForms(pid, cfg) }; }
+      } else if (q.get('fp') && me && !me.expired) {
+        const pp = me.patients.find((x: Any) => x.id === q.get('fp'));
+        if (pp) forms = { pid: pp.id, first: pp.first, items: await pendingForms(pp.id, cfg) };
+      }
       if (q.get('again')) {
         const a = await apptByLink(q.get('again') || '', q.get('t') || '');
         if (!a) again = { invalid: true };
@@ -242,7 +265,7 @@ Deno.serve(async (req) => {
         }
       }
       return out({
-        me, again,
+        me, again, forms,
         manage,
         clinic: { name: cfg.clinic.name, tagline: cfg.clinic.tagline, address: cfg.clinic.address, phone: cfg.clinic.phone, color: cfg.clinic.color },
         policy: { leadHrs: cfg.pol.leadHrs, maxDays: cfg.pol.maxDays, slotStep: cfg.pol.slotStep, text: cfg.pol.text, newPatientsOnline: cfg.pol.newPatientsOnline, cancelHrs: cfg.pol.cancelHrs, showPrices: cfg.pol.showPrices === true, selfManage: cfg.pol.selfManage === true, accounts: cfg.pol.accounts === true, reassessMonths: Number(cfg.pol.reassessMonths ?? 6) },
@@ -283,6 +306,24 @@ Deno.serve(async (req) => {
         await db.from('records').insert({ coll: 'outbox', id: o.id, data: o });
       }
       return out({ ok: true });
+    }
+    if (b.action === 'form') {
+      let pid = '';
+      if (b.forms && b.ft) { if (await formLinkOk(clip(b.forms, 40), clip(b.ft, 80))) pid = clip(b.forms, 40); }
+      else if (b.s && cfg.pol.accounts === true) { const em = await sessionEmail(clip(b.s, 100)), pts = em ? await patientsByEmail(em) : []; const p = pts.find((x) => x.id === clip(b.pid, 40)); if (p) pid = p.id; }
+      if (!pid) return out({ error: 'This form link has expired. Please contact us and we\'ll send a new one.' }, 401);
+      const list = await pendingForms(pid, cfg), it: Any = list.find((x: Any) => x.rid === clip(b.rid, 40));
+      if (!it) return out({ error: 'This form was already completed.', forms: list }, 409);
+      const ans: Any = {};
+      for (const q of it.qs) ans[q.id] = clip(b.answers?.[q.id], 2000);
+      if (!Object.values(ans).some((x) => x)) return out({ error: 'Please answer at least the first question.' }, 400);
+      if (it.consent && !b.consent) return out({ error: 'Please tick the consent box to continue.' }, 400);
+      const { data: r0 } = await db.from('records').select('data').eq('coll', 'responses').eq('id', it.rid).maybeSingle();
+      const resp = { ...(r0?.data || {}), status: 'complete', done: n.date, via: 'online' };
+      delete resp.a;
+      await db.from('records').upsert([{ coll: 'responses', id: it.rid, data: resp }, { coll: 'answers', id: it.rid, data: { id: it.rid, rid: it.rid, pid, fid: it.fid, a: ans, at: n.date } }]);
+      await db.from('audit_log').insert({ who: 'Patient (online)', what: 'Completed ' + it.name + ' online', pid });
+      return out({ ok: true, forms: await pendingForms(pid, cfg) });
     }
     if (b.action === 'insurance') {
       if (cfg.pol.accounts !== true) return out({ error: 'Patient sign-in is not available.' }, 403);
@@ -386,7 +427,9 @@ Deno.serve(async (req) => {
       if (!mine.some((r) => r.status === 'complete' || r.status === 'sent')) { const r = { id: 'w' + uid(), pid: p.id, fid: 'f1', status: 'sent', sent: n.date, done: '' }; rows.push({ coll: 'responses', id: r.id, data: r }); }
     }
     const needling = cfg.forms.find((f: Any) => f.when === 'service:' + v.id);
-    if (needling) { const r = { id: 'w' + uid(), pid: p.id, fid: needling.id, status: 'sent', sent: n.date, done: '' }; rows.push({ coll: 'responses', id: r.id, data: r }); }
+    let haveNeedling = false;
+    if (needling && !isNew) { const { data: rs } = await db.from('records').select('data').eq('coll', 'responses').eq('data->>pid', p.id); haveNeedling = (rs || []).some((r: Any) => r.data.fid === needling.id && (r.data.status === 'complete' || r.data.status === 'sent')); }
+    if (needling && !haveNeedling) { const r = { id: 'w' + uid(), pid: p.id, fid: needling.id, status: 'sent', sent: n.date, done: '' }; rows.push({ coll: 'responses', id: r.id, data: r }); }
     const insurer = clip(b.insurer, 80);
     if (insurer) {
       const { data: cur } = isNew ? { data: [] } : await db.from('records').select('data').eq('coll', 'policies').eq('data->>pid', p.id);
@@ -395,6 +438,12 @@ Deno.serve(async (req) => {
     const task = { id: 'w' + uid(), text: `New online booking: ${first} ${lastName}, ${v.name} on ${date} at ${start}${isNew ? ' (new patient)' : ''}`, due: n.date, who: s.id, done: false, pid: p.id };
     rows.push({ coll: 'tasks', id: task.id, data: task });
     const notif = cfg.notif || {};
+    // forms still to fill in go out by email with a secure link (added by the mail sender)
+    if (rows.some((r) => r.coll === 'responses' && r.data.status === 'sent') && (notif.intake?.on !== false)) {
+      const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: p.id, kind: 'Intake form', subject: 'Please complete your intake form', status: 'queued', via: 'online',
+        body: `Hi ${p.pref || first}, please complete your intake form before your visit on ${new Date(date + 'T12:00:00Z').toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' })}. It takes about 5 minutes and helps your therapist prepare.` };
+      rows.push({ coll: 'outbox', id: o.id, data: o });
+    }
     const fmtD = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
     const fmtT = (t: string) => { let [h, m] = t.split(':').map(Number); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + ':' + pad(m) + ' ' + ap; };
     // staff emails: time and visit type only, never the patient's name or health details

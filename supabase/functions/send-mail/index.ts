@@ -210,6 +210,18 @@ Deno.serve(async (req) => {
       let extra = token ? `\n\nChange or cancel: https://${String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '')}/book/?manage=${ap.id}.${token}` : '';
       const site = String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '');
       if (m.kind === 'Sign-in link' && m.link) { card = btnCard(clinic, m.link, 'Sign in', 'This link works once and expires in 15 minutes.'); extra = '\n\nSign in: ' + m.link; }
+      // intake forms: a secure link straight to the patient's own forms (replaces the plain booking-page link in the text)
+      let body = String(m.body || '');
+      if (!m.toStaff && ['Intake form', 'Intake reminder'].includes(m.kind) && m.to) {
+        const { data: fl } = await db.from('form_links').select('token').eq('pid', m.to).maybeSingle();
+        let ft = fl?.token || '';
+        if (!ft) { ft = Array.from(crypto.getRandomValues(new Uint8Array(18)), (x) => x.toString(16).padStart(2, '0')).join(''); await db.from('form_links').upsert({ pid: m.to, token: ft }); }
+        const href = `https://${site}/book/?forms=${encodeURIComponent(m.to)}.${ft}`;
+        const esc = site.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        body = body.replace(new RegExp('(https?://)?(www\\.)?' + esc + '/book/?(?![\\w?#=])', 'g'), '').replace(/\s+([.,])/g, '$1').replace(/\s*:\s*(?=\n|$)/g, '.').replace(/\.\.+/g, '.').trim();
+        card += btnCard(clinic, href, 'Fill in my form', 'Takes about 5 minutes. Your answers go only to your therapist.');
+        extra += '\n\nFill in your form: ' + href;
+      }
       // "Book again": after a visit (receipt), when it's time to come back, or after a missed visit
       if (!m.toStaff && ['Receipt', 'Return visit reminder', 'Missed visit'].includes(m.kind) && m.aid) {
         let ag = apptById.get(m.aid);
@@ -223,7 +235,7 @@ Deno.serve(async (req) => {
           extra += '\n\nBook your next visit: ' + href;
         }
       }
-      await mailer.sendMail({ from, to: toEmail, replyTo: GMAIL_USER, subject: m.subject || SUBJECT[m.kind] || `${m.kind} from ${clinic.name || 'Virtual Physio'}`, text: m.body + extra, html: htmlMail(clinic, m.body, !!m.toStaff, card), attachments: att });
+      await mailer.sendMail({ from, to: toEmail, replyTo: GMAIL_USER, subject: m.subject || SUBJECT[m.kind] || `${m.kind} from ${clinic.name || 'Virtual Physio'}`, text: (m.body ? body : '') + extra, html: htmlMail(clinic, body, !!m.toStaff, card), attachments: att });
       m.status = 'sent'; m.sentAt = now().stamp; m.toEmail = toEmail; delete m.note;
       if (m.att) m.att = { name: m.att.name }; // keep the record small once sent
       sent++;

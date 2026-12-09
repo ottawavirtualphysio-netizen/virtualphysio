@@ -166,16 +166,16 @@ const money=n=>'$'+Number(n).toFixed(2);
 const showPrice=v=>!!(C&&C.policy&&C.policy.showPrices)&&+v.price>0;
 const initials=n=>String(n||'?').split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase();
 const MODE={virtual:['Video visit','From home, on your phone or computer'],'in-home':['Home visit','Your physiotherapist comes to you'],'in-person':['In clinic','At the clinic']};
-let C=null,B={},V={cat:'',staff:''},err='',busyNow=false,typed=null,M=null,AG=null,SI=null,A={};
+let C=null,B={},V={cat:'',staff:''},err='',busyNow=false,typed=null,M=null,AG=null,SI=null,A={},FM=null;
 // signed-in patient session (kept in this browser), "Book again" link, and emailed sign-in code
 const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
 let S=store.get('vp_s')||'';
-const apiUrl=()=>{const q=[];if(M&&M.t)q.push('manage='+encodeURIComponent(M.aid),'t='+encodeURIComponent(M.t));if(S)q.push('s='+encodeURIComponent(S));if(AG)q.push('again='+encodeURIComponent(AG.aid),'t='+encodeURIComponent(AG.t));return API+(q.length?'?'+q.join('&'):'')};
+const apiUrl=()=>{const q=[];if(M&&M.t)q.push('manage='+encodeURIComponent(M.aid),'t='+encodeURIComponent(M.t));if(S)q.push('s='+encodeURIComponent(S));if(AG)q.push('again='+encodeURIComponent(AG.aid),'t='+encodeURIComponent(AG.t));if(FM)q.push('forms='+encodeURIComponent(FM.pid),'ft='+encodeURIComponent(FM.t));else if(S&&V.fpid)q.push('fp='+encodeURIComponent(V.fpid));return API+(q.length?'?'+q.join('&'):'')};
 // links from emails: /book?signin=… (new) or /book#signin=… (older emails); same for again= and manage=
 function parseLinks(){const parts=[decodeURIComponent(location.hash.slice(1))].concat(location.search.slice(1).split('&').map(x=>decodeURIComponent(x)));let hit=false;
   for(const h of parts){let m=h.match(/^manage=([^.]+)\.(.+)$/);if(m){M={aid:m[1],t:m[2],view:'home'};hit=true}
-    m=h.match(/^again=([^.]+)\.(.+)$/);if(m){AG={aid:m[1],t:m[2]};hit=true}m=h.match(/^signin=(.+)$/);if(m){SI=m[1];hit=true}if(h==='account')V={cat:'',staff:'',acct:true}}
-  if(location.search&&hit)history.replaceState(null,'',location.pathname+location.hash);return hit}
+    m=h.match(/^again=([^.]+)\.(.+)$/);if(m){AG={aid:m[1],t:m[2]};hit=true}m=h.match(/^signin=(.+)$/);if(m){SI=m[1];hit=true}m=h.match(/^forms=([^.]+)\.(.+)$/);if(m){FM={pid:m[1],t:m[2]};hit=true}if(h==='account')V={cat:'',staff:'',acct:true}}
+  if(location.search&&hit)history.replaceState(null,'',location.pathname+(FM?'#forms='+FM.pid+'.'+FM.t:location.hash));return hit}
 parseLinks();
 const me=()=>C&&C.me&&!C.me.expired&&C.me.email?C.me:null;
 const post=async body=>{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify(body)});let j={};try{j=await r.json()}catch(e){}return{r,j}};
@@ -244,6 +244,26 @@ function assessFor(sid){const v=C.services.find(x=>x.id===sid);return C.services
 function againStart(){const g=C.again;history.replaceState(null,'',location.pathname);
   if(g.sid&&C.services.some(x=>x.id===g.sid)&&fits(C.services.find(x=>x.id===g.sid))){pick(g.sid,g.stid||undefined);B.autoWho=true;const v=svc();if(v&&g.mode&&v.modes.includes(g.mode))B.mode=g.mode}
   else B={}}
+/* ---------- forms to fill in (from the email link, or from the account) ---------- */
+function formsView(){const F=C.forms,wrap=h=>`<h1>Your forms</h1><div class="panel mpanel">${V.fpid?'<button class="btn s" data-a="formsBack" style="margin-bottom:12px">‹ My account</button>':''}${h}${help()}</div>`;
+  if(!F||F.invalid)return wrap(`<h2>This link has expired</h2><p class="desc">Please contact us and we'll send you a new one.</p>`);
+  if(!F.items.length)return wrap(`<div class="done" style="text-align:center"><div class="tick">✓</div><h2>${A.formDone?'Thank you'+(F.first?', '+esc(F.first):'')+'!':'All done'}</h2><p class="desc" style="margin:0 auto 18px">${A.formDone?'Your therapist will review it before your visit.':'There are no forms waiting for you.'}</p>${V.fpid?'<button class="btn" data-a="formsBack">Back to my account</button>':'<button class="btn" data-a="home">Book an appointment</button>'}</div>`);
+  const f=F.items[0],n=F.items.length;
+  return wrap(`<p class="desc" style="margin:0 0 4px">${F.first?'Hi '+esc(F.first)+'. ':''}${n>1?`Form 1 of ${n}. `:''}Your answers go only to your therapist.</p><h2 style="margin-top:6px">${esc(f.name)}</h2>
+   <form id="ff" novalidate>${f.qs.map(q=>`<label for="q_${esc(q.id)}">${esc(q.q)}</label>${qInput(q)}`).join('')}
+   ${f.consent?`<label class="chk" style="margin-top:18px"><input type="checkbox" id="fC"> <span>${esc(f.consent)}</span></label>`:''}
+   ${err?`<div class="err" role="alert">${esc(err)}</div>`:''}
+   <div style="margin-top:18px;max-width:420px"><button class="btn p big" type="submit" ${busyNow?'disabled':''}>${busyNow?'Saving…':n>1?'Save and continue':'Submit'}</button></div></form>`)}
+document.addEventListener('submit',async e=>{if(e.target.id!=='ff')return;e.preventDefault();const F=C.forms,f=F&&F.items[0];if(!f)return;
+  const keep={};document.querySelectorAll('#ff input,#ff select,#ff textarea').forEach(x=>keep[x.id]=x.type==='checkbox'?x.checked:x.value);
+  const answers={};f.qs.forEach(q=>{const x=document.getElementById('q_'+q.id);answers[q.id]=x?x.value.trim():''});
+  if(!Object.values(answers).some(Boolean)){err='Please answer at least the first question.';render();return restore(keep)}
+  if(f.consent&&!$('#fC').checked){err='Please tick the consent box to continue.';render();return restore(keep)}
+  busyNow=true;err='';render();restore(keep);
+  try{const{r,j}=await post({action:'form',rid:f.rid,answers,consent:true,...(FM?{forms:FM.pid,ft:FM.t}:{s:S,pid:V.fpid})});busyNow=false;
+    if(j.forms)F.items=j.forms;if(!r.ok){err=j.error||'Something went wrong. Please try again.';render();if(r.status!==409)restore(keep);return}
+    A.formDone=true;err='';render();window.scrollTo({top:0,behavior:'smooth'})}
+  catch(x){busyNow=false;err='We couldn’t reach us. Check your connection and try again.';render();restore(keep)}});
 /* ---------- patient account ---------- */
 function account(){const m=me(),c=C.clinic||{};
   const wrap=h=>`<h1>My account</h1><div class="panel mpanel acct">${A.note?`<div class="note" role="status" style="margin:0 0 14px">${esc(A.note)}</div>`:''}${h}${help()}</div>`;
@@ -259,6 +279,7 @@ function account(){const m=me(),c=C.clinic||{};
     <div class="va">${!v.past&&v.status==='booked'?(v.canChange?`<button class="btn s" data-a="acctChange" data-v="${esc(v.aid)}">Change or cancel</button>`:`<small class="desc">To change, call us</small>`):v.status==='arrived'?`<button class="btn s" data-a="acctAgain2" data-v="${esc(v.aid)}">Book again</button>`:''}</div></div>`;
   return wrap(`<div class="acthd"><div><h2 style="margin:0">Hi ${esc(id.first)}</h2><p class="desc" style="margin:2px 0 0">${esc(m.email)}</p></div><button class="btn s" data-a="signout">Sign out</button></div>
     ${pts.length>1?`<div class="chips" role="group" aria-label="Family member">${pts.map(p=>`<button class="chip ${p.id===id.pid?'on':''}" data-a="acctPt" data-v="${esc(p.id)}">${esc(p.first)}</button>`).join('')}</div>`:''}
+    ${(()=>{const pp=pts.find(x=>x.id===id.pid)||{};return pp.forms?`<div class="note" style="text-align:left;margin:8px 0"><b style="color:var(--ink)">${pp.forms} form${pp.forms>1?'s':''} to fill in before your visit</b><br><button class="btn s p" data-a="fillForms" style="margin-top:8px">Fill in now</button></div>`:''})()}
     <button class="btn p big" data-a="home" style="margin:10px 0 6px">Book ${id.returning&&!stale()?'my next visit':'a visit'}</button>
     <h3 class="ah">Upcoming visits</h3>${up.length?up.map(vrow).join(''):'<p class="desc">Nothing booked yet.</p>'}
     <h3 class="ah">Receipts and invoices</h3>${(()=>{const yrs=[...new Set(inv.filter(i=>i.due<=0.004).map(i=>i.date.slice(0,4)))].sort().reverse();return yrs.length?`<div class="note" style="text-align:left;margin:0 0 10px"><b style="color:var(--ink)">Claiming from insurance?</b> Download all your receipts for a year in one PDF.<div class="chips" style="margin-top:8px">${yrs.map(y=>`<button class="btn s" data-a="insAll" data-v="${y}">${y} receipts (PDF)</button>`).join(' ')}</div></div>`:''})()}${inv.length?inv.map(i=>`<div class="vrow"><div class="vd"><b>${fmtD(i.date,{month:'short',day:'numeric',year:'numeric'})}</b><span>${esc(i.num)}</span></div><div class="vm"><b>${money(i.total)}</b><small>${i.due>0?`<span class="cx">${money(i.due)} owing</span>`:'Paid in full'}${i.items[0]?' · '+esc(i.items[0].desc):''}</small></div><div class="va"><button class="btn s" data-a="receipt" data-v="${esc(i.id)}">Download PDF</button></div></div>`).join(''):'<p class="desc">No receipts yet. They appear here after each visit.</p>'}
@@ -433,7 +454,7 @@ function flow(){
 function sane(){if(!C)return;if(B.sid&&!svc()){B={};err='That treatment is no longer offered online. Please choose another.'}
   if(B.sid){const all=whoFor(svc());if(B.who&&B.who!=='any'&&!all.includes(B.who))delete B.who;if(B.stid&&!all.includes(B.stid)){delete B.stid;delete B.time}if(B.mode&&!svc().modes.includes(B.mode)){delete B.mode;delete B.time}}
   if(V.staff&&V.staff!=='all'&&!staffBy(V.staff))V={cat:catList()[0]||'',staff:''}}
-function render(){sane();$('#app').innerHTML=M&&!B.sid?manageView():B.sid?flow():browse();topLink()}
+function render(){sane();$('#app').innerHTML=(FM||V.fpid)&&!B.sid?formsView():M&&!B.sid?manageView():B.sid?flow():browse();topLink()}
 function topLink(){const l=$('#acctLink');if(!l||!C)return;const m=me();l.hidden=!C.policy.accounts;l.textContent=m?'My account':'Sign in'}
 /* a patient's own appointment, opened from the button in their email */
 function apptBox(m,cls){return`<div class="mbox ${cls||''}"><p class="mlab">${cls==='old'?'Current time':cls==='new'?'New time':cls==='x'?'Cancelled':'Your appointment'}</p><p class="mdate">${fmtD(m.date)}</p><p class="mtime">${fmtT(m.start)}${m.mins?` <small>(${m.mins} min)</small>`:''}</p><p class="mwhat">${esc(m.service)}${m.practitioner?` with <b>${esc(m.practitioner)}</b>`:''}<br>${esc((MODE[m.mode]||[m.mode||''])[0])}</p></div>`}
@@ -472,12 +493,14 @@ document.addEventListener('click',e=>{
   const el=e.target.closest('[data-a]');if(!el)return;const a=el.dataset.a,v=el.dataset.v;err='';
   if(a==='doneSignin'){el.disabled=true;post({action:'signin',email:v}).then(()=>{V={cat:'',staff:'',acct:true};A.sent=v;B={};history.replaceState(null,'','#account');render();scrollTo(0,0)}).catch(()=>{el.disabled=false});return}
   if(a==='acct'||a==='acctAgain'){fwd();V={cat:'',staff:'',acct:true};A.sent='';A.note='';B={};history.replaceState(null,'','#account');render();scrollTo(0,0);return}
-  if(a==='home'){V={cat:'',staff:''};A.note='';B={};history.replaceState(null,'',location.pathname);sane();if(!V.cat)V.cat=catList()[0]||'';render();scrollTo(0,0);return}
+  if(a==='home'){FM=null;V={cat:'',staff:''};A.note='';B={};history.replaceState(null,'',location.pathname);sane();if(!V.cat)V.cat=catList()[0]||'';render();scrollTo(0,0);return}
   if(a==='signout'){post({action:'signout',s:S}).catch(()=>{});S='';store.set('vp_s',null);C.me=null;A={};V={cat:catList()[0]||'',staff:''};B={};history.replaceState(null,'',location.pathname);render();return}
   if(a==='acctPt'){A.pid=v;render();return}
   if(a==='newIssue'){V.newIssue=!V.newIssue;V.cat=catList()[0]||'';render();return}
   if(a==='forget'){store.set('vp_me',null);typed=null;render();return}
   if(a==='ruleFix'){fwd();B.ruleFix='';V.newIssue=true;swapService(v);render();scrollTo(0,0);return}
+  if(a==='fillForms'){V.fpid=ident().pid;A.formDone=false;err='';load(true);return}
+  if(a==='formsBack'){V={cat:'',staff:'',acct:true};A.formDone=false;err='';load(true);return}
   if(a==='insEdit'){A.insEdit=v;A.insErr='';render();const f=$('#fIs');if(f)f.focus();return}
   if(a==='insCancel'){A.insEdit=null;A.insErr='';render();return}
   if(a==='insAll'){el.disabled=true;insAllPDF(v,ident().pid).catch(x=>alertNote(x.message)).finally(()=>{el.disabled=false});return}

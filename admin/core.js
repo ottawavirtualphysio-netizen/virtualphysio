@@ -92,6 +92,11 @@ function staffNotify(kind,list,old){const ev=kind==='book'?'staff':kind;list=[].
   const inbox=String(D.clinic.email||(D.mail||{}).user||'').toLowerCase(),mine=String(me().email||'').toLowerCase();
   if(staffEv('c',ev)&&!(inbox&&mine&&inbox===mine))q('clinic',stName(a.stid))}
 var site=()=>String((D.clinic&&D.clinic.website)||'virtualphysio.ca').trim().replace(/^https?:\/\//,'').replace(/\/+$/,'');
+// default wording for messages that need their own text (editable in Setup > Notifications)
+var TPL_DEF={noshow:'Hi {first}, we missed you at your {service} with {practitioner} today at {time}. If something came up, no problem. You can book a new time whenever you\'re ready.{fee}',
+  cancel:'Hi {first}, your {service} with {practitioner} on {date} at {time} has been cancelled.{fee} You can book a new time whenever you\'re ready.'};
+var tplFor=k=>(D.notif.tpl&&String(D.notif.tpl[k]||'').trim())||TPL_DEF[k];
+var notifOn=k=>!D.notif[k]||D.notif[k].on!==false;
 function fillTpl(t,a,extra){const p=PT(a.pid)||{},v=SV(a.sid)||{};return t.replace(/\{(\w+)\}/g,(m,k)=>({first:p.pref||p.first,service:v.name,practitioner:stName(a.stid),date:fmtD(a.date),time:fmtT(a.start||'09:00'),link:site()+'/book',...(extra||{})})[k]??m)}
 
 /* invoices */

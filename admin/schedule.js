@@ -224,19 +224,19 @@ ACT.noShow=el=>{
   const a=AP(el.dataset.a),fee=D.clinic.policy.noShowFee;
   drawer('Mark as no-show',`<p>${esc(pname(PT(a.pid)))} · ${fmtD(a.date)} ${fmtT(a.start)}</p>
    ${fee?`<label class="chk"><input type="checkbox" id="nsFee" checked> Charge missed appointment fee (${money(fee)})</label>`:''}
-   <label class="chk"><input type="checkbox" id="nsMsg" checked> Email the patient to rebook</label>`,
+   <label class="chk"><input type="checkbox" id="nsMsg" ${notifOn('noshow')?'checked':''}> Email the patient to rebook</label>`,
    `<button class="btn p" data-act="doNoShow" data-a="${a.id}">Mark no-show</button><button class="btn" data-act="appt" data-a="${a.id}">Back</button>`);
 };
 ACT.doNoShow=async el=>{el.disabled=true;const a=AP(el.dataset.a);const fee=$('#nsFee')&&$('#nsFee').checked,msg=$('#nsMsg').checked;a.status='noshow';
   if(fee){const inv={id:uid(),num:await nextInvNum(),pid:a.pid,aid:a.id,date:TODAY,items:[{kind:'fee',desc:'Missed appointment fee',qty:1,price:D.clinic.policy.noShowFee}],disc:0,total:D.clinic.policy.noShowFee,claim:null,pays:[],note:''};D.invoices.push(inv);a.inv=inv.id}
-  if(msg)send('Missed visit','Email',a.pid,fillTpl(D.notif.tpl.rebook,a),a.id);
+  if(msg)send('Missed visit','Email',a.pid,fillTpl(tplFor('noshow'),a,{fee:fee?' A missed appointment fee of '+money(D.clinic.policy.noShowFee)+' has been added to your account, as per our cancellation policy.':''}),a.id);
   audit('Marked no-show',a.pid);save();openAppt(a.id);render();toast('Marked as no-show')};
 ACT.cancelAppt=el=>{
   const a=AP(el.dataset.a),hrs=(new Date(a.date+'T'+a.start)-new Date())/36e5,late=hrs<D.clinic.policy.cancelHrs&&hrs>-2,fee=D.clinic.policy.lateFee;
   drawer('Cancel appointment',`<p>${esc(pname(PT(a.pid)))} · ${esc(SV(a.sid).name)}<br>${fmtD(a.date)} at ${fmtT(a.start)}</p>
    <label for="cR">Reason</label><select id="cR"><option>Patient request</option><option>Patient was sick</option><option>Practitioner unavailable</option><option>Booked in error</option><option>Weather</option><option>Other</option></select>
    ${late&&fee?`<div class="note warn" style="margin-top:12px">This is inside the ${D.clinic.policy.cancelHrs}-hour cancellation window.</div><label class="chk"><input type="checkbox" id="cFee" checked> Charge late cancellation fee (${money(fee)})</label>`:''}
-   <label class="chk"><input type="checkbox" id="cMsg" checked> Let the patient know by email</label>
+   <label class="chk"><input type="checkbox" id="cMsg" ${notifOn('cancel')?'checked':''}> Let the patient know by email</label>
    ${a.grp?`<label class="chk"><input type="checkbox" id="cAll"> Also cancel the rest of this repeating series</label>`:''}`,
    `<button class="btn p" data-act="doCancel" data-a="${a.id}">Cancel appointment</button><button class="btn" data-act="appt" data-a="${a.id}">Keep it</button>`);
 };
@@ -245,7 +245,7 @@ ACT.doCancel=async el=>{
   const set=[a];if($('#cAll')&&$('#cAll').checked)D.appts.filter(x=>x.grp===a.grp&&x.id!==a.id&&x.date>=a.date&&x.status==='booked').forEach(x=>set.push(x));
   set.forEach(x=>{x.status='cancelled';x.cancel=reason});
   if(feeOn){const inv={id:uid(),num:await nextInvNum(),pid:a.pid,aid:a.id,date:TODAY,items:[{kind:'fee',desc:'Late cancellation fee',qty:1,price:D.clinic.policy.lateFee}],disc:0,total:D.clinic.policy.lateFee,claim:null,pays:[],note:''};D.invoices.push(inv);a.inv=inv.id}
-  if(msgOn)send('Cancellation','Email',a.pid,'Your '+SV(a.sid).name+' on '+fmtD(a.date)+' at '+fmtT(a.start)+' has been cancelled.',a.id);
+  if(msgOn)send('Cancellation','Email',a.pid,fillTpl(tplFor('cancel'),a,{fee:feeOn?' As this was within '+D.clinic.policy.cancelHrs+' hours of your visit, a late cancellation fee of '+money(D.clinic.policy.lateFee)+' has been added to your account.':''}),a.id);
   staffNotify('cancel',set);
   audit('Cancelled appointment ('+reason+')',a.pid);save();render();
   const m=waitMatches(a.date,a.start,SV(a.sid).mins,a.stid);

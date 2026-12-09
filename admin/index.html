@@ -154,6 +154,8 @@ pre{white-space:pre-wrap;background:var(--soft);padding:14px;border-radius:10px;
 .steps span.on{border-color:var(--blue);color:var(--blue);font-weight:600}
 .steps span.done{border-color:var(--ok);color:var(--ok)}
 /* chart editor */
+.ptstrip{display:flex;gap:12px;align-items:flex-start;background:var(--soft);border-radius:12px;padding:12px 14px;margin:0 0 10px}.ptstrip .sub{margin:2px 0 0;font-size:14px}.ptstrip .btn{flex:none}.ptstrip .chips{display:flex;flex-direction:row;flex-wrap:wrap;gap:6px}.ptstrip .tag{background:light-dark(#fff,#232b37)}
+@media(max-width:640px){.ptstrip{flex-wrap:wrap}.ptstrip>.grow{min-width:calc(100% - 60px)}.ptstrip>.btn{width:100%}}
 .chartgrid{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:18px}
 .scale{display:flex;gap:4px;flex-wrap:wrap}
 .scale button{width:38px;height:38px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;font-weight:600}
@@ -370,15 +372,15 @@ input.swatch{height:40px;padding:3px;width:64px;cursor:pointer}
 <div class="scrim" id="scrim" data-act="closeDrawer"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true"></aside>
 <div class="toast" id="toast" role="status"></div>
-<script src="vendor/supabase.js?v=20261208v"></script>
-<script src="core.js?v=20261208v"></script>
-<script src="schedule.js?v=20261208v"></script>
-<script src="clinical.js?v=20261208v"></script>
-<script src="money.js?v=20261208v"></script>
-<script src="comms.js?v=20261208v"></script>
-<script src="setup.js?v=20261208v"></script>
-<script src="portal.js?v=20261208v"></script>
-<script src="sync.js?v=20261208v"></script>
-<script src="app.js?v=20261208v"></script>
+<script src="vendor/supabase.js?v=20261208w"></script>
+<script src="core.js?v=20261208w"></script>
+<script src="schedule.js?v=20261208w"></script>
+<script src="clinical.js?v=20261208w"></script>
+<script src="money.js?v=20261208w"></script>
+<script src="comms.js?v=20261208w"></script>
+<script src="setup.js?v=20261208w"></script>
+<script src="portal.js?v=20261208w"></script>
+<script src="sync.js?v=20261208w"></script>
+<script src="app.js?v=20261208w"></script>
 </body>
 </html>

@@ -131,6 +131,14 @@ ACT.chart=el=>{const a=AP(el.dataset.a);let c=chartOf(a.id);
   chartEditor(c)};
 ACT.chartOpen=el=>chartEditor(D.charts.find(c=>c.id===el.dataset.c));
 ACT.chartNew=el=>chartEditor({id:uid(),pid:el.dataset.p,aid:'',tpl:$('#newTpl').value,f:{},signed:false,signedAt:'',by:D.me,add:[],_new:true});
+// patient summary at the top of a chart note: who this is, how to reach them, alerts, insurance and visit history
+function chartPatient(p,c){if(!p)return'';
+  const done=D.appts.filter(x=>x.pid===p.id&&x.status==='arrived').sort((x,y)=>(y.date+y.start).localeCompare(x.date+x.start));
+  const nx=nextVisit(p.id),po=D.policies.find(x=>x.pid===p.id),sex={F:'Female',M:'Male',X:'Other'}[p.sex]||p.sex||'';
+  const bits=[p.dob?age(p.dob)+' yrs · DOB '+fmtD(p.dob,{year:'numeric',month:'short',day:'numeric'}):'',sex,p.phone,p.email].filter(Boolean).map(esc).join(' · ');
+  return`<div class="ptstrip">${av(pname(p),'#1f47c8')}<div class="grow"><b>${esc(pname(p))}</b><div class="sub">${bits||'No details on file'}</div>
+   <div class="chips" style="margin-top:6px">${p.alert?`<span class="tag t-bad">Alert: ${esc(p.alert)}</span>`:''}${po?`<span class="tag">${esc(po.insurer)}</span>`:''}<span class="tag">${done.length} visit${done.length===1?'':'s'}${done[0]?' · last '+fmtD(done[0].date):''}</span>${nx?`<span class="tag t-blue">Next: ${fmtD(nx.date)} ${fmtT(nx.start)}</span>`:''}${(p.tags||[]).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div></div>
+   <button class="btn s" data-act="chartToPatient">Patient file</button></div>`}
 function chartEditor(c){
   if(!can('chart'))return toast('Your role cannot open chart notes');
   UI.chartC=c;UI.drawer=['chart',c.id];
@@ -144,7 +152,8 @@ function chartEditor(c){
     if(f.t==='checks')return`<div class="chips">${f.o.map(o=>`<label class="chk" style="margin:0 12px 4px 0"><input type="checkbox" data-fc="${f.k}" value="${esc(o)}" ${(v||[]).includes(o)?'checked':''} ${ro?'disabled':''}> ${esc(o)}</label>`).join('')}</div>`;
   };
   drawer(`Chart · ${esc(pname(p))}`,`
-   <p class="sub">${a?esc(SV(a.sid).name)+' · '+fmtDL(a.date):'Chart entry without an appointment'} · ${esc(stName(c.by))}</p>
+   ${chartPatient(p,c)}
+   <p class="sub">${a?esc(SV(a.sid).name)+' · '+fmtDL(a.date)+' '+fmtT(a.start):'Chart entry without an appointment'} · ${esc(stName(c.by))}${c.signed?'':' · <span class="tag t-warn">Draft</span>'}</p>
    ${!ro&&!Object.keys(c.f).length?`<div class="bar"><label for="chTpl" style="margin:0">Template</label><select id="chTpl" data-act="chartTpl" style="width:auto">${D.templates.map(x=>`<option value="${x.id}" ${x.id===c.tpl?'selected':''}>${esc(x.name)}</option>`).join('')}</select>${prev&&prev.tpl===c.tpl?`<button class="btn s" data-act="chartCopy" data-c="${prev.id}">Copy forward from ${fmtD((AP(prev.aid)||{date:prev.signedAt}).date)}</button>`:''}</div>`:''}
    ${ro?`<div class="note">Signed and locked ${fmtD(c.signedAt)} by ${esc(stName(c.by))}. Changes are added as a dated addendum so the original stays intact.</div>`:''}
    <div class="chartgrid" style="margin-top:8px"><div id="chartForm">${t.fields.map(f=>`<label>${esc(f.l)}</label>${field(f)}`).join('')}
@@ -156,6 +165,8 @@ function chartEditor(c){
    ro?`<button class="btn p" data-act="chartAddendum">Add addendum</button><button class="btn" data-act="chartPrint">Copy note text</button>`:`<button class="btn p" data-act="chartSave" data-sign="1">Sign and lock</button><button class="btn" data-act="chartSave" data-sign="0">Save draft</button>${a&&!a.inv?`<button class="btn" data-act="chartThenCheckout">Sign and check out</button>`:''}`,true);
   $$('#chartForm textarea,#chartForm input').forEach(x=>x.addEventListener('focus',()=>UI.lastField=x));
 }
+// leave the note for the patient file without losing typing: anything typed is kept as a draft
+ACT.chartToPatient=()=>{const c=UI.chartC;if(!c.signed){readChart();const typed=Object.values(c.f).some(v=>Array.isArray(v)?v.length:String(v||'').trim());if(typed){if(c._new){delete c._new;D.charts.push(c)}audit('Saved chart draft',c.pid);save();toast('Draft saved')}}openPatient(c.pid,'charts')};
 ACT.chartTpl=el=>{UI.chartC.tpl=el.value;chartEditor(UI.chartC)};
 ACT.chartCopy=el=>{const prev=D.charts.find(x=>x.id===el.dataset.c);UI.chartC.f=JSON.parse(JSON.stringify(prev.f));chartEditor(UI.chartC);toast('Copied from last visit. Update what changed.')};
 ACT.chartScale=el=>{const box=el.parentNode;box.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el));box.querySelector('input').value=el.dataset.v};

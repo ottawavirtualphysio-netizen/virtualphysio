@@ -6,13 +6,13 @@ function nextAction(a,full){
   // people without front desk tasks (usually therapists) get the chart instead of check in / check out / invoice
   if(!full&&!can('desk')&&st!=='cancelled'&&st!=='noshow'){
     if(st==='booked'&&a.date>TODAY)return {l:'Upcoming',b:''};
-    const vid=st==='booked'&&a.mode==='virtual'?`<button class="btn" data-act="video" data-a="${a.id}">Start video</button> `:'';
+    const vid=VIDEO_ON&&st==='booked'&&a.mode==='virtual'?`<button class="btn" data-act="video" data-a="${a.id}">Start video</button> `:'';
     const cb=can('chart')?`<button class="btn ${ch&&ch.signed?'':'p'}" data-act="chart" data-a="${a.id}">${ch?(ch.signed?'View chart':'Finish chart'):'Start chart'}</button>`:'';
     return {l:ch&&ch.signed?'Chart signed':ch?'Chart not signed yet':st==='booked'?(a.mode==='virtual'?'Start the video when the patient joins':'Reception checks the patient in'):'Chart not written yet',b:vid+cb};
   }
   if(st==='booked'){
     if(a.date>TODAY)return {l:'Upcoming',b:''};
-    return {l:a.mode==='virtual'?'Start the video visit when the patient joins':'Check the patient in when they arrive',b:a.mode==='virtual'?`<button class="btn p" data-act="video" data-a="${a.id}">Start video</button> <button class="btn" data-act="arrive" data-a="${a.id}">Check in</button>`:`<button class="btn p" data-act="arrive" data-a="${a.id}">Check in</button>`};
+    return {l:VIDEO_ON&&a.mode==='virtual'?'Start the video visit when the patient joins':'Check the patient in when they arrive',b:VIDEO_ON&&a.mode==='virtual'?`<button class="btn p" data-act="video" data-a="${a.id}">Start video</button> <button class="btn" data-act="arrive" data-a="${a.id}">Check in</button>`:`<button class="btn p" data-act="arrive" data-a="${a.id}">Check in</button>`};
   }
   if(st==='arrived'){
     const chartBtn=can('chart')?`<button class="btn ${ch&&ch.signed?'':'p'}" data-act="chart" data-a="${a.id}">${ch?(ch.signed?'View chart':'Finish chart'):'Start chart'}</button>`:'';
@@ -202,7 +202,7 @@ function openAppt(id){
    <p class="hint">Booked ${a.via==='online'?'online by the patient':'by staff'}${a.grp?' · part of a repeating series':''}${a.cancel?' · Reason: '+esc(a.cancel):''}</p>`,
    `${live?`<button class="btn" data-act="reschedule" data-a="${a.id}">Change or reschedule</button><button class="btn" data-act="cancelAppt" data-a="${a.id}">Cancel</button>${a.date<=TODAY&&st==='booked'?`<button class="btn d" data-act="noShow" data-a="${a.id}">No-show</button>`:''}`:''}
     ${st==='arrived'?`<button class="btn" data-act="unarrive" data-a="${a.id}">Undo check-in</button>`:''}
-    <button class="btn" data-act="bookNext" data-a="${a.id}">Book next visit</button><button class="btn" data-act="msgPatient" data-p="${p.id}">Message</button>${a.mode==='virtual'&&live?`<button class="btn" data-act="copyVideo" data-a="${a.id}">Copy video link</button>`:''}`);
+    <button class="btn" data-act="bookNext" data-a="${a.id}">Book next visit</button><button class="btn" data-act="msgPatient" data-p="${p.id}">Message</button>${VIDEO_ON&&a.mode==='virtual'&&live?`<button class="btn" data-act="copyVideo" data-a="${a.id}">Copy video link</button>`:''}`);
 }
 ACT.apNotes=el=>{AP(el.dataset.a).notes=el.value;save()};
 ACT.arrive=el=>{const a=AP(el.dataset.a);a.status='arrived';a.arrivedAt=nowStamp();audit('Checked in patient',a.pid);save();toast(pname(PT(a.pid))+' checked in');refresh()};

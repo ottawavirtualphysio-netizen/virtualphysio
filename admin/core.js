@@ -49,6 +49,8 @@ var stName=id=>(ST(id)||{}).name||'—';
 var me=()=>ST(D.me)||D.staff[0]||{id:'',name:'Staff',bookable:false,color:'#5b6676'};
 // permissions: admin has everything; others use their own setting, else their role's setting (Setup > Permissions), else these defaults.
 // The database enforces the same rules (my_perm / can_see), so this only shapes the screens.
+// built-in video room isn't ready: hide the Video visits page and all video buttons until it is
+var VIDEO_ON=false;
 var PERM_KEYS=[['all','See the whole clinic','Everyone\'s schedule and all patients. Off: only their own appointments, their own patients and those patients\' notes.'],['chart','Read and write chart notes',''],['desk','Front desk tasks on Today','Check in, check out and invoice buttons. Off: they get the chart button instead.'],['selfedit','Change their own hours, time off and treatments','On the My schedule page. Only their own; admins can change anyone in Setup.'],['billing','Billing, invoices, claims',''],['reports','Reports','']];
 var PERM_DEF={practitioner:{all:true,chart:true,desk:false,selfedit:true,billing:true,reports:true},frontdesk:{all:true,chart:false,desk:true,selfedit:false,billing:true,reports:false},billing:{all:true,chart:false,desk:true,selfedit:false,billing:true,reports:true}};
 var rolePerm=(role,k)=>role==='admin'?true:(D.perms&&D.perms[role]&&typeof D.perms[role][k]==='boolean')?D.perms[role][k]:!!(PERM_DEF[role]||{})[k];

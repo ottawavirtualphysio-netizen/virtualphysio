@@ -102,9 +102,35 @@ PTAB.forms=p=>{const rs=D.responses.filter(r=>r.pid===p.id);
   ${rs.map(r=>{const f=D.forms.find(x=>x.id===r.fid);return`<div class="card" style="margin-bottom:12px"><div class="bar" style="margin:0"><h3 class="grow" style="margin:0">${esc(f.name)}</h3>${r.status==='complete'?`<span class="tag t-ok">Completed ${fmtD(r.done)}</span>`:`<span class="tag t-warn">Sent ${fmtD(r.sent)}, not done</span> <button class="btn s" data-act="resendIntake" data-p="${p.id}">Remind</button>`}</div>
    ${r.status==='complete'&&!can('intake')?`<p class="hint" style="margin:8px 0 0">Answers are only visible to the therapist and admins.</p>`:''}${r.status==='complete'&&can('intake')?`<table style="margin-top:8px">${f.qs.map(q=>`<tr><td style="width:40%;color:var(--mute)">${esc(q.q)}</td><td>${esc(ansOf(r)[q.id]||'—')}</td></tr>`).join('')}<tr><td style="color:var(--mute)">Consent</td><td>Signed electronically ${fmtD(r.done)}</td></tr></table>`:''}</div>`}).join('')||'<div class="empty">No forms yet.</div>'}`};
 PTAB.messages=p=>`<div class="card" style="padding:0;overflow:hidden">${convo(p.id)}</div>`;
-PTAB.files=p=>`<div class="bar"><label class="btn" style="margin:0">Upload file<input type="file" data-act="upload" data-p="${p.id}" multiple style="display:none"></label><span class="sub">Imaging reports, referral letters, photos. In this prototype only the file name is kept.</span></div>
-  <table class="stack"><thead><tr><th>File</th><th>Size</th><th>Added</th></tr></thead><tbody>${p.files.map(f=>`<tr><td>${esc(f.name)}</td><td>${Math.ceil(f.size/1024)} KB</td><td>${fmtD(f.date)}</td></tr>`).join('')||'<tr><td colspan="3" class="empty">No files.</td></tr>'}</tbody></table>`;
-ACT.upload=el=>{const p=PT(el.dataset.p);[...el.files].forEach(f=>p.files.push({name:f.name,size:f.size,date:TODAY}));audit('Uploaded file',p.id);save();render();toast('File added')};
+// patient files: stored privately; opened with a short-lived link; only admins delete
+const FILE_OK=/\.(pdf|jpe?g|png|heic|heif|webp|docx?|txt)$/i,FILE_MAX=20*1024*1024;
+const fileStore=()=>window.SYNC&&SYNC.sb?SYNC.sb.storage.from('patient-files'):null;
+PTAB.files=p=>{const l=(p.files||[]).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  return`<div class="bar"><label class="btn p" style="margin:0">Upload files<input type="file" data-act="upload" data-p="${p.id}" multiple accept=".pdf,.jpg,.jpeg,.png,.heic,.heif,.webp,.doc,.docx,.txt" style="display:none"></label><span class="grow sub">Imaging reports, referral letters, photos. PDF, images or Word, up to 20 MB each. Stored privately; only staff who can see this patient can open them.</span></div>
+  ${UI.uploading?`<div class="note" role="status">Uploading ${esc(UI.uploading)}…</div>`:''}
+  <table class="stack"><thead><tr><th>File</th><th>Size</th><th>Added</th><th></th></tr></thead><tbody>${l.map(f=>`<tr><td>${f.path?`<button class="link" data-act="fileOpen" data-p="${p.id}" data-f="${esc(f.id)}">${esc(f.name)}</button>`:esc(f.name)+' <span class="tag">name only</span>'}</td><td>${Math.max(1,Math.ceil((f.size||0)/1024))} KB</td><td>${fmtD(f.date)}${f.by?' · '+esc(f.by):''}</td>
+    <td>${f.path?`<button class="btn s" data-act="fileOpen" data-p="${p.id}" data-f="${esc(f.id)}">Open</button>`:''} ${D.role==='admin'?`<button class="btn s d" data-act="fileDel" data-p="${p.id}" data-f="${esc(f.id||f.name)}">Delete</button>`:''}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">No files.</td></tr>'}</tbody></table>`};
+ACT.upload=async el=>{const p=PT(el.dataset.p),files=[...el.files];el.value='';if(!files.length)return;p.files=p.files||[];
+  const bad=files.filter(f=>!FILE_OK.test(f.name)),big=files.filter(f=>f.size>FILE_MAX);
+  if(bad.length)return toast('Not a supported file: '+bad[0].name+'. Use PDF, an image or Word.');if(big.length)return toast(big[0].name+' is over 20 MB');
+  const st=fileStore();let n=0;
+  for(const f of files){UI.uploading=f.name;render();
+    const id=uid(),safe=f.name.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w.\- ]+/g,'_').slice(-80),path=p.id+'/'+id+'-'+safe;
+    if(st){const{error}=await st.upload(path,f,{contentType:f.type||undefined,upsert:false});if(error){UI.uploading='';render();return toast('Upload failed: '+error.message)}
+      p.files.push({id,name:f.name,size:f.size,type:f.type,date:TODAY,path,by:me().name})}
+    else p.files.push({id,name:f.name,size:f.size,date:TODAY,by:me().name}); // demo: no storage, name only
+    n++}
+  UI.uploading='';audit('Uploaded '+n+' file'+(n>1?'s':''),p.id);save();render();toast(n>1?n+' files uploaded':'File uploaded')};
+ACT.fileOpen=async el=>{const p=PT(el.dataset.p),f=(p.files||[]).find(x=>x.id===el.dataset.f),st=fileStore();if(!f||!f.path)return;
+  if(!st)return toast('Files open in the live system');
+  const w=window.open('','_blank');const{data,error}=await st.createSignedUrl(f.path,120);
+  if(error||!data){if(w)w.close();return toast('Could not open: '+(error?error.message:'not found'))}
+  audit('Opened file '+f.name,p.id);save();if(w)w.location=data.signedUrl;else{location.href=data.signedUrl}};
+ACT.fileDel=el=>{const p=PT(el.dataset.p),f=(p.files||[]).find(x=>(x.id||x.name)===el.dataset.f);if(!f)return;
+  modal('Delete file?',`<p>Permanently delete <b>${esc(f.name)}</b> from ${esc(pname(p))}'s file? This cannot be undone.</p>`,`<button class="btn d" data-act="fileDelGo" data-p="${p.id}" data-f="${esc(el.dataset.f)}">Delete</button><button class="btn" data-act="closeModal">Cancel</button>`)};
+ACT.fileDelGo=async el=>{const p=PT(el.dataset.p),f=(p.files||[]).find(x=>(x.id||x.name)===el.dataset.f),st=fileStore();if(!f)return ACT.closeModal();
+  if(f.path&&st){const{error}=await st.remove([f.path]);if(error)return toast('Could not delete: '+error.message)}
+  p.files=p.files.filter(x=>x!==f);audit('Deleted file '+f.name,p.id);save();ACT.closeModal();render();toast('File deleted')};
 ACT.sendForm=el=>{const p=PT(el.dataset.p),fid=$('#sendForm').value;D.responses.push({id:uid(),pid:p.id,fid,status:'sent',sent:TODAY,done:'',a:{}});send('Form','Email',p.id,'Please complete: '+D.forms.find(f=>f.id===fid).name);save();render();toast('Form sent')};
 
 /* edit patient */

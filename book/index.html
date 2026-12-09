@@ -157,6 +157,21 @@ body{font-family:var(--font,Figtree),system-ui,sans-serif}
 :root[data-look=warm]{--font:'Nunito Sans';--disp:Fraunces;--ink:#2f241d;--mute:#7a6a5d;--line:#ebe1d3;--soft:#fbf7f1;--bg:#fffdf9;--card:#fffdf9;--blue:#b4562f;--blueBg:#f8e6da;--ok:#3f7a4f;--okBg:#e7f1e6}
 :root[data-look=sage]{--font:'Nunito Sans';--disp:Fraunces;--ink:#22302a;--mute:#69736a;--line:#e3e0d2;--soft:#f7f5ee;--bg:#fffefa;--card:#fffefa;--blue:#467556;--blueBg:#e3eee5;--ok:#3f7a4f;--okBg:#e7f1e6}
 :root[data-look=teal]{--font:'DM Sans';--disp:'DM Serif Display';--ink:#1f2d2c;--mute:#667574;--line:#e7dfd5;--soft:#fbf8f3;--bg:#fffdfa;--card:#fffdfa;--blue:#246f6d;--blueBg:#dff0ee;--ok:#3f7a4f;--okBg:#e7f1e6}
+:root[data-look=simple]:not([data-look=x]){--font:'Figtree';--ink:#1c1f1e;--mute:#6b7270;--line:#e7e7e3;--soft:#fff;--bg:#fff;--card:#fff;--blue:#2f5d50;--blueBg:#eef2ef;--ok:#3d7a5a;--okBg:#edf4ef}
+:root[data-look=simple]:not([data-look=x]) body{background:#fff}
+:root[data-look=simple]:not([data-look=x]) .topbar{background:#fff;color:var(--ink);border-bottom:1px solid var(--line)}
+:root[data-look=simple]:not([data-look=x]) .topbar img{background:none;padding:0}:root[data-look=simple]:not([data-look=x]) .topbar span{color:var(--mute);opacity:1}
+:root[data-look=simple]:not([data-look=x]) .toplink{background:#fff;border:1px solid var(--line);color:var(--ink)}:root[data-look=simple]:not([data-look=x]) .topbar a{color:var(--mute)}
+:root[data-look=simple]:not([data-look=x]) h1{font-weight:700;letter-spacing:-.01em}
+:root[data-look=simple]:not([data-look=x]) .layout{grid-template-columns:minmax(0,1fr);gap:8px}
+:root[data-look=simple]:not([data-look=x]) .nav{display:flex;flex-wrap:wrap;gap:0 26px;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;overflow:visible;position:static}
+:root[data-look=simple]:not([data-look=x]) .nav button{width:auto;border:0;background:none;padding:10px 0 12px;color:var(--mute);font-weight:600}
+:root[data-look=simple]:not([data-look=x]) .nav button.on{background:none;color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink)}
+:root[data-look=simple]:not([data-look=x]) .panel{border:0;background:none;padding:18px 0 0;box-shadow:none;border-radius:0}
+:root[data-look=simple]:not([data-look=x]) .tcard{border-radius:12px}:root[data-look=simple]:not([data-look=x]) .tcard:hover,:root[data-look=simple]:not([data-look=x]) .person:hover{border-color:var(--ink)}
+:root[data-look=simple]:not([data-look=x]) .who,:root[data-look=simple]:not([data-look=x]) .who.ret{background:var(--blueBg);color:var(--blue)}
+:root[data-look=simple]:not([data-look=x]) .hello{border:1px solid var(--line);border-radius:12px}
+@media(max-width:820px){:root[data-look=simple]:not([data-look=x]) .nav{flex-wrap:nowrap;overflow-x:auto}:root[data-look=simple]:not([data-look=x]) .nav button{white-space:nowrap;flex:none}}
 .lede{display:none}
 :root[data-look=bold]:not([data-look=x]){--font:'Outfit';--disp:Fraunces;--ink:#1d2b26;--mute:#5f6d67;--line:#e4e1d9;--soft:#f4f2ee;--bg:#fff;--card:#fff;--blue:#1f5c4b;--blueBg:#e3ece7;--ok:#2f7a4f;--okBg:#e3f2e8;--navy:#1f3d35;--gold:#e8b04b}
 :root[data-look=bold]:not([data-look=x]) body{background:linear-gradient(var(--navy) 0,var(--navy) 270px,var(--soft) 270px)}
@@ -228,7 +243,7 @@ function fits(v){const id=ident();if(!id||B.manage)return true;const w=v.who||'a
 const stale=()=>{const id=ident();if(!id||!id.returning)return false;const n=+(C.policy.reassessMonths??6);return n>0&&id.last&&id.last<addDays(C.now.date,-Math.round(n*30.4))&&!(id.lastAny>id.last)};
 
 async function load(keep){try{if(SI){const code=SI;SI=null;history.replaceState(null,'',location.pathname+'#account');V={cat:'',staff:'',acct:true};try{const{r,j}=await post({action:'session',code});if(r.ok&&j.s){S=j.s;store.set('vp_s',S)}else A.note=j.error||'That sign-in link did not work. Please ask for a new one.'}catch(e){A.note='We couldn\u2019t reach the booking system. Please try again.'}}
-  const r=await fetch(apiUrl(),{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)throw 0;C=await r.json();try{document.documentElement.dataset.look=(C.clinic&&C.clinic.look)||'bold'}catch(e){}if(C.me&&C.me.expired){S='';store.set('vp_s',null);C.me=null}if(AG&&C.again&&!C.again.invalid&&!keep&&!B.sid){againStart()}if(AG&&C.again&&C.again.invalid){AG=null;A.note='That booking link has expired. You can still book below.'}const cats=catList();if(!cats.includes(V.cat)&&!V.staff)V.cat=cats[0]||'';if(!keep)readHash();sane();render()}catch(e){$('#app').innerHTML='<div class="panel"><h2>Online booking is unavailable right now</h2><p class="desc">Please <a href="/booking">contact us</a> to book, or try again in a few minutes.</p></div>'}}
+  const r=await fetch(apiUrl(),{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)throw 0;C=await r.json();try{document.documentElement.dataset.look=(C.clinic&&C.clinic.look)||'simple'}catch(e){}if(C.me&&C.me.expired){S='';store.set('vp_s',null);C.me=null}if(AG&&C.again&&!C.again.invalid&&!keep&&!B.sid){againStart()}if(AG&&C.again&&C.again.invalid){AG=null;A.note='That booking link has expired. You can still book below.'}const cats=catList();if(!cats.includes(V.cat)&&!V.staff)V.cat=cats[0]||'';if(!keep)readHash();sane();render()}catch(e){$('#app').innerHTML='<div class="panel"><h2>Online booking is unavailable right now</h2><p class="desc">Please <a href="/booking">contact us</a> to book, or try again in a few minutes.</p></div>'}}
 const catList=()=>[...new Set(C.services.filter(fits).map(v=>v.cat||'Services'))];
 const staffBy=id=>C.staff.find(s=>s.id===id);
 const svc=()=>C.services.find(v=>v.id===B.sid);

@@ -72,7 +72,7 @@ async function put(coll: string, id: string, data: Any) {
 const MODE: Record<string, string> = { virtual: 'Video visit', 'in-home': 'Home visit', 'in-person': 'In clinic' };
 // the highlighted appointment box and the "need to change it" button for patient emails about a visit
 function apptCard(clinic: Any, kind: string, a: Any, v: Any, s: Any, p: Any, token = '') {
-  const color = esc(clinic.color || '#1f5c4b'), site = String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  const color = esc(clinic.color || '#2f5d50'), site = String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '');
   const cancelled = kind === 'Cancellation';
   const head = cancelled ? 'Cancelled appointment' : kind === 'Rescheduled' ? 'Your new appointment time' : 'Your appointment';
   const where = a.mode === 'in-home' ? (a.address || p.address || '') : a.mode === 'in-person' ? (clinic.address || '') : '';
@@ -87,12 +87,12 @@ function apptCard(clinic: Any, kind: string, a: Any, v: Any, s: Any, p: Any, tok
 }
 // a single big button (sign-in link, book again)
 function btnCard(clinic: Any, href: string, label: string, note = '') {
-  const color = esc(clinic.color || '#1f5c4b');
+  const color = esc(clinic.color || '#2f5d50');
   return `<div style="margin:18px 0 6px"><a href="${esc(href)}" style="display:inline-block;background:${color};color:#ffffff;text-decoration:none;font-weight:bold;font-size:15px;padding:12px 20px;border-radius:8px">${esc(label)}</a></div>${note ? `<div style="font-size:13px;color:#5b6b85">${esc(note)}</div>` : ''}`;
 }
 // staff email card: what changed, when, what, with whom, which patient (first name + last initial) and who did it
 function staffCard(clinic: Any, sc: Any, site: string, today: string, invite = true) {
-  const color = clinic.color || '#1f5c4b';
+  const color = clinic.color || '#2f5d50';
   const head = ({ book: 'New booking', resched: 'Appointment moved', cancel: 'Appointment cancelled' } as Any)[sc.kind] || 'Appointment update';
   const D = (d: string, o: Any) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { timeZone: 'UTC', ...o });
   const t = (x: string) => { let [h, m] = String(x).split(':').map(Number); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + ':' + String(m).padStart(2, '0') + ' ' + ap; };
@@ -139,7 +139,7 @@ function staffIcs(clinic: Any, sc: Any, site: string, org: string) {
   return { method, content };
 }
 function htmlMail(clinic: Any, text: string, forStaff = false, card = '') {
-  const color = clinic.color || '#1f5c4b';
+  const color = clinic.color || '#2f5d50';
   const site = String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   if (card) text = text.replace(new RegExp('\\s*(Need to change it\\?\\s*)?(https?:\\/\\/)?' + site + '\\/book\\S*', 'gi'), '').trim();
   const body = esc(text).replace(new RegExp('(https?:\\/\\/[^\\s<]+|' + site + '\\/[^\\s<]*)', 'g'), (u) => `<a href="${u.startsWith('http') ? u : 'https://' + u}" style="color:${color}">${u}</a>`).replace(/\n/g, '<br>');

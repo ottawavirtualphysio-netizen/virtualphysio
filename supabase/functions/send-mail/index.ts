@@ -90,6 +90,21 @@ function btnCard(clinic: Any, href: string, label: string, note = '') {
   const color = esc(clinic.color || '#1f47c8');
   return `<div style="margin:18px 0 6px"><a href="${esc(href)}" style="display:inline-block;background:${color};color:#ffffff;text-decoration:none;font-weight:bold;font-size:15px;padding:12px 20px;border-radius:8px">${esc(label)}</a></div>${note ? `<div style="font-size:13px;color:#5b6b85">${esc(note)}</div>` : ''}`;
 }
+// staff email card: what changed, when, what, with whom, which patient (first name + last initial) and who did it
+function staffCard(clinic: Any, sc: Any, site: string) {
+  const color = clinic.color || '#1f47c8';
+  const head = ({ book: 'You have a new booking.', resched: 'An appointment was moved.', cancel: 'An appointment was cancelled.' } as Any)[sc.kind] || 'Appointment update';
+  const day = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const t = (x: string) => { let [h, m] = String(x).split(':').map(Number); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + ':' + String(m).padStart(2, '0') + ' ' + ap; };
+  const mode = ({ virtual: 'Video visit', 'in-home': 'Home visit', 'in-person': 'In clinic' } as Any)[sc.mode] || sc.mode || '';
+  const cut = sc.kind === 'cancel' ? 'text-decoration:line-through;opacity:.75;' : '';
+  return `<div style="background:${esc(color)};color:#fff;border-radius:12px;padding:26px 26px 22px;margin:4px 0 16px">
+    <div style="font-family:Georgia,'Times New Roman',serif;font-size:30px;line-height:1.15;font-weight:bold;margin:0 0 18px">${esc(head)}</div>
+    <div style="font-size:20px;line-height:1.35;${cut}">${esc(day(sc.date))}<br><b>${esc(t(sc.start))}</b>${sc.count > 1 ? ` <span style="font-size:14px;opacity:.85">(${sc.count} visits)</span>` : ''}</div>
+    ${sc.was ? `<div style="font-size:14px;opacity:.85;margin-top:6px">Was ${esc(day(sc.was.date))} at ${esc(t(sc.was.start))}${sc.was.with ? ' with ' + esc(sc.was.with) : ''}</div>` : ''}
+    <div style="font-size:16px;line-height:1.5;margin-top:16px;font-style:italic">${esc(sc.service)}${sc.mins ? ' (' + esc(String(sc.mins)) + ' min)' : ''} with <b>${esc(sc.with)}</b>${sc.patient ? `<br>Patient: <b>${esc(sc.patient)}</b>` : ''}<br>${esc(mode)}<br>${sc.kind === 'cancel' ? 'Cancelled' : sc.kind === 'resched' ? 'Moved' : 'Booked'} by ${esc(sc.by || 'the clinic')}</div></div>
+    <p style="margin:0"><a href="https://${esc(site)}/admin/" style="display:inline-block;background:${esc(color)};color:#fff;text-decoration:none;font-weight:bold;padding:11px 18px;border-radius:8px">Open the schedule</a></p>`;
+}
 function htmlMail(clinic: Any, text: string, forStaff = false, card = '') {
   const color = clinic.color || '#1f47c8';
   const site = String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -210,6 +225,12 @@ Deno.serve(async (req) => {
       let extra = token ? `\n\nChange or cancel: https://${String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '')}/book/?manage=${ap.id}.${token}` : '';
       const site = String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '');
       if (m.kind === 'Sign-in link' && m.link) { card = btnCard(clinic, m.link, 'Sign in', 'This link works once and expires in 15 minutes.'); extra = '\n\nSign in: ' + m.link; }
+      if (m.toStaff && m.sc && m.sc.date) {
+        const first = String(m.sc.to || '').split(' ')[0];
+        card = staffCard(clinic, m.sc, site);
+        m.body = String(m.body || '').replace(/\n\nOpen the admin to see the details:[^\n]*$/, '') + `\n\nOpen the schedule: https://${site}/admin/`;
+        m._html = (first && first !== 'team' ? `Hello ${first},` : 'Hello team,');
+      }
       // intake forms: a secure link straight to the patient's own forms (replaces the plain booking-page link in the text)
       let body = String(m.body || '');
       if (!m.toStaff && ['Intake form', 'Intake reminder'].includes(m.kind) && m.to) {
@@ -235,8 +256,8 @@ Deno.serve(async (req) => {
           extra += '\n\nBook your next visit: ' + href;
         }
       }
-      await mailer.sendMail({ from, to: toEmail, replyTo: GMAIL_USER, subject: m.subject || SUBJECT[m.kind] || `${m.kind} from ${clinic.name || 'Virtual Physio'}`, text: (m.body ? body : '') + extra, html: htmlMail(clinic, body, !!m.toStaff, card), attachments: att });
-      m.status = 'sent'; m.sentAt = now().stamp; m.toEmail = toEmail; delete m.note;
+      await mailer.sendMail({ from, to: toEmail, replyTo: GMAIL_USER, subject: m.subject || SUBJECT[m.kind] || `${m.kind} from ${clinic.name || 'Virtual Physio'}`, text: (m.body ? (m._html ? String(m.body) : body) : '') + extra, html: htmlMail(clinic, m._html || body, !!m.toStaff, card), attachments: att });
+      m.status = 'sent'; m.sentAt = now().stamp; m.toEmail = toEmail; delete m.note; delete m._html;
       if (m.att) m.att = { name: m.att.name }; // keep the record small once sent
       sent++;
     } catch (e) {

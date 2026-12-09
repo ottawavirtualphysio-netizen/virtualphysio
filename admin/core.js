@@ -85,8 +85,11 @@ function staffNotify(kind,list,old){const ev=kind==='book'?'staff':kind;list=[].
   const a=list[0],v=SV(a.sid)||{},when=x=>fmtD(x.date,{weekday:'short',month:'short',day:'numeric'})+' at '+fmtT(x.start),by=me().name+(D.role==='frontdesk'?' (front desk)':'');
   const what=`${v.name||'Appointment'} (${modeLabel(a.mode)}, ${v.mins||''} min)`,more=list.length>1?` (${list.length} visits)`:'';
   const head={book:'New booking',resched:'Appointment moved',cancel:'Appointment cancelled'}[kind];
-  const body=who=>`${head} for ${who}: ${when(a)}${more}. ${what}.${kind==='resched'&&old?` Was ${when(old)}${old.stid!==a.stid?' with '+stName(old.stid):''}.`:''}\n${kind==='cancel'?'Cancelled':kind==='resched'?'Moved':'Booked'} by ${by}.\n\nOpen the admin to see the details: ${site()}/admin/`;
-  const q=(toStaff,who)=>D.outbox.unshift({id:uid(),at:nowStamp(),ch:'Email',to:'',toStaff,kind:'Staff · '+head,subject:`${head}: ${when(a)}`,body:body(who),status:'queued'});
+  const body=who=>`${head} for ${who}: ${when(a)}${more}. ${what}.${PT(a.pid)?' Patient: '+(((PT(a.pid).pref||PT(a.pid).first||'')+' '+(PT(a.pid).last?PT(a.pid).last[0]+'.':'')).trim())+'.':''}${kind==='resched'&&old?` Was ${when(old)}${old.stid!==a.stid?' with '+stName(old.stid):''}.`:''}\n${kind==='cancel'?'Cancelled':kind==='resched'?'Moved':'Booked'} by ${by}.\n\nOpen the admin to see the details: ${site()}/admin/`;
+  // details for the email card: patient as first name + last initial only
+  const pt=PT(a.pid)||{},ptShort=((pt.pref||pt.first||'')+' '+(pt.last?pt.last[0]+'.':'')).trim();
+  const sc={kind,date:a.date,start:a.start,service:v.name||'Appointment',mins:v.mins||0,mode:a.mode,with:stName(a.stid),patient:ptShort,by,count:list.length,was:kind==='resched'&&old?{date:old.date,start:old.start,with:old.stid!==a.stid?stName(old.stid):''}:null};
+  const q=(toStaff,who)=>D.outbox.unshift({id:uid(),at:nowStamp(),ch:'Email',to:'',toStaff,kind:'Staff · '+head,subject:`${head}: ${ptShort?ptShort+', ':''}${when(a)}`,body:body(who),sc:{...sc,to:toStaff==='clinic'?'team':who},status:'queued'});
   const ids=[...new Set([a.stid,old&&old.stid].filter(Boolean))];
   if(staffEv('t',ev))ids.forEach(id=>{const s=ST(id);if(s&&s.email&&s.notify!==false&&id!==D.me)q(id,s.name)});
   const inbox=String(D.clinic.email||(D.mail||{}).user||'').toLowerCase(),mine=String(me().email||'').toLowerCase();

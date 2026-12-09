@@ -205,7 +205,10 @@ async function changeOnline(b: Any, cfg: Any, staff: Any[], services: Any[], n: 
   const head = kind === 'cancel' ? 'Appointment cancelled' : 'Appointment moved';
   const nameOf = (id: string) => (allStaff.find((x: Any) => x.id === id) || {}).name || '';
   const body = (who: string) => `${head} for ${who}: ${short(a.date, a.start)}. ${v.name || 'Appointment'} (${label}, ${v.mins || ''} min).${kind === 'resched' ? ` Was ${short(was.date, was.start)}${was.stid !== a.stid ? ' with ' + nameOf(was.stid) : ''}.` : ''}\n${kind === 'cancel' ? 'Cancelled' : 'Moved'} online by the patient.\n\nOpen the admin to see the details: ${site}/admin/`;
-  const mk = (toStaff: string, who: string) => { const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: '', toStaff, kind: 'Staff · ' + head, subject: `${head}: ${short(a.date, a.start)}`, status: 'queued', via: 'online', body: body(who) }; rows.push({ coll: 'outbox', id: o.id, data: o }); };
+  const { data: pr0 } = await db.from('records').select('data').eq('coll', 'patients').eq('id', a.pid).maybeSingle();
+  const pt0: Any = pr0?.data || {}, ptShort = ((pt0.pref || pt0.first || '') + ' ' + (pt0.last ? String(pt0.last)[0] + '.' : '')).trim();
+  const sc = { kind, date: a.date, start: a.start, service: v.name || 'Appointment', mins: v.mins || 0, mode: a.mode, with: nameOf(a.stid), patient: ptShort, by: 'the patient, online', count: 1, was: kind === 'resched' ? { date: was.date, start: was.start, with: was.stid !== a.stid ? nameOf(was.stid) : '' } : null };
+  const mk = (toStaff: string, who: string) => { const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: '', toStaff, kind: 'Staff · ' + head, subject: `${head}: ${ptShort ? ptShort + ', ' : ''}${short(a.date, a.start)}`, status: 'queued', via: 'online', body: body(who), sc: { ...sc, to: toStaff === 'clinic' ? 'team' : who } }; rows.push({ coll: 'outbox', id: o.id, data: o }); };
   if (toT) [...new Set([a.stid, was.stid])].forEach((id) => { const s = allStaff.find((x: Any) => x.id === id); if (s && s.email && s.notify !== false) mk(id, s.name); });
   if (toC) mk('clinic', nameOf(a.stid));
   const task = { id: 'w' + uid(), text: `${kind === 'cancel' ? 'Cancelled online' : 'Moved online'} by the patient: ${v.name || 'appointment'} ${kind === 'cancel' ? 'on ' + a.date + ' at ' + a.start : 'from ' + was.date + ' ' + was.start + ' to ' + a.date + ' ' + a.start}`, due: n.date, who: a.stid, done: false, pid: a.pid };
@@ -453,8 +456,10 @@ Deno.serve(async (req) => {
       const site = String(cfg.clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '');
       const short = new Date(date + 'T12:00:00Z').toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }) + ' at ' + fmtT(start);
       const label = ({ virtual: 'Video', 'in-home': 'In home', 'in-person': 'In clinic' } as Any)[mode] || mode;
-      const mk = (toStaff: string) => ({ id: 'm' + uid(), at: n.stamp, ch: 'Email', to: '', toStaff, kind: 'Staff · New booking', subject: `New booking: ${short}`, status: 'queued', via: 'online',
-        body: `New booking for ${s.name}: ${short}. ${v.name} (${label}, ${v.mins} min).\nBooked online by the patient${isNew ? ' (new patient)' : ''}.\n\nOpen the admin to see the details: ${site}/admin/` });
+      const ptShort = ((p.pref || first || '') + ' ' + (lastName ? String(lastName)[0] + '.' : '')).trim();
+      const sc = { kind: 'book', date, start, service: v.name, mins: v.mins, mode, with: s.name, patient: ptShort, by: 'the patient, online' + (isNew ? ' (new patient)' : ''), count: 1, was: null };
+      const mk = (toStaff: string) => ({ id: 'm' + uid(), at: n.stamp, ch: 'Email', to: '', toStaff, kind: 'Staff · New booking', subject: `New booking: ${ptShort}, ${short}`, status: 'queued', via: 'online', sc: { ...sc, to: toStaff === 'clinic' ? 'team' : s.name },
+        body: `New booking for ${s.name}: ${short}. ${v.name} (${label}, ${v.mins} min). Patient: ${ptShort}.\nBooked online by the patient${isNew ? ' (new patient)' : ''}.\n\nOpen the admin to see the details: ${site}/admin/` });
       if (toTherapist && s.email && s.notify !== false) { const o = mk(s.id); rows.push({ coll: 'outbox', id: o.id, data: o }); }
       if (toClinic) { const o = mk('clinic'); rows.push({ coll: 'outbox', id: o.id, data: o }); }
     }

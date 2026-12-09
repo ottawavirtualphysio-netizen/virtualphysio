@@ -139,6 +139,9 @@ function chartPatient(p,c){if(!p)return'';
   return`<div class="ptstrip">${av(pname(p),'#1f47c8')}<div class="grow"><b>${esc(pname(p))}</b><div class="sub">${bits||'No details on file'}</div>
    <div class="chips" style="margin-top:6px">${p.alert?`<span class="tag t-bad">Alert: ${esc(p.alert)}</span>`:''}${po?`<span class="tag">${esc(po.insurer)}</span>`:''}<span class="tag">${done.length} visit${done.length===1?'':'s'}${done[0]?' · last '+fmtD(done[0].date):''}</span>${nx?`<span class="tag t-blue">Next: ${fmtD(nx.date)} ${fmtT(nx.start)}</span>`:''}${(p.tags||[]).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div></div>
    <button class="btn s" data-act="chartToPatient">Patient file</button></div>`}
+// chart boxes grow with each line up to 10 lines, then scroll
+function growBox(t){const cs=getComputedStyle(t),lh=parseFloat(cs.lineHeight)||22,pad=parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom)+parseFloat(cs.borderTopWidth)+parseFloat(cs.borderBottomWidth);
+  const max=lh*10+pad;t.style.height='auto';const h=t.scrollHeight+parseFloat(cs.borderTopWidth)+parseFloat(cs.borderBottomWidth);t.style.height=Math.min(Math.max(h,parseFloat(cs.minHeight)||0),max)+'px';t.style.overflowY=h>max?'auto':'hidden'}
 function chartEditor(c){
   if(!can('chart'))return toast('Your role cannot open chart notes');
   UI.chartC=c;UI.drawer=['chart',c.id];
@@ -164,13 +167,15 @@ function chartEditor(c){
      ${(()=>{const r=D.responses.find(x=>x.pid===c.pid&&x.fid==='f1'&&x.status==='complete');return r?`<h3>From intake</h3><div class="note">${esc(r.a.q1||'')}<br>Pain ${esc(r.a.q4||'?')}/10 · ${esc(r.a.q5||'')}</div><button class="btn s" style="margin-top:6px" data-act="viewForms" data-p="${c.pid}">View full intake</button>`:''})()}</div></div>`,
    ro?`<button class="btn p" data-act="chartAddendum">Add addendum</button><button class="btn" data-act="chartPrint">Copy note text</button>`:`<button class="btn p" data-act="chartSave" data-sign="1">Sign and lock</button><button class="btn" data-act="chartSave" data-sign="0">Save draft</button>${a&&!a.inv?`<button class="btn" data-act="chartThenCheckout">Sign and check out</button>`:''}`,true);
   $$('#chartForm textarea,#chartForm input').forEach(x=>x.addEventListener('focus',()=>UI.lastField=x));
+  $$('#chartForm textarea').forEach(x=>{x.addEventListener('input',()=>growBox(x));growBox(x)});
 }
 // leave the note for the patient file without losing typing: anything typed is kept as a draft
 ACT.chartToPatient=()=>{const c=UI.chartC;if(!c.signed){readChart();const typed=Object.values(c.f).some(v=>Array.isArray(v)?v.length:String(v||'').trim());if(typed){if(c._new){delete c._new;D.charts.push(c)}audit('Saved chart draft',c.pid);save();toast('Draft saved')}}openPatient(c.pid,'charts')};
 ACT.chartTpl=el=>{UI.chartC.tpl=el.value;chartEditor(UI.chartC)};
+ACT.chartsTab=el=>{UI.ctab=el.dataset.v;if(drawerOpen())ACT.closeDrawer();if(location.hash==='#charts')render();else location.hash='charts'};
 ACT.chartCopy=el=>{const prev=D.charts.find(x=>x.id===el.dataset.c);UI.chartC.f=JSON.parse(JSON.stringify(prev.f));chartEditor(UI.chartC);toast('Copied from last visit. Update what changed.')};
 ACT.chartScale=el=>{const box=el.parentNode;box.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el));box.querySelector('input').value=el.dataset.v};
-ACT.phrase=el=>{const t=UI.lastField&&document.body.contains(UI.lastField)?UI.lastField:$('#chartForm textarea');if(!t)return;const s=D.phrases[+el.dataset.i].t,pos=t.selectionStart??t.value.length;t.value=t.value.slice(0,pos)+(pos&&!/\s$/.test(t.value.slice(0,pos))?' ':'')+s+t.value.slice(pos);t.focus()};
+ACT.phrase=el=>{const t=UI.lastField&&document.body.contains(UI.lastField)?UI.lastField:$('#chartForm textarea');if(!t)return;const s=D.phrases[+el.dataset.i].t,pos=t.selectionStart??t.value.length;t.value=t.value.slice(0,pos)+(pos&&!/\s$/.test(t.value.slice(0,pos))?' ':'')+s+t.value.slice(pos);if(t.tagName==='TEXTAREA')growBox(t);t.focus()};
 function readChart(){const c=UI.chartC,f={};
   $$('#chartForm [data-f]').forEach(x=>f[x.dataset.f]=x.value);
   TPL(c.tpl).fields.forEach(fd=>{if(fd.t==='yesno'){const r=$(`#chartForm input[name="f_${fd.k}"]:checked`);f[fd.k]=r?r.value:''}if(fd.t==='checks')f[fd.k]=$$(`#chartForm [data-fc="${fd.k}"]:checked`).map(x=>x.value)});
@@ -190,11 +195,12 @@ ACT.chartPrint=()=>{const c=UI.chartC,p=PT(c.pid),a=AP(c.aid),t=TPL(c.tpl);
 /* charts inbox + forms */
 VIEW.charts=()=>{
   if(!can('chart'))return`<h1>Charts</h1><div class="note">Chart notes are only visible to practitioners and admins. Switch role at the top to see them.</div>`;
-  const tabs=[['unsigned','To sign'],['todo','Visits with no note'],['recent','Recently signed'],['forms','Intake forms']];
+  const nU=D.charts.filter(c=>!c.signed).length,nT=unCharted().filter(a=>D.role!=='practitioner'||a.stid===D.me).length;
+  const tabs=[['unsigned','To sign'+(nU?` (${nU})`:'')],['todo','Visits with no note'+(nT?` (${nT})`:'')],['recent','Recently signed'],['forms','Intake forms']];
   let body='';
   if(UI.ctab==='unsigned'){const l=D.charts.filter(c=>!c.signed);body=chartList(l,'No drafts waiting. Nice work.')}
-  if(UI.ctab==='todo'){const l=D.appts.filter(a=>a.status==='arrived'&&!chartOf(a.id)).sort((a,b)=>(b.date+b.start).localeCompare(a.date+a.start));
-    body=`<div class="list">${l.map(a=>`<div class="item"><div class="m"><b>${esc(pname(PT(a.pid)))}</b><small>${fmtD(a.date)} ${fmtT(a.start)} · ${esc(SV(a.sid).name)} · ${esc(stName(a.stid))}</small></div><button class="btn s p" data-act="chart" data-a="${a.id}">Start chart</button></div>`).join('')||'<div class="empty">Every visit has a note.</div>'}</div>`}
+  if(UI.ctab==='todo'){const l=unCharted().filter(a=>D.role!=='practitioner'||a.stid===D.me);
+    body=`<div class="list">${l.map(a=>`<div class="item"><div class="m"><b>${esc(pname(PT(a.pid)))}</b><small>${fmtD(a.date)} ${fmtT(a.start)} · ${esc(SV(a.sid).name)} · ${esc(stName(a.stid))}${a.inv?' · checked out':' · checked in'}</small></div><button class="btn s p" data-act="chart" data-a="${a.id}">Start chart</button></div>`).join('')||'<div class="empty">Every visit has a note.</div>'}</div>`}
   if(UI.ctab==='recent'){const l=D.charts.filter(c=>c.signed).sort((a,b)=>b.signedAt.localeCompare(a.signedAt)).slice(0,30);body=chartList(l,'Nothing signed yet.')}
   if(UI.ctab==='forms'){const l=D.responses.slice().sort((a,b)=>(a.status===b.status?b.sent.localeCompare(a.sent):a.status==='sent'?-1:1));
     body=`<table class="stack"><thead><tr><th>Patient</th><th>Form</th><th>Status</th><th>Next visit</th><th></th></tr></thead><tbody>${l.map(r=>{const nx=nextVisit(r.pid);return`<tr><td><button class="link" data-act="patient" data-p="${r.pid}" data-tab="forms">${esc(pname(PT(r.pid)))}</button></td><td>${esc(D.forms.find(f=>f.id===r.fid).name)}</td><td>${r.status==='complete'?'<span class="tag t-ok">Complete</span>':'<span class="tag t-warn">Waiting</span>'}</td><td>${nx?fmtD(nx.date):'—'}</td><td>${r.status!=='complete'?`<button class="btn s" data-act="resendIntake" data-p="${r.pid}">Remind</button>`:''}</td></tr>`}).join('')}</tbody></table>`}

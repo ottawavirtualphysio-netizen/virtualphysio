@@ -11,7 +11,8 @@ function nextAction(a){
     const chartBtn=can('chart')?`<button class="btn ${ch&&ch.signed?'':'p'}" data-act="chart" data-a="${a.id}">${ch?(ch.signed?'View chart':'Finish chart'):'Start chart'}</button>`:'';
     return {l:ch&&ch.signed?'Chart signed. Check the patient out to take payment.':'Write the chart note, then check out.',b:chartBtn+` <button class="btn ${ch&&ch.signed||!can('chart')?'p':''}" data-act="checkout" data-a="${a.id}">Check out</button>`};
   }
-  if(st==='done'){const i=INV(a.inv);return {l:i?`${i.num} · ${invState(i)==='paid'?'paid in full':money(invDue(i))+' owing'}`:'Done',b:`<button class="btn" data-act="invoice" data-i="${a.inv}">Invoice</button>${ch&&!ch.signed&&can('chart')?` <button class="btn p" data-act="chart" data-a="${a.id}">Sign chart</button>`:''}`};}
+  if(st==='done'){const i=INV(a.inv),cb=can('chart')?` <button class="btn ${ch&&ch.signed?'':'p'}" data-act="chart" data-a="${a.id}">${ch?(ch.signed?'View chart':'Finish chart'):'Start chart'}</button>`:'';
+    return {l:(i?`${i.num} · ${invState(i)==='paid'?'paid in full':money(invDue(i))+' owing'}`:'Done')+(ch&&ch.signed?'':ch?' · chart not signed yet':' · chart not written yet'),b:`<button class="btn" data-act="invoice" data-i="${a.inv}">Invoice</button>${cb}`};}
   return {l:st==='noshow'?'Marked as a no-show':'Cancelled'+(a.cancel?': '+esc(a.cancel):''),b:''};
 }
 
@@ -21,6 +22,7 @@ VIEW.today=()=>{
   const list=D.appts.filter(a=>a.date===TODAY&&apLive(a)&&(!mine||a.stid===D.me)).sort((a,b)=>a.start.localeCompare(b.start)||a.stid.localeCompare(b.stid));
   const done=list.filter(a=>a.inv).length,arrived=list.filter(a=>apStage(a)==='arrived').length;
   const unsigned=D.charts.filter(c=>!c.signed&&(D.role!=='practitioner'||c.by===D.me));
+  const noNote=unCharted().filter(a=>D.role!=='practitioner'||a.stid===D.me);
   const owing=D.invoices.filter(i=>invDue(i)>0);
   const unread=D.messages.filter(m=>m.from==='patient'&&!m.read);
   const upcoming=D.appts.filter(a=>a.date>=TODAY&&a.date<=addDays(TODAY,7)&&a.status==='booked');
@@ -36,7 +38,7 @@ VIEW.today=()=>{
    <div class="kpi"><b>${list.length}</b><span>appointments today</span></div>
    <div class="kpi"><b>${arrived}</b><span>in clinic now</span></div>
    <div class="kpi"><b>${done} / ${list.length}</b><span>checked out</span></div>
-   <div class="kpi ${unsigned.length?'alert':''}"><b>${unsigned.length}</b><span>unsigned chart notes</span></div>
+   <div class="kpi ${unsigned.length+noNote.length?'alert':''}"><b>${unsigned.length+noNote.length}</b><span>visits to chart</span></div>
    <div class="kpi ${unread.length?'alert':''}"><b>${unread.length}</b><span>unread messages</span></div>
   </div>
   <div class="grid todaygrid">
@@ -45,13 +47,14 @@ VIEW.today=()=>{
      return`<div class="item" style="box-shadow:inset 4px 0 0 ${esc(s.color)},var(--shadow)"><div class="t">${fmtT(a.start)}</div>${av(pname(p),s.color)}<div class="m"><button class="link" data-act="appt" data-a="${a.id}">${esc(pname(p))}</button> ${stageTag(a)} ${a.mode==='virtual'?'<span class="tag">Video</span>':a.mode==='in-home'?'<span class="tag">Home visit</span>':''} ${isFirstVisit(a)?'<span class="tag t-warn">New patient</span>':''}${p.alert?` <span class="tag t-bad">${esc(p.alert)}</span>`:''}${D.responses.some(r=>r.pid===a.pid&&r.status==='complete')?` <button class="link" style="font-size:13px" data-act="viewForms" data-p="${a.pid}">Intake</button>`:''}<small>${esc(v.name)} · ${esc(s.name)}${a.room?' · '+esc((ROOM(a.room)||{}).name||''):''}${a.mode==='in-home'&&(a.address||p.address)?' · '+esc(a.address||p.address):''}</small></div><div>${na.b}</div></div>`})||`<div class="empty card"><b style="display:block;color:var(--ink);font-size:17px;margin-bottom:4px">No appointments today</b>Enjoy the breathing room, or book someone in.<div style="margin-top:12px"><button class="btn p" data-act="book" data-s="${(D.staff.find(s=>s.bookable)||{}).id||''}" data-d="${TODAY}" data-t="">New appointment</button></div></div>`}</div></div>
    <div>
     <div class="card"><h3>Needs attention</h3>
-     ${unsigned.length&&can('chart')?`<p><button class="link" data-act="go" data-r="charts">${unsigned.length} chart note${unsigned.length>1?'s':''} to sign</button></p>`:''}
+     ${noNote.length&&can('chart')?`<p><button class="link" data-act="chartsTab" data-v="todo">${noNote.length} visit${noNote.length>1?'s':''} with no chart note</button></p>`:''}
+     ${unsigned.length&&can('chart')?`<p><button class="link" data-act="chartsTab" data-v="unsigned">${unsigned.length} chart note${unsigned.length>1?'s':''} to sign</button></p>`:''}
      ${unread.length?`<p><a href="#messages">${unread.length} unread message${unread.length>1?'s':''}</a></p>`:''}
      ${owing.length?`<p><button class="link" data-act="billTab" data-t="owing">${owing.length} invoices owing ${money(owing.reduce((s,i)=>s+invDue(i),0))}</button></p>`:''}
      ${pending.length?`<p><button class="link" data-act="go" data-r="forms">${pending.length} intake form${pending.length>1?'s':''} not done for visits this week</button></p>`:''}
      ${gaps.length?`<p><a href="#waitlist">${gaps.length} open spot${gaps.length>1?'s':''} today with waitlist matches</a></p>`:''}
      ${low.length?`<p><button class="link" data-act="billTab" data-t="products">${low.length} product${low.length>1?'s':''} low in stock</button></p>`:''}
-     ${!(unsigned.length||unread.length||owing.length||pending.length||gaps.length||low.length)?'<p class="sub">All caught up.</p>':''}
+     ${!(unsigned.length||noNote.length||unread.length||owing.length||pending.length||gaps.length||low.length)?'<p class="sub">All caught up.</p>':''}
     </div>
     <div class="card" style="margin-top:14px"><div class="bar" style="margin:0 0 6px"><h3 class="grow" style="margin:0">Tasks</h3><button class="btn s" data-act="newTask">Add task</button></div>
      ${tasks.map(t=>`<label class="chk" style="align-items:flex-start"><input type="checkbox" data-act="taskDone" data-k="${t.id}"> <span>${esc(t.text)}<span class="hint" style="display:block">${t.due<=TODAY?'<b style="color:var(--coral)">Due '+(t.due<TODAY?fmtD(t.due):'today')+'</b>':'Due '+fmtD(t.due)} · ${esc(stName(t.who))}</span></span></label>`).join('')||'<p class="sub">No open tasks.</p>'}

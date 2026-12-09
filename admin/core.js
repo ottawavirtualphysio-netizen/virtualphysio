@@ -93,6 +93,8 @@ function apStage(a){if(a.status==='cancelled')return'cancelled';if(a.status==='n
 var STAGE={booked:['Booked','t-blue'],arrived:['Arrived','t-warn'],done:['Checked out','t-ok'],noshow:['No-show','t-bad'],cancelled:['Cancelled','t-bad']};
 var stageTag=a=>{const[l,c]=STAGE[apStage(a)];return`<span class="tag ${c}">${l}</span>`};
 var chartOf=aid=>D.charts.find(c=>c.aid===aid);
+// a visit that happened (checked in or checked out) and has no chart note yet
+var unCharted=()=>D.appts.filter(a=>{const st=apStage(a);return(st==='arrived'||st==='done')&&a.date<=TODAY&&!chartOf(a.id)}).sort((a,b)=>(b.date+b.start).localeCompare(a.date+a.start));
 
 /* availability */
 function freeSlots(stid,date,mins,opt){

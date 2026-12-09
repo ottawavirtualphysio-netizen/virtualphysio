@@ -60,77 +60,30 @@ PTAB.overview=p=>{
 };
 PTAB.appts=p=>{const list=D.appts.filter(a=>a.pid===p.id).sort((a,b)=>(b.date+b.start).localeCompare(a.date+a.start));
   return`<table class="stack"><thead><tr><th>Date</th><th>Service</th><th>Practitioner</th><th>Status</th><th>Chart</th></tr></thead><tbody>${list.map(a=>{const c=chartOf(a.id);return`<tr class="click" data-act="appt" data-a="${a.id}"><td>${fmtD(a.date,{year:'numeric',month:'short',day:'numeric'})} ${fmtT(a.start)}</td><td>${esc(SV(a.sid).name)}${a.mode==='virtual'?' · video':''}</td><td>${esc(stName(a.stid))}</td><td>${stageTag(a)}</td><td>${c?(c.signed?'<span class="tag t-ok">Signed</span>':'<span class="tag t-warn">Draft</span>'):'—'}</td></tr>`}).join('')||'<tr><td colspan="5" class="empty">No appointments.</td></tr>'}</tbody></table>`};
-PTAB.charts=p=>{const list=D.charts.filter(c=>c.pid===p.id).sort((a,b)=>((AP(b.aid)||{}).date||b.signedAt||'').localeCompare((AP(a.aid)||{}).date||a.signedAt||''));
-  return`<div class="bar"><span class="grow sub">${list.length} chart entries</span><select id="newTpl" style="width:auto">${D.templates.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select><button class="btn" data-act="chartNew" data-p="${p.id}">New chart entry</button></div>
-  <div class="list">${list.map(c=>{const a=AP(c.aid),t=TPL(c.tpl),first=t.fields.find(f=>f.t==='text');
-   return`<div class="item"><div class="m"><b>${a?fmtD(a.date,{year:'numeric',month:'short',day:'numeric'}):fmtD(c.signedAt||TODAY)} · ${esc(t.name)}</b> ${c.signed?'<span class="tag t-ok">Signed</span>':'<span class="tag t-warn">Draft</span>'}${c.add.length?' <span class="tag">Addendum</span>':''}<small>${esc(stName(c.by))} · ${esc(String(first?c.f[first.k]||'':'').slice(0,120))}</small></div><button class="btn s" data-act="chartOpen" data-c="${c.id}">Open</button></div>`}).join('')||'<div class="empty">No chart entries yet.</div>'}</div>`};
-PTAB.billing=p=>{const list=D.invoices.filter(i=>i.pid===p.id).sort((a,b)=>b.date.localeCompare(a.date));const bal=ptBalance(p.id);
-  return`<div class="kpis"><div class="kpi ${bal>0?'alert':''}"><b>${money(bal)}</b><span>patient balance</span></div><div class="kpi"><b>${money(list.reduce((s,i)=>s+invPaid(i),0))}</b><span>paid to date</span></div><div class="kpi"><b>${money(list.reduce((s,i)=>s+(i.claim&&i.claim.status==='submitted'?i.claim.amt:0),0))}</b><span>waiting on insurer</span></div></div>
-  <div class="bar">${bal>0?`<button class="btn p" data-act="payBalance" data-p="${p.id}">Take payment</button><button class="btn" data-act="payRequest" data-p="${p.id}">Email payment request</button>`:''}<button class="btn" data-act="statement" data-p="${p.id}">Statement</button></div>
-  ${invTable(list)}`};
-PTAB.insurance=p=>{const pol=D.policies.filter(x=>x.pid===p.id);
-  const claims=D.invoices.filter(i=>i.pid===p.id&&i.claim);
-  return`<div class="bar"><span class="grow sub">${pol.length} polic${pol.length===1?'y':'ies'} on file</span><button class="btn" data-act="editPolicy" data-p="${p.id}" data-o="">Add insurance policy</button></div>
-  <div class="grid g2">${pol.map(x=>{const used=D.invoices.filter(i=>i.claim&&i.claim.po===x.id&&i.claim.status!=='rejected'&&i.date.slice(0,4)===TODAY.slice(0,4)).reduce((s,i)=>s+i.claim.amt,0);
-   return`<div class="card"><div class="bar" style="margin:0"><h3 class="grow" style="margin:0">${esc(x.insurer)}</h3>${x.direct?'<span class="tag t-blue">Direct bill</span>':'<span class="tag">Patient submits</span>'}</div>
-   <p style="margin:8px 0">${esc(x.plan)} · Member ${esc(x.member)} · Holder: ${esc(x.holder)}<br>Covers ${x.coverage}% up to ${money(x.max)} per year</p>
-   <div class="barrow" style="grid-template-columns:minmax(0,1fr) 140px"><div class="tr"><i style="width:${Math.min(100,used/x.max*100)}%"></i></div><div class="v">${money(used)} of ${money(x.max)}</div></div><p class="hint">Used this calendar year (claims through the clinic)</p>
-   <button class="btn s" data-act="editPolicy" data-p="${p.id}" data-o="${x.id}">Edit</button></div>`}).join('')||'<div class="empty card">No insurance on file.</div>'}</div>
-  <h2>Claims</h2>${claimTable(claims)}`};
-PTAB.forms=p=>{const rs=D.responses.filter(r=>r.pid===p.id);
-  return`<div class="bar"><span class="grow sub">Forms sent to this patient</span><select id="sendForm" style="width:auto">${D.forms.map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join('')}</select><button class="btn" data-act="sendForm" data-p="${p.id}">Send form</button></div>
-  ${rs.map(r=>{const f=D.forms.find(x=>x.id===r.fid);return`<div class="card" style="margin-bottom:12px"><div class="bar" style="margin:0"><h3 class="grow" style="margin:0">${esc(f.name)}</h3>${r.status==='complete'?`<span class="tag t-ok">Completed ${fmtD(r.done)}</span>`:`<span class="tag t-warn">Sent ${fmtD(r.sent)}, not done</span> <button class="btn s" data-act="resendIntake" data-p="${p.id}">Remind</button>`}</div>
-   ${r.status==='complete'?`<table style="margin-top:8px">${f.qs.map(q=>`<tr><td style="width:40%;color:var(--mute)">${esc(q.q)}</td><td>${esc(r.a[q.id]||'—')}</td></tr>`).join('')}<tr><td style="color:var(--mute)">Consent</td><td>Signed electronically ${fmtD(r.done)}</td></tr></table>`:''}</div>`}).join('')||'<div class="empty">No forms yet.</div>'}`};
-PTAB.messages=p=>`<div class="card" style="padding:0;overflow:hidden">${convo(p.id)}</div>`;
-PTAB.files=p=>`<div class="bar"><label class="btn" style="margin:0">Upload file<input type="file" data-act="upload" data-p="${p.id}" multiple style="display:none"></label><span class="sub">Imaging reports, referral letters, photos. In this prototype only the file name is kept.</span></div>
-  <table class="stack"><thead><tr><th>File</th><th>Size</th><th>Added</th></tr></thead><tbody>${p.files.map(f=>`<tr><td>${esc(f.name)}</td><td>${Math.ceil(f.size/1024)} KB</td><td>${fmtD(f.date)}</td></tr>`).join('')||'<tr><td colspan="3" class="empty">No files.</td></tr>'}</tbody></table>`;
-ACT.upload=el=>{const p=PT(el.dataset.p);[...el.files].forEach(f=>p.files.push({name:f.name,size:f.size,date:TODAY}));audit('Uploaded file',p.id);save();render();toast('File added')};
-ACT.sendForm=el=>{const p=PT(el.dataset.p),fid=$('#sendForm').value;D.responses.push({id:uid(),pid:p.id,fid,status:'sent',sent:TODAY,done:'',a:{}});send('Form','Email',p.id,'Please complete: '+D.forms.find(f=>f.id===fid).name);save();render();toast('Form sent')};
-
-/* edit patient */
-ACT.editPatient=el=>{
-  const p=PT(el.dataset.p)||{id:'',first:'',last:'',pref:'',dob:'',sex:'',email:'',phone:'',address:'',emerg:'',alert:'',tags:[],remind:{email:true,sms:true},card:'',family:''};
-  drawer(p.id?'Edit patient':'New patient',`
-   <div class="row"><div><label for="eF">First name</label><input id="eF" value="${esc(p.first)}"></div><div><label for="eL">Last name</label><input id="eL" value="${esc(p.last)}"></div><div><label for="eN">Preferred name</label><input id="eN" value="${esc(p.pref)}"></div></div>
-   <div class="row"><div><label for="eD">Date of birth</label><input type="date" id="eD" value="${esc(p.dob)}"></div><div><label for="eS">Sex</label><select id="eS">${['','Female','Male','Intersex','Prefer not to say'].map(x=>`<option ${x===p.sex?'selected':''}>${x}</option>`).join('')}</select></div></div>
-   <div class="row"><div><label for="eE">Email</label><input type="email" id="eE" value="${esc(p.email)}"></div><div><label for="eP">Mobile</label><input type="tel" id="eP" value="${esc(p.phone)}"></div></div>
-   <label for="eA">Address</label><input id="eA" value="${esc(p.address)}">
-   <label for="eM">Emergency contact</label><input id="eM" value="${esc(p.emerg)}" placeholder="Name, relationship, phone">
-   <label for="eY">Family members at this clinic</label><input id="eY" value="${esc(p.family)}" placeholder="e.g. Parent of Maya Patel">
-   <label for="eX">Alert (shown on every appointment)</label><input id="eX" value="${esc(p.alert)}" placeholder="e.g. Latex allergy">
-   <label for="eT">Tags</label><input id="eT" value="${esc(p.tags.join(', '))}" placeholder="Comma separated, e.g. WSIB, Motor vehicle claim">
-   <label>Reminders</label><label class="chk"><input type="checkbox" id="eRE" ${p.remind.email?'checked':''}> Email</label><label class="chk"><input type="checkbox" id="eRS" ${p.remind.sms?'checked':''}> Text message</label>`,
-   `<button class="btn p" data-act="savePatient" data-p="${p.id}">${p.id?'Save':'Add patient'}</button>`);
-};
-ACT.savePatient=async el=>{
-  const f=$('#eF').value.trim(),l=$('#eL').value.trim();if(!f||!l)return toast('First and last name are needed');
-  let p=PT(el.dataset.p);const isNew=!p;
-  // new file: stop if this phone or email already belongs to a patient
-  if(isNew&&!el.dataset.dupok){let d=null;try{d=await findDup($('#eE').value,$('#eP').value)}catch(e){return toast(e.message)}
-    if(d){let n=$('#ptDup');if(!n){n=document.createElement('div');n.id='ptDup';n.className='note warn';n.style.margin='10px 0';el.closest('.foot,.drawer-foot,div').before(n)}
-      n.innerHTML=`<b>${esc(pname(d))} is already on file</b> with this phone or email. <div class="bar" style="margin:8px 0 0"><button class="btn p s" data-act="dupOpen" data-p="${d.id}">Open ${esc(d.first||'their')} file</button><button class="btn s" data-act="savePatient" data-dupok="1">Different person, create a new file</button></div>`;n.scrollIntoView({block:'nearest'});return}}
-  if(!p){p={id:uid(),created:TODAY,plan:null,files:[],card:'',tags:[],remind:{}};D.patients.push(p)}
-  Object.assign(p,{first:f,last:l,pref:$('#eN').value.trim(),dob:$('#eD').value,sex:$('#eS').value,email:$('#eE').value.trim(),phone:$('#eP').value.trim(),address:$('#eA').value,emerg:$('#eM').value,family:$('#eY').value,alert:$('#eX').value.trim(),tags:$('#eT').value.split(',').map(s=>s.trim()).filter(Boolean),remind:{email:$('#eRE').checked,sms:$('#eRS').checked}});
-  audit(isNew?'Created patient':'Edited patient details',p.id);save();ACT.closeDrawer();openPatient(p.id);toast(isNew?'Patient added':'Saved');
-};
-ACT.dupOpen=el=>{ACT.closeDrawer();openPatient(el.dataset.p)};
-ACT.editPlan=el=>{const p=PT(el.dataset.p),pl=p.plan||{dx:'',goals:'',visits:6,freq:'Weekly',start:TODAY};
-  drawer('Treatment plan',`<label for="plD">Diagnosis / problem</label><input id="plD" value="${esc(pl.dx)}"><label for="plG">Goals</label><textarea id="plG">${esc(pl.goals)}</textarea>
-   <div class="row"><div><label for="plV">Visits planned</label><input type="number" min="1" id="plV" value="${pl.visits}"></div><div><label for="plF">Frequency</label><select id="plF">${['Twice weekly','Weekly','Every 2 weeks','Monthly'].map(x=>`<option ${x===pl.freq?'selected':''}>${x}</option>`).join('')}</select></div><div><label for="plS">Start</label><input type="date" id="plS" value="${pl.start}"></div></div>`,
-   `<button class="btn p" data-act="savePlan" data-p="${p.id}">Save plan</button>${p.plan?`<button class="btn d" data-act="endPlan" data-p="${p.id}">Remove plan</button>`:''}`)};
-ACT.savePlan=el=>{const p=PT(el.dataset.p);p.plan={dx:$('#plD').value,goals:$('#plG').value,visits:Math.max(1,+$('#plV').value||1),freq:$('#plF').value,start:$('#plS').value||TODAY};audit('Updated treatment plan',p.id);save();ACT.closeDrawer();render()};
-ACT.endPlan=el=>{PT(el.dataset.p).plan=null;save();ACT.closeDrawer();render()};
-ACT.editPolicy=el=>{const p=PT(el.dataset.p),x=POL(el.dataset.o)||{insurer:'',plan:'',member:'',holder:'Self',coverage:80,max:500,direct:true};
-  drawer(x.id?'Edit insurance':'Add insurance',`<label for="poI">Insurer</label><input id="poI" list="insurers" value="${esc(x.insurer)}"><datalist id="insurers">${['Sun Life','Manulife','Canada Life','Green Shield','Blue Cross','Desjardins','Industrial Alliance','Equitable Life','WSIB','Motor vehicle (auto insurer)'].map(i=>`<option>${i}</option>`).join('')}</datalist>
-   <div class="row"><div><label for="poP">Plan / group #</label><input id="poP" value="${esc(x.plan)}"></div><div><label for="poM">Member / certificate #</label><input id="poM" value="${esc(x.member)}"></div></div>
-   <div class="row"><div><label for="poH">Plan holder</label><select id="poH">${['Self','Spouse','Parent'].map(h=>`<option ${h===x.holder?'selected':''}>${h}</option>`).join('')}</select></div><div><label for="poC">Coverage %</label><input type="number" id="poC" min="0" max="100" value="${x.coverage}"></div><div><label for="poX">Annual max ($)</label><input type="number" id="poX" min="0" value="${x.max}"></div></div>
-   <label class="chk" style="margin-top:12px"><input type="checkbox" id="poD" ${x.direct?'checked':''}> Clinic direct bills this insurer</label><p class="hint">Direct billing in Canada runs through TELUS eClaims, which the clinic registers for separately.</p>`,
-   `<button class="btn p" data-act="savePolicy" data-p="${p.id}" data-o="${x.id||''}">Save</button>`)};
-ACT.savePolicy=el=>{let x=POL(el.dataset.o);if(!x){x={id:uid(),pid:el.dataset.p};D.policies.push(x)}
-  Object.assign(x,{insurer:$('#poI').value.trim()||'Insurer',plan:$('#poP').value,member:$('#poM').value,holder:$('#poH').value,coverage:Math.min(100,Math.max(0,+$('#poC').value||0)),max:Math.max(0,+$('#poX').value||0),direct:$('#poD').checked});
-  audit('Updated insurance policy',x.pid);save();ACT.closeDrawer();render();toast('Insurance saved')};
-
-/* ---------- charting ---------- */
+PTAB.charts=p=>{const w=unCharted().filter(a=>a.pid===p.id).length,n=D.charts.filter(c=>c.pid===p.id).length;
+  return`<div class="bar"><span class="grow sub">${n} chart entr${n===1?'y':'ies'}${w?` · <b style="color:var(--coral)">${w} visit${w>1?'s':''} waiting for a note</b>`:''}</span><select id="newTpl" style="width:auto">${D.templates.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select><button class="btn" data-act="chartNew" data-p="${p.id}">New chart entry</button></div>
+  ${ptChartsHTML(p.id)}`};
+// every chart for one patient: visits still waiting for a note, drafts to finish, then signed notes (newest first)
+const chDate=c=>(AP(c.aid)||{}).date||c.signedAt||'';
+function ptChartsHTML(pid){const waiting=unCharted().filter(a=>a.pid===pid),cs=D.charts.filter(c=>c.pid===pid).sort((x,y)=>chDate(y).localeCompare(chDate(x)));
+  const drafts=cs.filter(c=>!c.signed),signed=cs.filter(c=>c.signed),dt=d=>d?fmtD(d,{year:'numeric',month:'short',day:'numeric'}):'No date';
+  const one=c=>{const a=AP(c.aid),t=TPL(c.tpl),first=t.fields.find(f=>f.t==='text');
+    return`<div class="item click" tabindex="0" data-act="chartOpen" data-c="${c.id}"><div class="m"><b>${dt(chDate(c))}${a?' '+fmtT(a.start):''} · ${esc(a?SV(a.sid).name:t.name)}</b> ${c.signed?'<span class="tag t-ok">Signed</span>':'<span class="tag t-warn">Draft</span>'}${c.add.length?' <span class="tag">Addendum</span>':''}<small>${esc(stName(c.by))}${first&&c.f[first.k]?' · '+esc(String(c.f[first.k]).slice(0,110)):''}</small></div><button class="btn s ${c.signed?'':'p'}" data-act="chartOpen" data-c="${c.id}">${c.signed?'View':'Finish and sign'}</button></div>`};
+  const h=(t,n)=>`<h3 style="margin:16px 0 8px">${t} <span class="sub" style="font-weight:500">(${n})</span></h3>`;
+  return(waiting.length?h('Waiting for a note',waiting.length)+`<div class="list">${waiting.map(a=>`<div class="item click" tabindex="0" data-act="chart" data-a="${a.id}"><div class="m"><b>${dt(a.date)} ${fmtT(a.start)} · ${esc(SV(a.sid).name)}</b> <span class="tag t-warn">No note</span><small>${esc(stName(a.stid))}${a.inv?' · checked out':' · checked in'}</small></div><button class="btn s p" data-act="chart" data-a="${a.id}">Start chart</button></div>`).join('')}</div>`:'')
+   +(drafts.length?h('Drafts to finish',drafts.length)+`<div class="list">${drafts.map(one).join('')}</div>`:'')
+   +h('Signed notes',signed.length)+(signed.length?`<div class="list">${signed.map(one).join('')}</div>`:'<div class="empty">No signed notes yet.</div>')}
+// from the Charts page: click a row to see that patient's charts; click the name for the patient file
+ACT.ptCharts=el=>{const pid=el.dataset.p,p=PT(pid);if(!p)return;if(!can('chart'))return;
+  drawer(`Charts · ${esc(pname(p))}`,`<div class="bar" style="margin:0"><span class="grow sub">${p.dob?'DOB '+esc(fmtD(p.dob,{year:'numeric',month:'short',day:'numeric'})):''}</span><button class="btn s" data-act="patient" data-p="${pid}">Open patient file</button></div>${ptChartsHTML(pid)}`,
+   `<button class="btn" data-act="closeDrawer">Close</button>`,true)};
+// full read-only view of any chart, in a pop-up over the note you're writing
+function chartReadHTML(c){const a=AP(c.aid),t=TPL(c.tpl),val=v=>Array.isArray(v)?v.join(', '):String(v??'');
+  return`<p class="sub" style="margin:0 0 12px">${esc(t.name)} · ${a?esc(SV(a.sid).name)+' · '+fmtDL(a.date)+' '+fmtT(a.start):'No appointment'} · ${esc(stName(c.by))} ${c.signed?`<span class="tag t-ok">Signed ${fmtD(c.signedAt)}</span>`:'<span class="tag t-warn">Draft</span>'}</p>
+   ${t.fields.filter(f=>hasVal(c.f[f.k])).map(f=>`<div style="margin:0 0 12px"><b>${esc(f.l)}</b><div style="white-space:pre-wrap">${esc(val(c.f[f.k]))}</div></div>`).join('')||'<p class="sub">Nothing written in this note.</p>'}
+   ${(c.add||[]).map(x=>`<div class="note" style="margin-top:10px"><b>Addendum ${esc(x.at)} · ${esc(x.by)}</b><br>${esc(x.text)}</div>`).join('')}`}
+ACT.chartPeek=el=>{const c=D.charts.find(x=>x.id===el.dataset.c);if(!c||!can('chart'))return;audit('Viewed chart note',c.pid);save();
+  modal(`${esc(pname(PT(c.pid)))} · ${fmtD(chDate(c))}`,chartReadHTML(c),`<button class="btn p" data-act="closeModal">Close</button>`)};
 ACT.chart=el=>{const a=AP(el.dataset.a);let c=chartOf(a.id);
   if(!c){c={id:uid(),pid:a.pid,aid:a.id,tpl:SV(a.sid).tpl||'t2',f:{},signed:false,signedAt:'',by:a.stid,add:[]};c._new=true}
   chartEditor(c)};
@@ -203,6 +156,7 @@ function chartEditor(c){
     ${ro?`<label for="addT">Add addendum</label><textarea id="addT" placeholder="Correction or late entry"></textarea>`:''}</div>
     <div>${!ro?`<h3 style="margin-top:12px">Smart phrases</h3><p class="hint">Click to insert at the cursor.</p><div class="chips">${D.phrases.map((x,i)=>`<button class="chip" data-act="phrase" data-i="${i}">${esc(x.k)}</button>`).join('')}</div>`:''}
      ${prev?`<h3>Last note · ${fmtD((AP(prev.aid)||{date:prev.signedAt}).date)}</h3><div class="note" style="max-height:300px;overflow:auto">${TPL(prev.tpl).fields.filter(f=>prev.f[f.k]&&String(prev.f[f.k]).length).slice(0,6).map(f=>`<b>${esc(f.l)}</b><br>${esc(Array.isArray(prev.f[f.k])?prev.f[f.k].join(', '):prev.f[f.k])}`).join('<br>')}</div>`:''}
+     ${(()=>{const others=D.charts.filter(x=>x.pid===c.pid&&x.id!==c.id).sort((x,y)=>chDate(y).localeCompare(chDate(x)));return others.length?`<h3>Previous charts (${others.length})</h3><div class="list" style="max-height:260px;overflow:auto">${others.map(x=>{const xa=AP(x.aid);return`<button type="button" class="item click" style="width:100%;text-align:left;padding:8px 10px" data-act="chartPeek" data-c="${x.id}"><div class="m"><b>${fmtD(chDate(x),{year:'numeric',month:'short',day:'numeric'})}</b> ${x.signed?'<span class="tag t-ok">Signed</span>':'<span class="tag t-warn">Draft</span>'}<small>${esc(xa?SV(xa.sid).name:TPL(x.tpl).name)} · ${esc(stName(x.by))}</small></div></button>`}).join('')}</div>`:''})()}
      ${(()=>{const r=D.responses.find(x=>x.pid===c.pid&&x.fid==='f1'&&x.status==='complete');return r?`<h3>From intake</h3><div class="note">${esc(r.a.q1||'')}<br>Pain ${esc(r.a.q4||'?')}/10 · ${esc(r.a.q5||'')}</div><button class="btn s" style="margin-top:6px" data-act="viewForms" data-p="${c.pid}">View full intake</button>`:''})()}</div></div>`,
    ro?`<button class="btn p" data-act="chartAddendum">Add addendum</button><button class="btn" data-act="chartPrint">Copy note text</button>`:`<button class="btn p" data-act="chartSave" data-sign="1">Sign and lock</button><button class="btn" data-act="chartSave" data-sign="0">Save draft</button>${a&&!a.inv?`<button class="btn" data-act="chartThenCheckout">Sign and check out</button>`:''}`,true);
   $$('#chartForm textarea,#chartForm input').forEach(x=>x.addEventListener('focus',()=>UI.lastField=x));
@@ -239,13 +193,13 @@ VIEW.charts=()=>{
   let body='';
   if(UI.ctab==='unsigned'){const l=D.charts.filter(c=>!c.signed);body=chartList(l,'No drafts waiting. Nice work.')}
   if(UI.ctab==='todo'){const l=unCharted().filter(a=>D.role!=='practitioner'||a.stid===D.me);
-    body=`<div class="list">${l.map(a=>`<div class="item"><div class="m"><b>${esc(pname(PT(a.pid)))}</b><small>${fmtD(a.date)} ${fmtT(a.start)} · ${esc(SV(a.sid).name)} · ${esc(stName(a.stid))}${a.inv?' · checked out':' · checked in'}</small></div><button class="btn s p" data-act="chart" data-a="${a.id}">Start chart</button></div>`).join('')||'<div class="empty">Every visit has a note.</div>'}</div>`}
+    body=`<div class="list">${l.map(a=>`<div class="item click" tabindex="0" data-act="ptCharts" data-p="${a.pid}"><div class="m"><b><button class="link" data-act="patient" data-p="${a.pid}">${esc(pname(PT(a.pid)))}</button></b><small>${fmtD(a.date)} ${fmtT(a.start)} · ${esc(SV(a.sid).name)} · ${esc(stName(a.stid))}${a.inv?' · checked out':' · checked in'}</small></div><button class="btn s p" data-act="chart" data-a="${a.id}">Start chart</button></div>`).join('')||'<div class="empty">Every visit has a note.</div>'}</div>`}
   if(UI.ctab==='recent'){const l=D.charts.filter(c=>c.signed).sort((a,b)=>b.signedAt.localeCompare(a.signedAt)).slice(0,30);body=chartList(l,'Nothing signed yet.')}
   if(UI.ctab==='forms'){const l=D.responses.slice().sort((a,b)=>(a.status===b.status?b.sent.localeCompare(a.sent):a.status==='sent'?-1:1));
     body=`<table class="stack"><thead><tr><th>Patient</th><th>Form</th><th>Status</th><th>Next visit</th><th></th></tr></thead><tbody>${l.map(r=>{const nx=nextVisit(r.pid);return`<tr><td><button class="link" data-act="patient" data-p="${r.pid}" data-tab="forms">${esc(pname(PT(r.pid)))}</button></td><td>${esc(D.forms.find(f=>f.id===r.fid).name)}</td><td>${r.status==='complete'?'<span class="tag t-ok">Complete</span>':'<span class="tag t-warn">Waiting</span>'}</td><td>${nx?fmtD(nx.date):'—'}</td><td>${r.status!=='complete'?`<button class="btn s" data-act="resendIntake" data-p="${r.pid}">Remind</button>`:''}</td></tr>`}).join('')}</tbody></table>`}
   return`<h1>Charts</h1><p class="sub">Notes to finish and forms to chase</p><div class="tabs">${tabs.map(([k,l])=>`<button class="${UI.ctab===k?'on':''}" data-act="ctab" data-v="${k}">${l}</button>`).join('')}</div>${body}`;
 };
-function chartList(l,empty){return`<div class="list">${l.map(c=>{const a=AP(c.aid);return`<div class="item"><div class="m"><b>${esc(pname(PT(c.pid)))}</b> ${c.signed?'<span class="tag t-ok">Signed</span>':'<span class="tag t-warn">Draft</span>'}<small>${a?fmtD(a.date)+' · ':''}${esc(TPL(c.tpl).name)} · ${esc(stName(c.by))}</small></div><button class="btn s ${c.signed?'':'p'}" data-act="chartOpen" data-c="${c.id}">${c.signed?'View':'Finish and sign'}</button></div>`}).join('')||`<div class="empty">${empty}</div>`}</div>`}
+function chartList(l,empty){return`<div class="list">${l.map(c=>{const a=AP(c.aid);return`<div class="item click" tabindex="0" data-act="ptCharts" data-p="${c.pid}"><div class="m"><b><button class="link" data-act="patient" data-p="${c.pid}">${esc(pname(PT(c.pid)))}</button></b> ${c.signed?'<span class="tag t-ok">Signed</span>':'<span class="tag t-warn">Draft</span>'}<small>${a?fmtD(a.date)+' · ':''}${esc(TPL(c.tpl).name)} · ${esc(stName(c.by))}</small></div><button class="btn s ${c.signed?'':'p'}" data-act="chartOpen" data-c="${c.id}">${c.signed?'View':'Finish and sign'}</button></div>`}).join('')||`<div class="empty">${empty}</div>`}</div>`}
 ACT.ctab=el=>{UI.ctab=el.dataset.v;render()};
 
 /* ---------- intake forms in a pop-up (opens over any drawer) ---------- */

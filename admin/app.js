@@ -78,7 +78,7 @@ document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset.submit)ret
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){if($('#modal.on')){ACT.closeModal();return}if(drawerOpen())ACT.closeDrawer();$('#gres')&&($('#gres').hidden=true)}
   if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.enter){e.preventDefault();ACT[e.target.dataset.enter](e.target,e)}
-  if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('svrow')){e.preventDefault();e.target.click()}
+  if(e.key==='Enter'&&e.target.classList&&(e.target.classList.contains('svrow')||e.target.classList.contains('click'))){e.preventDefault();e.target.click()}
   if(e.key==='Enter'&&e.target.id==='gsearch'){const b=$('#gres button');if(b)b.click()}
   if(e.key==='/'&&!FIELD(document.activeElement)&&!drawerOpen()){e.preventDefault();$('#gsearch')&&$('#gsearch').focus()}
 });

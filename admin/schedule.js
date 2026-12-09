@@ -18,10 +18,10 @@ function nextAction(a,full){
   }
   if(st==='arrived'){
     const chartBtn=can('chart')?`<button class="btn ${ch&&ch.signed?'':'p'}" data-act="chart" data-a="${a.id}">${ch?(ch.signed?'View chart':'Finish chart'):'Start chart'}</button>`:'';
-    return {l:ch&&ch.signed?'Chart signed. Check the patient out to take payment.':'Write the chart note, then check out.',b:chartBtn+` <button class="btn ${ch&&ch.signed||!can('chart')?'p':''}" data-act="checkout" data-a="${a.id}">Check out</button>`};
+    return {l:!can('chart')?(ch&&ch.signed?'Visit done. Check the patient out to take payment.':'With the therapist now. Check out when the visit ends.'):ch&&ch.signed?'Chart signed. Check the patient out to take payment.':'Write the chart note, then check out.',b:chartBtn+` <button class="btn ${ch&&ch.signed||!can('chart')?'p':''}" data-act="checkout" data-a="${a.id}">Check out</button>`};
   }
   if(st==='done'){const i=INV(a.inv),cb=can('chart')?` <button class="btn ${ch&&ch.signed?'':'p'}" data-act="chart" data-a="${a.id}">${ch?(ch.signed?'View chart':'Finish chart'):'Start chart'}</button>`:'';
-    return {l:(i?`${i.num} · ${invState(i)==='paid'?'paid in full':money(invDue(i))+' owing'}`:'Done')+(ch&&ch.signed?'':ch?' · chart not signed yet':' · chart not written yet'),b:`<button class="btn" data-act="invoice" data-i="${a.inv}">Invoice</button>${cb}`};}
+    return {l:(i?`${i.num} · ${invState(i)==='paid'?'paid in full':money(invDue(i))+' owing'}`:'Done')+(!can('chart')||(ch&&ch.signed)?'':ch?' · chart not signed yet':' · chart not written yet'),b:`<button class="btn" data-act="invoice" data-i="${a.inv}">Invoice</button>${cb}`};}
   return {l:st==='noshow'?'Marked as a no-show':'Cancelled'+(a.cancel?': '+esc(a.cancel):''),b:''};
 }
 

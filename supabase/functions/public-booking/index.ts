@@ -119,7 +119,10 @@ async function accountFor(email: string, cfg: Any, n: Any) {
   const mask = (m: string) => { m = String(m || ''); return m.length > 4 ? '•••• ' + m.slice(-4) : m; };
   const ins = (pid: string) => (po || []).map((r) => r.data as Any).filter((x) => x.pid === pid && !x.removed).map((x) => ({ id: x.id, insurer: x.insurer, member: mask(x.member), direct: !!x.direct }));
   const plist = await Promise.all(pts.map(async (p) => ({ id: p.id, first: p.first, last: p.last, dob: p.dob || '', address: p.address || '', intake: done.has(p.id), ins: ins(p.id), forms: (await pendingForms(p.id, cfg)).length })));
-  return { email, patients: plist, visits, invoices };
+  const { data: mg } = await db.from('records').select('data').eq('coll', 'messages').in('data->>pid', ids);
+  const messages = (mg || []).map((r) => r.data as Any).map((m) => ({ id: m.id, pid: m.pid, from: m.from === 'clinic' ? 'clinic' : 'patient', by: m.from === 'clinic' ? String(m.by || '').split(' ')[0] : '', text: m.text, at: m.at }))
+    .sort((x: Any, y: Any) => String(x.at).localeCompare(String(y.at)));
+  return { email, patients: plist, visits, invoices, messages };
 }
 // returning-patient facts for the booking rules: earlier visits, last attended visit
 async function history(pid: string) {
@@ -342,6 +345,26 @@ Deno.serve(async (req) => {
       else po = { id: 'w' + uid(), pid: p.id, insurer, plan: '', member, holder: 'Self', coverage: 80, max: 500, direct: false };
       await db.from('records').upsert({ coll: 'policies', id: po.id, data: po });
       await db.from('audit_log').insert({ who: 'Patient (online)', what: 'Updated insurance online: ' + insurer, pid: p.id });
+      return out({ ok: true, me: await accountFor(em, cfg, n) });
+    }
+    if (b.action === 'message') {
+      if (cfg.pol.accounts !== true) return out({ error: 'Patient sign-in is not available.' }, 403);
+      const em = await sessionEmail(clip(b.s, 100)), pts = em ? await patientsByEmail(em) : [];
+      const p = pts.find((x) => x.id === clip(b.pid, 40));
+      if (!p) return out({ error: 'Please sign in again.' }, 401);
+      const text = clip(b.text, 2000).trim();
+      if (!text) return out({ error: 'Please write a message first.' }, 400);
+      const { data: mine } = await db.from('records').select('data').eq('coll', 'messages').eq('data->>pid', p.id);
+      if ((mine || []).filter((r) => (r.data as Any).from === 'patient' && String((r.data as Any).at).slice(0, 10) === n.date).length >= 20) return out({ error: 'You\'ve sent a lot of messages today. Please call us if it\'s urgent.' }, 429);
+      const msg = { id: 'g' + uid(), pid: p.id, from: 'patient', text, at: n.stamp, read: false };
+      const rows: Any[] = [{ coll: 'messages', id: msg.id, data: msg }];
+      // tell the clinic inbox, without the message itself (it stays behind the admin sign-in)
+      const site = String(cfg.clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '');
+      const ptShort = ((p.pref || p.first || '') + ' ' + (p.last ? String(p.last)[0] + '.' : '')).trim();
+      const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: '', toStaff: 'clinic', kind: 'Staff · New message', subject: `New message from ${ptShort}`, status: 'queued', via: 'online',
+        body: `${ptShort} sent a secure message.\n\nRead and reply in the admin, under Messages: ${site}/admin/#messages` };
+      rows.push({ coll: 'outbox', id: o.id, data: o });
+      await db.from('records').insert(rows);
       return out({ ok: true, me: await accountFor(em, cfg, n) });
     }
     if (b.action === 'reschedule' || b.action === 'cancel') {

@@ -1,8 +1,15 @@
 /* schedule: today, calendar, appointment flow */
 UI.sched={date:TODAY,view:'day',staff:'all',wstaff:'s1'};
 
-function nextAction(a){
+function nextAction(a,full){
   const st=apStage(a),v=SV(a.sid),ch=chartOf(a.id);
+  // people without front desk tasks (usually therapists) get the chart instead of check in / check out / invoice
+  if(!full&&!can('desk')&&st!=='cancelled'&&st!=='noshow'){
+    if(st==='booked'&&a.date>TODAY)return {l:'Upcoming',b:''};
+    const vid=st==='booked'&&a.mode==='virtual'?`<button class="btn" data-act="video" data-a="${a.id}">Start video</button> `:'';
+    const cb=can('chart')?`<button class="btn ${ch&&ch.signed?'':'p'}" data-act="chart" data-a="${a.id}">${ch?(ch.signed?'View chart':'Finish chart'):'Start chart'}</button>`:'';
+    return {l:ch&&ch.signed?'Chart signed':ch?'Chart not signed yet':st==='booked'?(a.mode==='virtual'?'Start the video when the patient joins':'Reception checks the patient in'):'Chart not written yet',b:vid+cb};
+  }
   if(st==='booked'){
     if(a.date>TODAY)return {l:'Upcoming',b:''};
     return {l:a.mode==='virtual'?'Start the video visit when the patient joins':'Check the patient in when they arrive',b:a.mode==='virtual'?`<button class="btn p" data-act="video" data-a="${a.id}">Start video</button> <button class="btn" data-act="arrive" data-a="${a.id}">Check in</button>`:`<button class="btn p" data-act="arrive" data-a="${a.id}">Check in</button>`};
@@ -164,7 +171,7 @@ ACT.toggleCancelled=el=>{UI.showCancelled=el.checked;render()};
 ACT.appt=el=>openAppt(el.dataset.a);
 function openAppt(id){
   const a=AP(id);if(!a)return;UI.drawer=['appt',id];
-  const p=PT(a.pid),v=SV(a.sid),s=ST(a.stid),na=nextAction(a),st=apStage(a),ch=chartOf(a.id);
+  const p=PT(a.pid),v=SV(a.sid),s=ST(a.stid),na=nextAction(a,true),st=apStage(a),ch=chartOf(a.id);
   const resp=D.responses.find(r=>r.pid===a.pid&&r.fid==='f1');
   const pol=D.policies.filter(x=>x.pid===a.pid);
   const pk=D.ppk.filter(x=>x.pid===a.pid&&x.left>0);

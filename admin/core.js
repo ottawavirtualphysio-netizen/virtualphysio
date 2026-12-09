@@ -49,8 +49,8 @@ var stName=id=>(ST(id)||{}).name||'—';
 var me=()=>ST(D.me)||D.staff[0]||{id:'',name:'Staff',bookable:false,color:'#5b6676'};
 // permissions: admin has everything; others use their own setting, else their role's setting (Setup > Permissions), else these defaults.
 // The database enforces the same rules (my_perm / can_see), so this only shapes the screens.
-var PERM_KEYS=[['all','See the whole clinic','Everyone\'s schedule and all patients. Off: only their own appointments, their own patients and those patients\' notes.'],['chart','Read and write chart notes',''],['billing','Billing, invoices, claims',''],['reports','Reports','']];
-var PERM_DEF={practitioner:{all:true,chart:true,billing:true,reports:true},frontdesk:{all:true,chart:false,billing:true,reports:false},billing:{all:true,chart:false,billing:true,reports:true}};
+var PERM_KEYS=[['all','See the whole clinic','Everyone\'s schedule and all patients. Off: only their own appointments, their own patients and those patients\' notes.'],['chart','Read and write chart notes',''],['desk','Front desk tasks on Today','Check in, check out and invoice buttons. Off: they get the chart button instead.'],['billing','Billing, invoices, claims',''],['reports','Reports','']];
+var PERM_DEF={practitioner:{all:true,chart:true,desk:false,billing:true,reports:true},frontdesk:{all:true,chart:false,desk:true,billing:true,reports:false},billing:{all:true,chart:false,desk:true,billing:true,reports:true}};
 var rolePerm=(role,k)=>role==='admin'?true:(D.perms&&D.perms[role]&&typeof D.perms[role][k]==='boolean')?D.perms[role][k]:!!(PERM_DEF[role]||{})[k];
 var staffPerm=(s,k)=>s&&s.access==='admin'?true:(s&&s.perm&&typeof s.perm[k]==='boolean')?s.perm[k]:rolePerm(s?s.access:'',k);
 var can=what=>{if(D.role==='admin')return true;if(what==='setup'||what==='audit')return false;const s=ST(D.me);return s&&s.perm&&typeof s.perm[what]==='boolean'?s.perm[what]:rolePerm(D.role,what)};

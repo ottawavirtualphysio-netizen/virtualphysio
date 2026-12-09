@@ -39,7 +39,7 @@ ACT.runReminders=()=>{
     if(h<=N.reminder.emailHrs&&!a.remE&&p.remind.email){send('Reminder','Email',a.pid,fillTpl(N.tpl.reminder,a));a.remE=1;n++}
     if(h<=N.reminder.smsHrs&&!a.remS&&p.remind.sms){send('Reminder','SMS',a.pid,fillTpl(N.tpl.sms,a));a.remS=1;n++}});
   if(N.intake.on)D.responses.filter(r=>r.status==='sent').forEach(r=>{const a=D.appts.find(x=>x.pid===r.pid&&x.status==='booked'&&x.date>=TODAY&&x.date<=addDays(TODAY,1));if(a&&!r.nudged){send('Intake reminder','Email',r.pid,fillTpl(N.tpl.intake,a));r.nudged=1;n++}});
-  if(N.rebook.on)D.patients.forEach(p=>{const lv=lastVisit(p.id);if(lv&&!nextVisit(p.id)&&lv.date<=addDays(TODAY,-7*N.rebook.weeks)&&!p.rebookSent){send('Return visit reminder','Email',p.id,fillTpl(N.tpl.rebook,{pid:p.id,date:TODAY}));p.rebookSent=TODAY;n++}});
+  if(N.rebook.on)D.patients.forEach(p=>{const lv=lastVisit(p.id);if(lv&&!nextVisit(p.id)&&lv.date<=addDays(TODAY,-7*N.rebook.weeks)&&!p.rebookSent){send('Return visit reminder','Email',p.id,fillTpl(N.tpl.rebook,{pid:p.id,date:TODAY}),lv.id);p.rebookSent=TODAY;n++}});
   if(N.payment.on)D.invoices.filter(i=>invDue(i)>0&&i.pid&&i.date<=addDays(TODAY,-N.payment.days)&&!i.req).forEach(i=>{send('Payment reminder','Email',i.pid,fillTpl(N.tpl.payment,{pid:i.pid,date:TODAY},{amount:money(invDue(i)),link:site()+'/pay'}));i.req=TODAY;n++});
   save();render();toast(n?n+' reminders sent':'Nothing due right now');
 };

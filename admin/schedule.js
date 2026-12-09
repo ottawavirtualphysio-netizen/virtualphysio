@@ -54,7 +54,7 @@ VIEW.today=()=>{
   <div class="grid todaygrid">
    <div><div class="bar"><h2 style="margin:0" class="grow">Today's patients</h2>${!own&&working.length>1?`<div class="chips" role="group" aria-label="Show patients of">${[['all','Everyone','']].concat(working.map(x=>[x.id,x.id===D.me?x.name+' (me)':x.name,x.color])).map(([id,l,c])=>`<button class="chip ${who===id?'on':''}" data-act="todayWho" data-v="${id}" aria-pressed="${who===id}">${c?`<span class="dot" style="background:${esc(c)}"></span> `:''}${esc(l)}</button>`).join('')}</div>`:''}</div>
    <div class="list">${todayRows(list,who,a=>{const p=PT(a.pid),v=SV(a.sid),na=nextAction(a),s=ST(a.stid);
-     return`<div class="item" style="box-shadow:inset 4px 0 0 ${esc(s.color)},var(--shadow)"><div class="t">${fmtT(a.start)}</div>${av(pname(p),s.color)}<div class="m"><button class="link" data-act="appt" data-a="${a.id}">${esc(pname(p))}</button> ${stageTag(a)} ${a.mode==='virtual'?'<span class="tag">Video</span>':a.mode==='in-home'?'<span class="tag">Home visit</span>':''} ${isFirstVisit(a)?'<span class="tag t-warn">New patient</span>':''}${p.alert?` <span class="tag t-bad">${esc(p.alert)}</span>`:''}${intakeTag(a)}<small>${esc(v.name)} · ${esc(s.name)}${a.room?' · '+esc((ROOM(a.room)||{}).name||''):''}${a.mode==='in-home'&&(a.address||p.address)?' · '+esc(a.address||p.address):''}</small></div><div>${na.b}</div></div>`})||`<div class="empty card"><b style="display:block;color:var(--ink);font-size:17px;margin-bottom:4px">No appointments today</b>Enjoy the breathing room, or book someone in.<div style="margin-top:12px"><button class="btn p" data-act="book" data-s="${(D.staff.find(s=>s.bookable)||{}).id||''}" data-d="${TODAY}" data-t="">New appointment</button></div></div>`}</div></div>
+     return`<div class="item" style="box-shadow:inset 4px 0 0 ${esc(s.color)},var(--shadow)"><div class="t">${fmtT(a.start)}</div>${av(pname(p),s.color)}<div class="m"><button class="link" data-act="appt" data-a="${a.id}">${esc(pname(p))}</button> ${stageTag(a)} ${a.mode==='virtual'?'<span class="tag">Video</span>':a.mode==='in-home'?'<span class="tag">Home visit</span>':''} ${isFirstVisit(a)?'<span class="tag t-warn">New patient</span>':''}${p.alert?` <span class="tag t-bad">${esc(p.alert)}</span>`:''}${intakeTag(a)}${apStage(a)==='booked'&&typeMismatch(a)?` <span class="tag t-warn" title="${esc(typeMismatch(a))}">Check visit type</span>`:''}<small>${esc(v.name)} · ${esc(s.name)}${a.room?' · '+esc((ROOM(a.room)||{}).name||''):''}${a.mode==='in-home'&&(a.address||p.address)?' · '+esc(a.address||p.address):''}</small></div><div>${na.b}</div></div>`})||`<div class="empty card"><b style="display:block;color:var(--ink);font-size:17px;margin-bottom:4px">No appointments today</b>Enjoy the breathing room, or book someone in.<div style="margin-top:12px"><button class="btn p" data-act="book" data-s="${(D.staff.find(s=>s.bookable)||{}).id||''}" data-d="${TODAY}" data-t="">New appointment</button></div></div>`}</div></div>
    <div>
     <div class="card"><h3>Needs attention</h3>
      ${noNote.length&&can('chart')?`<p><button class="link" data-act="chartsTab" data-v="todo">${noNote.length} visit${noNote.length>1?'s':''} with no chart note</button></p>`:''}
@@ -81,10 +81,15 @@ function openGapsToday(){
 }
 
 /* small icons on appointment blocks (hover shows what they mean) */
-var IC={video:'<path d="M2 6h9v8H2zM11 9l5-3v8l-5-3"/>',new:'<path d="M9 2l2 5h5l-4 3 2 5-5-3-5 3 2-5-4-3h5z"/>',owing:'<path d="M10 2v16M14 5H8a3 3 0 000 6h4a3 3 0 010 6H5"/>',note:'<path d="M3 4h14v9H8l-4 3v-3H3z"/>',ins:'<path d="M3 7h14v9H3zM7 7V4h6v3"/>',form:'<path d="M5 3h10v15H5zM8 7h4M8 10h4M8 13h2"/>',chart:'<path d="M4 16l1-4 8-8 3 3-8 8zM12 5l3 3"/>'};
+// a follow-up booked for someone with no earlier visit, or long after their last visit
+function typeMismatch(a,fv){const v=SV(a.sid);if(!v||v.who!=='returning')return'';if(fv===undefined?isFirstVisit(a):fv)return'Check: follow-up booked for a new patient';
+  const m=+((D.clinic.policy||{}).reassessMonths??6);if(!m)return'';const last=D.appts.filter(x=>x.pid===a.pid&&x.id!==a.id&&x.status==='arrived'&&x.date<a.date).map(x=>x.date).sort().pop();
+  return last&&last<addDays(a.date,-Math.round(m*30.4))?'Check: last visit over '+m+' months ago, may need a new assessment':''}
+var IC={check:'<path d="M10 2l8 15H2zM10 8v4M10 14.5v.5"/>',video:'<path d="M2 6h9v8H2zM11 9l5-3v8l-5-3"/>',new:'<path d="M9 2l2 5h5l-4 3 2 5-5-3-5 3 2-5-4-3h5z"/>',owing:'<path d="M10 2v16M14 5H8a3 3 0 000 6h4a3 3 0 010 6H5"/>',note:'<path d="M3 4h14v9H8l-4 3v-3H3z"/>',ins:'<path d="M3 7h14v9H3zM7 7V4h6v3"/>',form:'<path d="M5 3h10v15H5zM8 7h4M8 10h4M8 13h2"/>',chart:'<path d="M4 16l1-4 8-8 3 3-8 8zM12 5l3 3"/>'};
 function apIcons(a,st,i,ch){const L=[];
   if(a.mode==='virtual')L.push(['video','Video visit']);
-  if(isFirstVisit(a))L.push(['new','New patient']);
+  const fv=isFirstVisit(a);if(fv)L.push(['new','New patient']);
+  if(apStage(a)==='booked'&&typeMismatch(a,fv))L.push(['check',typeMismatch(a,fv)]);
   if(D.policies.some(x=>x.pid===a.pid))L.push(['ins','Insurance on file']);
   if(i&&invDue(i)>0)L.push(['owing','Money owing']);
   if(a.notes)L.push(['note','Has a note']);
@@ -97,7 +102,7 @@ function schedLegend(cols){const m=colorBy();let items=[];
   else items=bookStaff().map(s=>[s.color,s.name]);
   return`<div class="legend2"><div class="lg"><b>${m==='service'?'Treatments':m==='payer'?'Payer':'Therapists'}</b>${items.map(([c,n])=>`<span><i style="background:${esc(c)}"></i>${esc(n)}</span>`).join('')}</div>
    <div class="lg"><b>Status</b><span><i class="dot" style="background:#9aa5b5"></i>Booked</span><span><i class="dot" style="background:#2f9e44"></i>Arrived (green outline)</span><span><i class="dot" style="background:#5b6676"></i>Checked out (faded)</span><span><i class="dot" style="background:var(--coral)"></i>No-show</span></div>
-   <div class="lg"><b>Icons</b>${[['video','Video'],['new','New patient'],['ins','Insurance'],['owing','Owing'],['note','Note'],['form','Intake not done'],['chart','Chart needed']].map(([k,t])=>`<span><svg class="lgi" viewBox="0 0 20 20" aria-hidden="true">${IC[k]}</svg>${t}</span>`).join('')}</div>
+   <div class="lg"><b>Icons</b>${[['video','Video'],['new','New patient'],['ins','Insurance'],['owing','Owing'],['note','Note'],['form','Intake not done'],['chart','Chart needed'],['check','Check visit type']].map(([k,t])=>`<span><svg class="lgi" viewBox="0 0 20 20" aria-hidden="true">${IC[k]}</svg>${t}</span>`).join('')}</div>
    <div class="lg lgr"><label for="colBy">Colour by</label><select id="colBy" data-act="colBy" ${D.role==='admin'?'':'disabled title="Only an admin can change this"'}><option value="service" ${m==='service'?'selected':''}>Treatment</option><option value="payer" ${m==='payer'?'selected':''}>Payer</option><option value="staff" ${m==='staff'?'selected':''}>Therapist</option></select>
    <label class="chk" style="margin:0;font-size:13px"><input type="checkbox" data-act="toggleCancelled" ${UI.showCancelled?'checked':''}> Show cancelled</label></div></div>`}
 ACT.colBy=el=>{D.clinic.schedColor=el.value;save();render()};
@@ -181,7 +186,7 @@ function openAppt(id){
   const steps=[['Booked',true],['Arrived',st==='arrived'||st==='done'],['Charted',!!(ch&&ch.signed)],['Paid',st==='done'&&INV(a.inv)&&invDue(INV(a.inv))<=0]];
   const live=st==='booked'||st==='arrived';
   drawer(esc(pname(p)),`
-   <p class="sub">${esc(v.name)} · ${v.mins} min · ${money(v.price)}<br><b style="color:var(--ink)">${fmtDL(a.date)}, ${fmtT(a.start)}–${fmtT(toT(apEnd(a)))}</b><br>${esc(s.name)} · ${a.mode==='virtual'?'Video visit':a.mode==='in-home'?'Home visit'+(a.address||p.address?': '+esc(a.address||p.address):''):esc((ROOM(a.room)||{name:'In clinic'}).name)}</p>
+   <p class="sub">${esc(v.name)} · ${v.mins} min · ${money(v.price)}<br><b style="color:var(--ink)">${fmtDL(a.date)}, ${fmtT(a.start)}–${fmtT(toT(apEnd(a)))}</b><br>${esc(s.name)}${a.direct?' <span class="tag t-blue">Direct request</span>':''} · ${a.mode==='virtual'?'Video visit':a.mode==='in-home'?'Home visit'+(a.address||p.address?': '+esc(a.address||p.address):''):esc((ROOM(a.room)||{name:'In clinic'}).name)}</p>
    ${st!=='cancelled'&&st!=='noshow'?`<div class="steps">${steps.map(([l,on],i)=>`<span class="${on?'done':steps.findIndex(x=>!x[1])===i?'on':''}">${l}</span>`).join('')}</div>`:''}
    ${na.b||st==='cancelled'||st==='noshow'?`<div class="next"><div class="m">${na.l}</div>${na.b}</div>`:''}
    ${p.alert?`<div class="note warn">Alert: ${esc(p.alert)}</div>`:''}
@@ -224,7 +229,7 @@ ACT.noShow=el=>{
 };
 ACT.doNoShow=async el=>{el.disabled=true;const a=AP(el.dataset.a);const fee=$('#nsFee')&&$('#nsFee').checked,msg=$('#nsMsg').checked;a.status='noshow';
   if(fee){const inv={id:uid(),num:await nextInvNum(),pid:a.pid,aid:a.id,date:TODAY,items:[{kind:'fee',desc:'Missed appointment fee',qty:1,price:D.clinic.policy.noShowFee}],disc:0,total:D.clinic.policy.noShowFee,claim:null,pays:[],note:''};D.invoices.push(inv);a.inv=inv.id}
-  if(msg)send('Missed visit','Email',a.pid,fillTpl(D.notif.tpl.rebook,a));
+  if(msg)send('Missed visit','Email',a.pid,fillTpl(D.notif.tpl.rebook,a),a.id);
   audit('Marked no-show',a.pid);save();openAppt(a.id);render();toast('Marked as no-show')};
 ACT.cancelAppt=el=>{
   const a=AP(el.dataset.a),hrs=(new Date(a.date+'T'+a.start)-new Date())/36e5,late=hrs<D.clinic.policy.cancelHrs&&hrs>-2,fee=D.clinic.policy.lateFee;
@@ -275,6 +280,7 @@ function drawBook(){
     :`<select id="bkPt" data-act="bkSet" data-k="pid"><option value="">Choose a patient…</option>${ptOptions(B.pid)}</select>${can('all')?'':`<div class="bar" style="margin:8px 0 0"><input id="bkFind" style="flex:1;width:auto" placeholder="Existing patient? Exact phone or email" autocomplete="off"><button class="btn s" data-act="bkFind">Find</button></div><p class="hint" style="margin:4px 0 0">You only see your own patients. Type their full phone number or email to book someone already on file.</p>`}`}`}
    <div class="row"><div><label for="bkSt">Practitioner</label><select id="bkSt" data-act="bkSet" data-k="stid">${stOptions(B.stid,true)}</select></div>
    <div><label for="bkSv">Service</label><select id="bkSv" data-act="bkSet" data-k="sid" ${a&&a.inv?'disabled title="Already checked out"':''}>${svOptions(B.sid,D.services.some(x=>x.staff.includes(B.stid))?B.stid:'')}</select></div></div>
+   <label class="chk" style="margin-top:6px"><input type="checkbox" id="bkDir" ${(a?a.direct:B.direct)?'checked':''} onchange="UI.bk.direct=this.checked"> Direct request: the patient asked for this therapist</label>
    ${a&&a.inv?'<p class="hint">This visit is already checked out, so its treatment can only be changed on the invoice.</p>':''}
    ${a||D.services.some(x=>x.staff.includes(B.stid))?'':`<div class="note warn" style="margin-top:10px">${esc(ST(B.stid).name)} isn't set up to offer any services yet, so all services are shown. To fix it, go to Setup › Services and tick ${esc(ST(B.stid).name)} under "Who offers it". ${can('setup')?'<button class="link" data-act="goServices">Open Services</button>':''}</div>`}
    <label>Visit type</label><div class="seg">${v.modes.map(m=>`<button class="${B.mode===m?'on':''}" data-act="bkMode" data-v="${m}">${modeLabel(m)}</button>`).join('')}</div>
@@ -316,7 +322,7 @@ ACT.bkSave=async()=>{
   const B=UI.bk,v=SV(B.sid);
   if(!B.start)return toast('Pick a time');
   if(B.resched){const a=AP(B.resched);const old=fmtD(a.date)+' '+fmtT(a.start),was={date:a.date,start:a.start,stid:a.stid,sid:a.sid,mode:a.mode};
-    Object.assign(a,{stid:B.stid,date:B.date,start:B.start});if(!a.inv)Object.assign(a,{sid:B.sid,mode:B.mode||a.mode});
+    Object.assign(a,{stid:B.stid,date:B.date,start:B.start,direct:!!($('#bkDir')&&$('#bkDir').checked)});if(!a.inv)Object.assign(a,{sid:B.sid,mode:B.mode||a.mode});
     const moved=was.date!==a.date||was.start!==a.start||was.stid!==a.stid,svcChanged=was.sid!==a.sid||was.mode!==a.mode;
     if(moved)staffNotify('resched',a,was);
     if(a.mode!=='virtual'&&v.room){const r=freeRoom(a.date,a.start,v.mins,a.id);a.room=r?r.id:a.room}
@@ -330,7 +336,7 @@ ACT.bkSave=async()=>{
   const n=B.rep==='none'?1:+B.repN,gap=B.rep==='none'?0:+B.rep,grp=n>1?uid():'',made=[],skipped=[];
   for(let i=0;i<n;i++){const date=addDays(B.date,i*gap);
     if(i>0&&clash(B.stid,date,B.start,v.mins)){skipped.push(date);continue}
-    const a={id:uid(),pid,sid:B.sid,stid:B.stid,date,start:B.start,mode:B.mode,room:'',status:'booked',inv:'',notes:$('#bkN').value,via:'staff',created:TODAY,createdAt:nowStamp(),grp};
+    const a={id:uid(),pid,sid:B.sid,stid:B.stid,date,start:B.start,mode:B.mode,room:'',status:'booked',inv:'',notes:$('#bkN').value,via:'staff',created:TODAY,createdAt:nowStamp(),grp,direct:!!($('#bkDir')&&$('#bkDir').checked)};
     if(a.mode!=='virtual'&&v.room){const r=freeRoom(date,B.start,v.mins);a.room=r?r.id:''}
     D.appts.push(a);made.push(a)}
   const a=made[0];
@@ -394,7 +400,7 @@ ACT.waitDay=el=>{const{w:wid,d,s}=el.dataset,w=D.waitlist.find(x=>x.id===wid);if
 ACT.waitBookNow=el=>{const{w:wid,d,s,t}=el.dataset,w=D.waitlist.find(x=>x.id===wid);if(!w)return toast('No longer on the waitlist');
   const sel=UI.wsel&&UI.wsel.wid===wid?UI.wsel:null,v=SV(sel?sel.sid:w.sid)||SV(w.sid);if(!freeSlots(s,d,v.mins).includes(t)){toast('That time was just taken');return ACT.waitDay(el)}
   const pref=sel&&v.modes.includes(sel.mode)?sel.mode:waitMode(w,v);
-  const a={id:uid(),pid:w.pid,sid:v.id,stid:s,date:d,start:t,mode:pref,room:'',status:'booked',inv:'',notes:'Booked from waitlist',via:'staff',created:TODAY,createdAt:nowStamp(),grp:''};
+  const a={id:uid(),pid:w.pid,sid:v.id,stid:s,date:d,start:t,mode:pref,room:'',status:'booked',inv:'',notes:'Booked from waitlist',direct:w.stid!=='any',via:'staff',created:TODAY,createdAt:nowStamp(),grp:''};
   D.appts.push(a);staffNotify('book',a);
   const rm=$('#wlRemove')?.checked!==false,cf=$('#wlConfirm')?.checked!==false;
   if(rm)D.waitlist=D.waitlist.filter(x=>x.id!==w.id);

@@ -82,7 +82,7 @@ ACT.coDone=async el=>{if(el)el.disabled=true;
     if(x.kind==='gift'){const code='GIFT-'+Math.random().toString(36).slice(2,6).toUpperCase();D.gift.push({code,orig:x.price,bal:x.price,to:C.pid?pname(PT(C.pid)):'',issued:TODAY});x.desc='Gift card '+code;made.push(code)}});
   inv.pays.forEach(x=>{if(x.code){const g=D.gift.find(z=>z.code===x.code);if(g)g.bal=+(g.bal-x.amt).toFixed(2)}});
   D.invoices.push(inv);if(a){a.inv=inv.id;if(a.status==='booked')a.status='arrived'}
-  if(C.pid){send('Receipt','Email',C.pid,'Receipt '+inv.num+' for '+money(k.total)+' from '+D.clinic.name);
+  if(C.pid){send('Receipt','Email',C.pid,'Receipt '+inv.num+' for '+money(k.total)+' from '+D.clinic.name,inv.aid||'');
     if(a&&D.notif.review.on&&!D.outbox.some(o=>o.to===C.pid&&o.kind==='Review request'))send('Review request','Email',C.pid,fillTpl(D.notif.tpl.review,a,{link:D.notif.review.link}))}
   audit('Checked out '+inv.num,C.pid);save();render();
   if(a)openAppt(a.id);else invoiceDrawer(inv.id);
@@ -116,7 +116,7 @@ ACT.copyReceipt=el=>copyText(receiptText(INV(el.dataset.i)));
 ACT.emailReceipt=async el=>{const i=INV(el.dataset.i),p=PT(i.pid);
   if(!p||!p.email)return toast('Add an email address to this patient first');
   if(mailOn()){const b64=await invoicePDF(i,'b64');if(!b64)return;const paid=invDue(i)<=0.004;
-    D.outbox.unshift({id:uid(),at:nowStamp(),ch:'Email',to:p.id,kind:paid?'Receipt':'Invoice',subject:(paid?'Your receipt ':'Your invoice ')+i.num+' from '+D.clinic.name,
+    D.outbox.unshift({id:uid(),at:nowStamp(),ch:'Email',to:p.id,kind:paid?'Receipt':'Invoice',...(i.aid?{aid:i.aid}:{}),subject:(paid?'Your receipt ':'Your invoice ')+i.num+' from '+D.clinic.name,
       body:`Hi ${p.pref||p.first},\n\nYour ${paid?'receipt':'invoice'} ${i.num} for your visit on ${fmtD(i.date,{month:'long',day:'numeric',year:'numeric'})} is attached.${paid?'':' Balance owing: '+money(invDue(i))+'.'}\n\nThank you,\n${D.clinic.name}`,
       status:'queued',att:{name:pdfName(i),b64}});
     audit('Emailed '+i.num+' to patient',i.pid);save();render();return toast((paid?'Receipt':'Invoice')+' will be emailed to '+p.email+' within a few minutes')}
@@ -267,6 +267,8 @@ VIEW.reports=()=>{
    <button class="btn" data-act="csv">Copy appointments as CSV</button></div>
   <div class="kpis"><div class="kpi"><b>${money(coll)}</b><span>collected</span></div><div class="kpi"><b>${money(sales)}</b><span>invoiced</span></div><div class="kpi"><b>${seen.length}</b><span>visits completed</span></div><div class="kpi"><b>${seen.length?money(sales/seen.length):'$0'}</b><span>average per visit</span></div>
    <div class="kpi"><b>${avail?Math.round(booked/avail*100):0}%</b><span>of practitioner hours booked</span></div><div class="kpi ${ns.length?'alert':''}"><b>${aps.length?Math.round(ns.length/aps.length*100):0}%</b><span>no-show rate (${ns.length})</span></div><div class="kpi"><b>${aps.length?Math.round(cx.length/aps.length*100):0}%</b><span>cancelled (${cx.length})</span></div><div class="kpi"><b>${newPts}</b><span>new patients</span></div><div class="kpi"><b>${aps.length?Math.round(online/aps.length*100):0}%</b><span>booked online</span></div><div class="kpi"><b>${stars.toFixed(1)} / 5</b><span>${D.reviews.length} reviews</span></div></div>
+  <div class="card" style="margin-bottom:16px"><h3>Direct requests by therapist</h3><p class="hint" style="margin-top:0">Visits seen (checked in) where the patient asked for that therapist, for compensation.</p>
+   <table class="stack"><thead><tr><th>Therapist</th><th class="num">Visits seen</th><th class="num">Direct requests</th><th class="num">Share</th></tr></thead><tbody>${D.staff.filter(s=>s.bookable).map(s=>{const sv=seen.filter(a=>a.stid===s.id),dr=sv.filter(a=>a.direct).length;return`<tr><td>${esc(s.name)}</td><td class="num">${sv.length}</td><td class="num"><b>${dr}</b></td><td class="num">${sv.length?Math.round(dr*100/sv.length)+'%':'—'}</td></tr>`}).join('')}</tbody></table></div>
   <div class="grid g2"><div class="card"><h3>Sales by practitioner</h3>${bars(byStaff,money)}</div><div class="card"><h3>Visits by service</h3>${bars(bySvc,v=>v)}</div>
    <div class="card"><h3>Payments by method</h3>${bars(Object.entries(byM),money)}</div><div class="card"><h3>Visits by weekday</h3>${bars(byDay,v=>v)}</div>
    <div class="card"><h3>Patient balances by age</h3>${bars(aging,money)}<p class="hint">Older balances are harder to collect. Use Billing › Owing to send payment requests.</p></div>

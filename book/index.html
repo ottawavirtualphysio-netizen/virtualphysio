@@ -171,8 +171,12 @@ let C=null,B={},V={cat:'',staff:''},err='',busyNow=false,typed=null,M=null,AG=nu
 const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
 let S=store.get('vp_s')||'';
 const apiUrl=()=>{const q=[];if(M&&M.t)q.push('manage='+encodeURIComponent(M.aid),'t='+encodeURIComponent(M.t));if(S)q.push('s='+encodeURIComponent(S));if(AG)q.push('again='+encodeURIComponent(AG.aid),'t='+encodeURIComponent(AG.t));return API+(q.length?'?'+q.join('&'):'')};
-(()=>{const h=decodeURIComponent(location.hash.slice(1));let m=h.match(/^manage=([^.]+)\.(.+)$/);if(m)M={aid:m[1],t:m[2],view:'home'};
-  m=h.match(/^again=([^.]+)\.(.+)$/);if(m)AG={aid:m[1],t:m[2]};m=h.match(/^signin=(.+)$/);if(m)SI=m[1];if(h==='account')V={cat:'',staff:'',acct:true}})();
+// links from emails: /book?signin=… (new) or /book#signin=… (older emails); same for again= and manage=
+function parseLinks(){const parts=[decodeURIComponent(location.hash.slice(1))].concat(location.search.slice(1).split('&').map(x=>decodeURIComponent(x)));let hit=false;
+  for(const h of parts){let m=h.match(/^manage=([^.]+)\.(.+)$/);if(m){M={aid:m[1],t:m[2],view:'home'};hit=true}
+    m=h.match(/^again=([^.]+)\.(.+)$/);if(m){AG={aid:m[1],t:m[2]};hit=true}m=h.match(/^signin=(.+)$/);if(m){SI=m[1];hit=true}if(h==='account')V={cat:'',staff:'',acct:true}}
+  if(location.search&&hit)history.replaceState(null,'',location.pathname+location.hash);return hit}
+parseLinks();
 const me=()=>C&&C.me&&!C.me.expired&&C.me.email?C.me:null;
 const post=async body=>{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify(body)});let j={};try{j=await r.json()}catch(e){}return{r,j}};
 /* who is booking, when we know: signed in (with a chosen family member) or from a "Book again" link */
@@ -540,7 +544,7 @@ document.addEventListener('submit',async e=>{
     B.waitDone=j.waitlist;err='';render();scrollTo({top:0,behavior:'smooth'})}
   catch(x){busyNow=false;err='We couldn\u2019t reach the booking system. Check your connection and try again.';render();restore(keep)}
 });
-addEventListener('hashchange',()=>{if(!C)return;B={};readHash();render()});
+addEventListener('hashchange',()=>{if(parseLinks()){B={};err='';load();return}if(!C)return;B={};readHash();render()});
 load();
 }
 </script>

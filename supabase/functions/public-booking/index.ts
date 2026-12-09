@@ -268,7 +268,7 @@ Deno.serve(async (req) => {
         const code = newToken() + newToken();
         await db.from('patient_sessions').insert({ token_hash: await sha(code), email, kind: 'code', expires: new Date(Date.now() + 15 * 60e3).toISOString() });
         const site = String(cfg.clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '');
-        const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: pts[0].id, kind: 'Sign-in link', subject: 'Your sign-in link', status: 'queued', via: 'online', link: `https://${site}/book#signin=${code}`,
+        const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: pts[0].id, kind: 'Sign-in link', subject: 'Your sign-in link', status: 'queued', via: 'online', link: `https://${site}/book?signin=${code}`,
           body: `Hi ${pts[0].pref || pts[0].first}, here is your link to sign in and see your visits and receipts. It works once, for 15 minutes.\n\nIf you didn't ask for this, you can ignore this email.` };
         await db.from('records').insert({ coll: 'outbox', id: o.id, data: o });
       }

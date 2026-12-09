@@ -114,7 +114,7 @@ pre{white-space:pre-wrap;background:var(--soft);padding:14px;border-radius:10px;
 .sched .hd.today{color:var(--blue)}
 .times{position:relative;position:sticky;left:0;background:var(--bg);z-index:2}
 .times div{position:absolute;right:7px;font-size:12px;color:var(--mute);transform:translateY(-50%);white-space:nowrap}
-.col{position:relative;border-left:1px solid var(--line);min-width:150px}
+.col{position:relative;border-left:1px solid var(--line);min-width:0}
 .col .off{position:absolute;left:0;right:0;background:repeating-linear-gradient(135deg,var(--soft) 0 8px,transparent 8px 16px)}
 .col .brk{position:absolute;left:0;right:0;background:var(--soft);font-size:12px;color:var(--mute);padding:2px 6px}
 .hl{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
@@ -154,6 +154,9 @@ pre{white-space:pre-wrap;background:var(--soft);padding:14px;border-radius:10px;
 .steps span.on{border-color:var(--blue);color:var(--blue);font-weight:600}
 .steps span.done{border-color:var(--ok);color:var(--ok)}
 /* chart editor */
+.tablewrap{overflow-x:auto}.permtable td:not(:first-child),.permtable th:not(:first-child){text-align:center}.permtable .permbox{width:20px;height:20px;accent-color:var(--blue,#1f47c8);cursor:pointer}.permtable tr.fixed td{color:var(--muted,#5b6b85)}.permsel{width:auto;min-width:96px;padding:6px 8px}.permsel.set{border-color:var(--blue,#1f47c8);font-weight:600}
+.ptstrip{display:flex;gap:12px;align-items:flex-start;background:var(--soft);border-radius:12px;padding:12px 14px;margin:0 0 10px}.ptstrip .sub{margin:2px 0 0;font-size:14px}.ptstrip .btn{flex:none}.ptstrip .chips{display:flex;flex-direction:row;flex-wrap:wrap;gap:6px}.ptstrip .tag{background:light-dark(#fff,#232b37)}
+@media(max-width:640px){.ptstrip{flex-wrap:wrap}.ptstrip>.grow{min-width:calc(100% - 60px)}.ptstrip>.btn{width:100%}}
 .chartgrid{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:18px}
 .scale{display:flex;gap:4px;flex-wrap:wrap}
 .scale button{width:38px;height:38px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;font-weight:600}
@@ -332,7 +335,7 @@ td .av{width:32px;height:32px;font-size:12px;display:inline-grid;vertical-align:
 .slotgrid .slotpick:hover{background:var(--green);color:#fff;border-color:var(--green)}
 .ap .ics{float:right;display:flex;gap:2px;margin:1px 0 0 4px}
 .ap .ics svg{width:13px;height:13px;fill:none;stroke:color-mix(in srgb,var(--c) 70%,#1d2433);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.ap .apl{display:block;color:color-mix(in srgb,var(--c) 45%,#3b4456);font-size:12px}
+.ap .apl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ap .apl{display:block;color:color-mix(in srgb,var(--c) 45%,#3b4456);font-size:12px}
 .ap.st-arrived{box-shadow:inset 0 0 0 2px #2f9e44}.ap.st-arrived::after{background:#2f9e44!important}.ap.st-done::after{background:#5b6676!important}
 .ap.st-done{opacity:.8}
 .ap.st-noshow,.ap.st-cancelled{opacity:.55;background:repeating-linear-gradient(135deg,var(--coralBg) 0 6px,#fff 6px 12px)!important}
@@ -370,15 +373,15 @@ input.swatch{height:40px;padding:3px;width:64px;cursor:pointer}
 <div class="scrim" id="scrim" data-act="closeDrawer"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true"></aside>
 <div class="toast" id="toast" role="status"></div>
-<script src="vendor/supabase.js?v=20261208p"></script>
-<script src="core.js?v=20261208p"></script>
-<script src="schedule.js?v=20261208p"></script>
-<script src="clinical.js?v=20261208p"></script>
-<script src="money.js?v=20261208p"></script>
-<script src="comms.js?v=20261208p"></script>
-<script src="setup.js?v=20261208p"></script>
-<script src="portal.js?v=20261208p"></script>
-<script src="sync.js?v=20261208p"></script>
-<script src="app.js?v=20261208p"></script>
+<script src="vendor/supabase.js?v=20261209n"></script>
+<script src="core.js?v=20261209n"></script>
+<script src="schedule.js?v=20261209n"></script>
+<script src="clinical.js?v=20261209n"></script>
+<script src="money.js?v=20261209n"></script>
+<script src="comms.js?v=20261209n"></script>
+<script src="setup.js?v=20261209n"></script>
+<script src="portal.js?v=20261209n"></script>
+<script src="sync.js?v=20261209n"></script>
+<script src="app.js?v=20261209n"></script>
 </body>
 </html>

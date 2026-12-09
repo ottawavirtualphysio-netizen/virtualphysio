@@ -39,7 +39,7 @@ ACT.runReminders=()=>{
     if(h<=N.reminder.emailHrs&&!a.remE&&p.remind.email){send('Reminder','Email',a.pid,fillTpl(N.tpl.reminder,a));a.remE=1;n++}
     if(h<=N.reminder.smsHrs&&!a.remS&&p.remind.sms){send('Reminder','SMS',a.pid,fillTpl(N.tpl.sms,a));a.remS=1;n++}});
   if(N.intake.on)D.responses.filter(r=>r.status==='sent').forEach(r=>{const a=D.appts.find(x=>x.pid===r.pid&&x.status==='booked'&&x.date>=TODAY&&x.date<=addDays(TODAY,1));if(a&&!r.nudged){send('Intake reminder','Email',r.pid,fillTpl(N.tpl.intake,a));r.nudged=1;n++}});
-  if(N.rebook.on)D.patients.forEach(p=>{const lv=lastVisit(p.id);if(lv&&!nextVisit(p.id)&&lv.date<=addDays(TODAY,-7*N.rebook.weeks)&&!p.rebookSent){send('Return visit reminder','Email',p.id,fillTpl(N.tpl.rebook,{pid:p.id,date:TODAY}));p.rebookSent=TODAY;n++}});
+  if(N.rebook.on)D.patients.forEach(p=>{const lv=lastVisit(p.id);if(lv&&!nextVisit(p.id)&&lv.date<=addDays(TODAY,-7*N.rebook.weeks)&&!p.rebookSent){send('Return visit reminder','Email',p.id,fillTpl(N.tpl.rebook,{pid:p.id,date:TODAY}),lv.id);p.rebookSent=TODAY;n++}});
   if(N.payment.on)D.invoices.filter(i=>invDue(i)>0&&i.pid&&i.date<=addDays(TODAY,-N.payment.days)&&!i.req).forEach(i=>{send('Payment reminder','Email',i.pid,fillTpl(N.tpl.payment,{pid:i.pid,date:TODAY},{amount:money(invDue(i)),link:site()+'/pay'}));i.req=TODAY;n++});
   save();render();toast(n?n+' reminders sent':'Nothing due right now');
 };
@@ -60,7 +60,7 @@ VIEW.waitlist=()=>{
     <div class="bar" style="margin:0">${s?`<button class="btn s p" data-act="waitBook" data-w="${w.id}" data-d="${s.d}" data-t="${s.t}" data-s="${s.stid}">Book it</button><button class="btn s" data-act="waitOffer" data-w="${w.id}" data-d="${s.d}" data-t="${s.t}" data-s="${s.stid}">Offer by text/email</button>`:''}<button class="btn s" data-act="editWait" data-w="${w.id}">Edit</button><button class="btn s d" data-act="delWait" data-w="${w.id}">Remove</button></div></div>`}).join('')||'<div class="empty card">Nobody is waiting.</div>'}</div>`;
 };
 ACT.waitOffer=el=>{const w=D.waitlist.find(x=>x.id===el.dataset.w),a={pid:w.pid,sid:w.sid,stid:el.dataset.s,date:el.dataset.d,start:el.dataset.t};send('Waitlist alert','Email',w.pid,fillTpl(D.notif.tpl.waitlist,a));if(PT(w.pid).remind.sms)send('Waitlist alert','SMS',w.pid,fillTpl(D.notif.tpl.waitlist,a));w.notified=nowStamp();save();render();toast('Offer sent')};
-ACT.delWait=el=>{D.waitlist=D.waitlist.filter(x=>x.id!==el.dataset.w);save();render()};
+ACT.delWait=el=>{const w=D.waitlist.find(x=>x.id===el.dataset.w);D.waitlist=D.waitlist.filter(x=>x.id!==el.dataset.w);if(w)audit('Removed from waitlist',w.pid);save();render()};
 ACT.editWait=el=>{const w=D.waitlist.find(x=>x.id===el.dataset.w)||{pid:'',sid:'v2',stid:'any',days:[1,2,3,4,5,6],time:'any',until:addDays(TODAY,30),note:''};
   drawer(w.id?'Edit waitlist entry':'Add to waitlist',`<label for="wP">Patient</label><select id="wP">${ptOptions(w.pid)}</select>
    <label for="wS">Service</label><select id="wS">${svOptions(w.sid)}</select>
@@ -68,8 +68,8 @@ ACT.editWait=el=>{const w=D.waitlist.find(x=>x.id===el.dataset.w)||{pid:'',sid:'
    <label>Days that work</label><div class="chips">${[1,2,3,4,5,6,0].map(d=>`<label class="chk" style="margin:0 10px 0 0"><input type="checkbox" class="wD" value="${d}" ${w.days.includes(d)?'checked':''}> ${DAYS[d]}</label>`).join('')}</div>
    <div class="row"><div><label for="wTm">Time of day</label><select id="wTm">${['any','morning','afternoon','evening'].map(t=>`<option ${t===w.time?'selected':''}>${t}</option>`).join('')}</select></div><div><label for="wU">Waiting until</label><input type="date" id="wU" value="${w.until}"></div></div>
    <label for="wN">Note</label><input id="wN" value="${esc(w.note)}">`,`<button class="btn p" data-act="saveWait" data-w="${w.id||''}">Save</button>`)};
-ACT.saveWait=el=>{let w=D.waitlist.find(x=>x.id===el.dataset.w);if(!w){w={id:uid(),notified:''};D.waitlist.push(w)}
-  Object.assign(w,{pid:$('#wP').value,sid:$('#wS').value,stid:$('#wT').value,days:$$('.wD:checked').map(x=>+x.value),time:$('#wTm').value,until:$('#wU').value||addDays(TODAY,30),note:$('#wN').value});save();ACT.closeDrawer();render();toast('Waitlist saved')};
+ACT.saveWait=el=>{let w=D.waitlist.find(x=>x.id===el.dataset.w),isNew=!w;if(!w){w={id:uid(),notified:'',via:'staff',created:TODAY,by:D.me};D.waitlist.push(w)}
+  Object.assign(w,{pid:$('#wP').value,sid:$('#wS').value,stid:$('#wT').value,days:$$('.wD:checked').map(x=>+x.value),time:$('#wTm').value,until:$('#wU').value||addDays(TODAY,30),note:$('#wN').value});audit(isNew?'Added to waitlist':'Changed waitlist request',w.pid);save();ACT.closeDrawer();render();toast('Waitlist saved')};
 
 /* ---------- telehealth ---------- */
 ACT.video=el=>{UI.video=el.dataset.a;UI.vStart=null;if(drawerOpen())ACT.closeDrawer();if(location.hash!=='#telehealth')location.hash='telehealth';else render()};

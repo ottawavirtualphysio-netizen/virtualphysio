@@ -36,9 +36,9 @@ var ICONS={
 var icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]||''}</svg>`;
 
 /* ---------- clinic data (loaded from the database after sign-in) ---------- */
-function emptyD(){return{v:3,role:'',me:'',clinic:{schedColor:'service',name:'Virtual Physio',tagline:'',phone:'',email:'',address:'',color:'#1f47c8',policy:{cancelHrs:24,lateFee:0,noShowFee:0,leadHrs:12,maxDays:60,slotStep:15,buffer:15,cardRequired:false,showPrices:false,newPatientsOnline:true,text:''}},
+function emptyD(){return{v:3,role:'',me:'',clinic:{schedColor:'service',name:'Virtual Physio',tagline:'',phone:'',email:'',address:'',color:'#1f47c8',policy:{cancelHrs:24,lateFee:0,noShowFee:0,leadHrs:12,maxDays:60,slotStep:15,buffer:15,cardRequired:false,showPrices:false,selfManage:false,accounts:false,reassessMonths:6,newPatientsOnline:true,text:''}},
   notif:{confirm:{on:true,email:true,sms:false},reminder:{on:true,emailHrs:24,smsHrs:2},intake:{on:true},rebook:{on:false,weeks:4},payment:{on:false,days:7},review:{on:false,link:''},waitlist:{on:true},tpl:{confirm:'',reminder:'',sms:'',intake:'',rebook:'',payment:'',review:'',waitlist:''}},
-  phrases:[],staff:[],rooms:[],services:[],templates:[],forms:[],packages:[],products:[],patients:[],policies:[],appts:[],charts:[],invoices:[],ppk:[],gift:[],waitlist:[],messages:[],tasks:[],outbox:[],responses:[],reviews:[],blocks:[],audit:[]}}
+  phrases:[],perms:{},staff:[],rooms:[],services:[],templates:[],forms:[],packages:[],products:[],patients:[],policies:[],appts:[],charts:[],invoices:[],ppk:[],gift:[],waitlist:[],messages:[],tasks:[],outbox:[],responses:[],reviews:[],blocks:[],presets:[],audit:[]}}
 var D=emptyD();
 function save(){if(window.SYNC)SYNC.queue()}
 var ST=id=>D.staff.find(x=>x.id===id), SV=id=>D.services.find(x=>x.id===id)||(id?{id,name:'Removed service',cat:'',mins:30,price:0,staff:[],modes:['in-home'],online:false,room:false,tpl:'t2',desc:''}:undefined), PT=id=>D.patients.find(x=>x.id===id),
@@ -47,11 +47,19 @@ var ST=id=>D.staff.find(x=>x.id===id), SV=id=>D.services.find(x=>x.id===id)||(id
 var pname=p=>p?(p.pref||p.first)+' '+p.last:'Unknown';
 var stName=id=>(ST(id)||{}).name||'—';
 var me=()=>ST(D.me)||D.staff[0]||{id:'',name:'Staff',bookable:false,color:'#5b6676'};
-var can=what=>(({admin:['chart','billing','setup','reports','audit'],practitioner:['chart','billing','reports'],frontdesk:['billing'],billing:['billing','reports']})[D.role]||[]).includes(what);
+// permissions: admin has everything; others use their own setting, else their role's setting (Setup > Permissions), else these defaults.
+// The database enforces the same rules (my_perm / can_see), so this only shapes the screens.
+var PERM_KEYS=[['all','See the whole clinic','Everyone\'s schedule and all patients. Off: only their own appointments, their own patients and those patients\' notes.'],['chart','Read and write chart notes',''],['desk','Front desk tasks on Today','Check in, check out and invoice buttons. Off: they get the chart button instead.'],['billing','Billing, invoices, claims',''],['reports','Reports','']];
+var PERM_DEF={practitioner:{all:true,chart:true,desk:false,billing:true,reports:true},frontdesk:{all:true,chart:false,desk:true,billing:true,reports:false},billing:{all:true,chart:false,desk:true,billing:true,reports:true}};
+var rolePerm=(role,k)=>role==='admin'?true:(D.perms&&D.perms[role]&&typeof D.perms[role][k]==='boolean')?D.perms[role][k]:!!(PERM_DEF[role]||{})[k];
+var staffPerm=(s,k)=>s&&s.access==='admin'?true:(s&&s.perm&&typeof s.perm[k]==='boolean')?s.perm[k]:rolePerm(s?s.access:'',k);
+var can=what=>{if(D.role==='admin')return true;if(what==='setup'||what==='audit')return false;const s=ST(D.me);return s&&s.perm&&typeof s.perm[what]==='boolean'?s.perm[what]:rolePerm(D.role,what)};
+// therapists whose columns this person can see and book into
+var bookStaff=()=>D.staff.filter(s=>s.bookable&&(can('all')||s.id===D.me));
 var MODE={virtual:'Video','in-home':'In home','in-person':'In clinic'};var modeLabel=m=>MODE[m]||m;
 async function nextInvNum(){return window.SYNC?await SYNC.nextInv():'INV-'+Date.now()}
 function audit(what,pid){const e={at:nowStamp(),who:me().name+' ('+D.role+')',what,pid:pid||''};D.audit.unshift(e);if(D.audit.length>400)D.audit.length=400;if(window.SYNC)SYNC.audit(e)}
-function send(kind,ch,pid,body){D.outbox.unshift({id:uid(),at:nowStamp(),ch,to:pid,kind,body,status:'queued'})}
+function send(kind,ch,pid,body,aid){D.outbox.unshift({id:uid(),at:nowStamp(),ch,to:pid,kind,body,status:'queued',...(aid?{aid}:{})})}
 /* appointment colours: by treatment (default), payer or therapist */
 var SVC_PALETTE=['#2a9d8f','#3b6fd8','#8e5bd0','#e07a5f','#c9961a','#4f9d3a','#c2477c','#5b7690'];
 function svColor(v){if(v&&v.color)return v.color;const n=((v&&v.name)||'').toLowerCase();
@@ -93,6 +101,8 @@ function apStage(a){if(a.status==='cancelled')return'cancelled';if(a.status==='n
 var STAGE={booked:['Booked','t-blue'],arrived:['Arrived','t-warn'],done:['Checked out','t-ok'],noshow:['No-show','t-bad'],cancelled:['Cancelled','t-bad']};
 var stageTag=a=>{const[l,c]=STAGE[apStage(a)];return`<span class="tag ${c}">${l}</span>`};
 var chartOf=aid=>D.charts.find(c=>c.aid===aid);
+// a visit that happened (checked in or checked out) and has no chart note yet
+var unCharted=()=>D.appts.filter(a=>{const st=apStage(a);return(st==='arrived'||st==='done')&&a.date<=TODAY&&!chartOf(a.id)}).sort((a,b)=>(b.date+b.start).localeCompare(a.date+a.start));
 
 /* availability */
 function freeSlots(stid,date,mins,opt){
@@ -138,7 +148,7 @@ Object.defineProperty(window,'NOTSENT',{get:notSent,configurable:true});
 var drawerOpen=()=>$('#drawer').classList.contains('on');
 function av(name,color){return`<span class="av" style="background:${esc(color||'#5b6676')}">${esc(initials(name))}</span>`}
 function ptOptions(sel){return D.patients.slice().sort((a,b)=>pname(a).localeCompare(pname(b))).map(p=>`<option value="${p.id}" ${p.id===sel?'selected':''}>${esc(pname(p))} · ${esc(p.phone)}</option>`).join('')}
-function stOptions(sel,onlyBookable){return D.staff.filter(s=>!onlyBookable||s.bookable).map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${esc(s.name)}</option>`).join('')}
+function stOptions(sel,onlyBookable){return D.staff.filter(s=>!onlyBookable||(s.bookable&&(can('all')||s.id===D.me))).map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${esc(s.name)}</option>`).join('')}
 function svOptions(sel,stid){return D.services.filter(v=>!stid||v.staff.includes(stid)).map(v=>`<option value="${v.id}" ${v.id===sel?'selected':''}>${esc(v.name)} · ${v.mins} min · ${money(v.price)}</option>`).join('')}
 function timeOptions(sel,from,to){let o='';for(let m=toMin(from||'07:00');m<=toMin(to||'21:00');m+=15)o+=`<option value="${toT(m)}" ${toT(m)===sel?'selected':''}>${fmtT(toT(m))}</option>`;return o}
 function copyText(txt){try{navigator.clipboard.writeText(txt).then(()=>toast('Copied'),()=>toast('Copy blocked: select the text and copy it'))}catch(e){toast('Copy blocked: select the text and copy it')}}

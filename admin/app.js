@@ -9,14 +9,14 @@ function route(){const h=location.hash.slice(1);return ROUTES.includes(h)?h:'tod
 function drawSide(){
   const r=route(),unread=D.messages.filter(m=>m.from==='patient'&&!m.read).length,uns=D.charts.filter(c=>!c.signed).length,wl=D.waitlist.filter(w=>w.until>=TODAY).length;
   const badge={messages:unread,charts:can('chart')?uns:0};
-  $('#side').innerHTML=`<div class="logo"><img src="/Logo.png" alt="${esc(D.clinic.name)}"><span>Clinic</span></div>`+NAV.map(n=> n.length===1?`<div class="sec">${n[0]}</div>`:`<a href="${n[0][0]==='/'?n[0]:'#'+n[0]}"${n[0][0]==='/'?' target="_blank" rel="noopener"':''} class="${r===n[0]||(r==='patient'&&n[0]==='patients')?'on':''}" title="${n[1]}">${icon(n[0])}<span class="lbl">${n[1]}</span>${badge[n[0]]?`<span class="badge">${badge[n[0]]}</span>`:''}</a>`).join('')+`<div class="prodemo">Signed in as ${esc(me().name)}<br><button class="link" data-act="signOut">Sign out</button></div>`;
+  $('#side').innerHTML=`<div class="logo"><img src="/Logo.png" alt="${esc(D.clinic.name)}"><span>Clinic</span></div>`+NAV.filter((n,i,a)=>{const need={charts:'chart',billing:'billing',reports:'reports',setup:'setup'}[n[0]];if(need)return can(need);if(n.length===1){const nx=a.slice(i+1).find(x=>x.length===1||!({charts:'chart',billing:'billing',reports:'reports',setup:'setup'}[x[0]])||can({charts:'chart',billing:'billing',reports:'reports',setup:'setup'}[x[0]]));return nx&&nx.length>1}return true}).map(n=> n.length===1?`<div class="sec">${n[0]}</div>`:`<a href="${n[0][0]==='/'?n[0]:'#'+n[0]}"${n[0][0]==='/'?' target="_blank" rel="noopener"':''} class="${r===n[0]||(r==='patient'&&n[0]==='patients')?'on':''}" title="${n[1]}">${icon(n[0])}<span class="lbl">${n[1]}</span>${badge[n[0]]?`<span class="badge">${badge[n[0]]}</span>`:''}</a>`).join('')+`<div class="prodemo">Signed in as ${esc(me().name)}<br><button class="link" data-act="signOut">Sign out</button></div>`;
 }
 function drawTop(){
   const pub=route()==='checkin';
   $('#top').innerHTML=`<div class="search">${icon('search')}<input id="gsearch" placeholder="Find a patient" autocomplete="off" data-live="gsearch" aria-label="Find a patient"><div class="results" id="gres" hidden></div></div>
    <span class="grow"></span>
    ${pub?'':`<div class="menu" id="newMenu"><button class="btn p" data-act="newMenu">+ New</button><div class="pop">
-    <button data-act="book" data-s="${(D.staff.find(s=>s.bookable)||D.staff[0]).id}" data-d="${TODAY}" data-t="">Appointment</button><button data-act="blockTime">Block time</button><button data-act="editPatient" data-p="">Patient</button><button data-act="sale" data-p="">Sale or gift card</button><button data-act="editWait" data-w="">Waitlist entry</button><button data-act="newTask">Task</button></div></div>`}
+    <button data-act="book" data-s="${(bookStaff().find(s=>s.id===D.me)||bookStaff()[0]||D.staff[0]).id}" data-d="${TODAY}" data-t="">Appointment</button><button data-act="blockTime">Block time</button><button data-act="editPatient" data-p="">Patient</button><button data-act="sale" data-p="">Sale or gift card</button><button data-act="editWait" data-w="">Waitlist entry</button><button data-act="newTask">Task</button></div></div>`}
    <span class="sync saved" id="syncState">All changes saved</span>
    <span class="who" style="text-align:right;line-height:1.25">${esc(me().name)}<small style="display:block;color:var(--mute);font-weight:500;font-size:12px">${D.role==='frontdesk'?'Front desk':cap(D.role)}</small></span><span class="uav" aria-hidden="true">${esc(initials(me().name))}</span><button class="btn s" data-act="signOut">Sign out</button>`;
 }
@@ -64,7 +64,8 @@ document.addEventListener('change',e=>{
   if(el.dataset.edit){const[col,id,field,type]=el.dataset.edit.split('|');const o=D[col].find(x=>x.id===id);if(!o)return;
     o[field]=type==='n'?Math.max(0,+el.value||0):type==='b'?el.checked:el.value;save();
     if(['name','color','access','bookable'].includes(field)&&col==='staff')UI.topDirty=true;
-    if(col==='staff'&&field==='bookable'||col==='products')render();else drawSide();return}
+    if(col==='staff'&&field==='name')$$(`[data-stname="${id}"]`).forEach(x=>x.textContent=o.name);
+    if(col==='staff'&&(field==='bookable'||field==='online')||col==='products')render();else drawSide();return}
   if(el.dataset.path){const[p,type]=el.dataset.path.split('|');setPath(D,p,type==='n'?Math.max(0,+el.value||0):type==='b'?el.checked:el.value);save();drawSide();return}
 });
 document.addEventListener('input',e=>{

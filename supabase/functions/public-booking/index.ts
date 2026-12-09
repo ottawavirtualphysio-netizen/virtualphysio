@@ -29,19 +29,92 @@ async function loadConfig() {
   const pol = { leadHrs: 12, maxDays: 60, slotStep: 15, buffer: 15, newPatientsOnline: true, text: '', ...(c.clinic?.policy || {}) };
   return { clinic: c.clinic || {}, notif: c.notif || {}, pol, staff: c.staff, services: c.services, forms: c.forms };
 }
-async function busyFor(from: string, to: string, services: Any[], buffer: number) {
+async function busyFor(from: string, to: string, services: Any[], buffer: number, exceptId = '') {
   const { data, error } = await db.from('records').select('data').eq('coll', 'appts').gte('data->>date', from).lte('data->>date', to);
   if (error) throw error;
   const mins = (sid: string) => (services.find((v) => v.id === sid) || { mins: 60 }).mins;
   const { data: bl, error: be } = await db.from('records').select('data').eq('coll', 'blocks').gte('data->>date', from).lte('data->>date', to);
   if (be) throw be;
   const blocks = (bl || []).map((r) => r.data).map((b) => ({ stid: b.stid, date: b.date, s: b.all ? 0 : toMin(b.s), e: b.all ? 1440 : toMin(b.e) }));
-  return (data || []).map((r) => r.data).filter((a) => a.status !== 'cancelled' && a.status !== 'noshow')
+  return (data || []).map((r) => r.data).filter((a) => a.status !== 'cancelled' && a.status !== 'noshow' && a.id !== exceptId)
     .map((a) => ({ stid: a.stid, date: a.date, s: toMin(a.start) - buffer, e: toMin(a.start) + mins(a.sid) + buffer })).concat(blocks);
 }
 const publicStaff = (s: Any) => ({ id: s.id, name: s.name, title: s.title, bio: s.bio, color: s.color, photo: typeof s.photo === 'string' && s.photo.startsWith('data:image/') ? s.photo : '', shifts: s.shifts, off: s.off || [] });
-const publicService = (v: Any) => ({ id: v.id, name: v.name, cat: v.cat, mins: v.mins, price: v.price, staff: v.staff, modes: v.modes, desc: v.desc });
+const publicService = (v: Any) => ({ id: v.id, name: v.name, cat: v.cat, mins: v.mins, price: v.price, staff: v.staff, modes: v.modes, desc: v.desc, who: v.who || 'any', next: v.next || '' });
 
+// private change-or-cancel links: one random token per appointment, kept where only this server can read it
+const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(18)), (x) => x.toString(16).padStart(2, '0')).join('');
+async function linkFor(aid: string) {
+  const { data } = await db.from('appt_links').select('token').eq('aid', aid).maybeSingle();
+  if (data?.token) return data.token as string;
+  const token = newToken();
+  await db.from('appt_links').upsert({ aid, token });
+  return token;
+}
+async function apptByLink(aid: string, t: string) {
+  aid = clip(aid, 40); t = clip(t, 80);
+  if (!aid || !t) return null;
+  const { data } = await db.from('appt_links').select('token').eq('aid', aid).maybeSingle();
+  if (!data?.token || data.token.length !== t.length) return null;
+  let diff = 0; for (let i = 0; i < t.length; i++) diff |= data.token.charCodeAt(i) ^ t.charCodeAt(i);
+  if (diff) return null;
+  const { data: r } = await db.from('records').select('data').eq('coll', 'appts').eq('id', aid).maybeSingle();
+  return r ? (r.data as Any) : null;
+}
+// patient sign-in: emailed one-time link -> session kept in the patient's browser. Tokens are stored hashed.
+const sha = async (t: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))), (x) => x.toString(16).padStart(2, '0')).join('');
+async function sessionEmail(s: string) {
+  s = clip(s, 100);
+  if (s.length < 20) return '';
+  const { data } = await db.from('patient_sessions').select('email,expires').eq('token_hash', await sha(s)).eq('kind', 'session').maybeSingle();
+  return data && data.expires > new Date().toISOString() ? String(data.email) : '';
+}
+async function patientsByEmail(email: string) {
+  if (!email) return [] as Any[];
+  const { data } = await db.from('records').select('data').eq('coll', 'patients').ilike('data->>email', email);
+  return (data || []).map((r) => r.data as Any).filter((p) => String(p.email || '').trim().toLowerCase() === email);
+}
+// everything a signed-in patient may see: their own visits and invoices (and those of family members sharing the email)
+async function accountFor(email: string, cfg: Any, n: Any) {
+  const pts = await patientsByEmail(email);
+  const ids = pts.map((p) => p.id);
+  if (!ids.length) return { email, patients: [], visits: [], invoices: [] };
+  const { data: ap } = await db.from('records').select('data').eq('coll', 'appts').in('data->>pid', ids);
+  const { data: iv } = await db.from('records').select('data').eq('coll', 'invoices').in('data->>pid', ids);
+  const hrs = Number(cfg.pol.cancelHrs) || 24;
+  const sv = (id: string) => cfg.services.find((x: Any) => x.id === id) || {}, st = (id: string) => cfg.staff.find((x: Any) => x.id === id) || {};
+  const visits = (ap || []).map((r) => r.data as Any).filter((a) => a.status !== 'cancelled' || a.date >= n.date).map((a) => {
+    const minsAway = dayDiff(n.date, a.date) * 1440 + toMin(a.start) - n.min;
+    return { aid: a.id, pid: a.pid, date: a.date, start: a.start, sid: a.sid, stid: a.stid, mode: a.mode, status: a.status, service: sv(a.sid).name || 'Appointment', mins: sv(a.sid).mins || 0,
+      practitioner: st(a.stid).name || '', past: minsAway <= 0, canChange: cfg.pol.selfManage === true && a.status === 'booked' && minsAway >= hrs * 60, inv: a.inv || '' };
+  }).sort((x: Any, y: Any) => (x.date + x.start).localeCompare(y.date + y.start));
+  const invoices = (iv || []).map((r) => r.data as Any).filter((i) => !i.void).map((i) => {
+    const a = (ap || []).map((r) => r.data as Any).find((x) => x.id === i.aid), s = a ? st(a.stid) : null;
+    const claim = i.claim && i.claim.status !== 'rejected' ? Number(i.claim.amt) || 0 : 0, paid = (i.pays || []).reduce((t: number, x: Any) => t + (Number(x.amt) || 0), 0);
+    return { id: i.id, num: i.num, date: i.date, pid: i.pid, items: (i.items || []).map((x: Any) => ({ desc: x.desc, qty: x.qty, price: x.price })), disc: i.disc || 0, total: i.total,
+      pays: (i.pays || []).map((x: Any) => ({ amt: x.amt, date: x.date, m: x.m })), claim: claim ? { amt: claim } : null, due: Math.max(0, Math.round((Number(i.total) - claim - paid) * 100) / 100),
+      mode: a ? a.mode : '', provider: s ? { name: s.name, title: s.title || '', reg: s.reg || '' } : null };
+  }).sort((x: Any, y: Any) => String(y.date).localeCompare(String(x.date)));
+  return { email, patients: pts.map((p) => ({ id: p.id, first: p.first, last: p.last, dob: p.dob || '', address: p.address || '' })), visits, invoices };
+}
+// returning-patient facts for the booking rules: earlier visits, last attended visit
+async function history(pid: string) {
+  const { data } = await db.from('records').select('data').eq('coll', 'appts').eq('data->>pid', pid);
+  const l = (data || []).map((r) => r.data as Any).filter((a) => a.status !== 'cancelled' && a.status !== 'noshow');
+  const attended = l.filter((a) => a.status === 'arrived').map((a) => a.date).sort();
+  return { any: l.length > 0, lastAttended: attended.pop() || '', last: l.sort((x, y) => (x.date + x.start).localeCompare(y.date + y.start)).pop() || null };
+}
+// can this patient book this treatment online? (new / returning / reassess after N months)
+function ruleError(v: Any, h: Any, date: string, cfg: Any) {
+  const who = v.who || 'any';
+  if (who === 'returning') {
+    if (!h || !h.any) return 'Follow-up visits are for returning patients. If this is your first visit with us, please book an initial assessment.';
+    const m = Number(cfg.pol.reassessMonths ?? 6);
+    if (m > 0 && h.lastAttended && h.lastAttended < addDays(date, -Math.round(m * 30.4)) && !(h.last && h.last.date > h.lastAttended))
+      return `It has been more than ${m} months since your last visit, so please book a new assessment.`;
+  }
+  return '';
+}
 const mode0 = (v: Any, m: string) => (v.modes.includes(m) ? m : v.modes[0]);
 // match an existing patient only on email AND date of birth, so nobody is attached to the wrong file
 async function findOrCreatePatient(b: Any, n: Any, cfg: Any, mode: string): Promise<{ p: Any; isNew: boolean } | { error: string }> {
@@ -57,6 +130,68 @@ async function findOrCreatePatient(b: Any, n: Any, cfg: Any, mode: string): Prom
   return { p, isNew: true };
 }
 
+// a patient moving or cancelling their own appointment from the link in their email
+async function changeOnline(b: Any, cfg: Any, staff: Any[], services: Any[], n: Any, last: string) {
+  let a: Any = null;
+  if (b.s && cfg.pol.accounts === true) {
+    const em = await sessionEmail(b.s);
+    const { data: r } = em ? await db.from('records').select('data').eq('coll', 'appts').eq('id', clip(b.aid, 40)).maybeSingle() : { data: null };
+    if (r && (await patientsByEmail(em)).some((p) => p.id === r.data.pid)) a = r.data;
+  } else a = await apptByLink(b.aid, b.t);
+  if (!a) return out({ error: 'This link is no longer valid. Please contact us to change your appointment.' }, 404);
+  const hrs = Number(cfg.pol.cancelHrs) || 24;
+  const minsAway = dayDiff(n.date, a.date) * 1440 + toMin(a.start) - n.min;
+  if (a.status !== 'booked') return out({ error: a.status === 'cancelled' ? 'This appointment is already cancelled.' : 'This appointment can no longer be changed online.' }, 409);
+  if (minsAway < hrs * 60) return out({ error: `Your appointment is less than ${hrs} hours away, so it can't be changed online. Please call or email us.` }, 409);
+  const allStaff = cfg.staff, v = cfg.services.find((x: Any) => x.id === a.sid) || {}, notif = cfg.notif || {};
+  const site = String(cfg.clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  const fmtT = (t: string) => { let [h, m] = t.split(':').map(Number); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + ':' + pad(m) + ' ' + ap; };
+  const fmtL = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
+  const short = (d: string, t: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }) + ' at ' + fmtT(t);
+  const label = ({ virtual: 'Video', 'in-home': 'In home', 'in-person': 'In clinic' } as Any)[a.mode] || a.mode;
+  const ev = (notif.staff || {}).ev || {}, kind = b.action === 'cancel' ? 'cancel' : 'resched';
+  const toT = ev.t?.[kind] !== undefined ? !!ev.t[kind] : true, toC = ev.c?.[kind] !== undefined ? !!ev.c[kind] : false;
+  const rows: Any[] = [], was = { date: a.date, start: a.start, stid: a.stid };
+  if (b.action === 'reschedule') {
+    const vOn = services.find((x: Any) => x.id === a.sid);
+    if (!vOn) return out({ error: 'This treatment can no longer be booked online. Please contact us to change it.' }, 400);
+    const stid = clip(b.stid, 40) || a.stid, s = staff.find((x: Any) => x.id === stid);
+    if (!s || !vOn.staff.includes(s.id)) return out({ error: 'Please pick a time with one of our therapists.' }, 400);
+    const date = clip(b.date, 10), start = clip(b.start, 5);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(start)) return out({ error: 'Pick a date and time.' }, 400);
+    const t = toMin(start), dd = dayDiff(n.date, date);
+    if (dd < 0 || date > last) return out({ error: 'That date is outside the booking window.' }, 400);
+    if (dd * 1440 + t < n.min + (Number(cfg.pol.leadHrs) || 0) * 60) return out({ error: 'That time is too soon to book online. Please call us.' }, 400);
+    const sh = s.shifts?.[dow(date)];
+    if (!sh || (s.off || []).includes(date) || t < toMin(sh.s) || t + vOn.mins > toMin(sh.e) || (sh.bs && sh.be && t < toMin(sh.be) && t + vOn.mins > toMin(sh.bs))) return out({ error: 'That time is not available. Please pick another.' }, 409);
+    const busy = await busyFor(date, date, cfg.services, Number(cfg.pol.buffer) || 0, a.id);
+    if (busy.some((x) => x.stid === s.id && t < x.e && t + vOn.mins > x.s)) return out({ error: 'Sorry, that time was just taken. Please pick another.' }, 409);
+    Object.assign(a, { date, start, stid: s.id, changedOnline: n.stamp, createdAt: a.createdAt || n.stamp });
+    delete a.remE;
+    rows.push({ coll: 'appts', id: a.id, data: a });
+    const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: a.pid, kind: 'Rescheduled', aid: a.id, status: 'queued', via: 'online', body: `Your ${v.name || 'appointment'} has moved to ${fmtL(date)} at ${fmtT(start)} with ${s.name}.` };
+    rows.push({ coll: 'outbox', id: o.id, data: o });
+  } else {
+    Object.assign(a, { status: 'cancelled', cancel: 'Cancelled online by the patient' + (b.reason ? ': ' + clip(b.reason, 200) : ''), changedOnline: n.stamp });
+    rows.push({ coll: 'appts', id: a.id, data: a });
+    const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: a.pid, kind: 'Cancellation', aid: a.id, status: 'queued', via: 'online', body: `Your ${v.name || 'appointment'} on ${fmtL(a.date)} at ${fmtT(a.start)} has been cancelled.` };
+    rows.push({ coll: 'outbox', id: o.id, data: o });
+  }
+  // staff emails (time and visit type only) and a task in the admin
+  const head = kind === 'cancel' ? 'Appointment cancelled' : 'Appointment moved';
+  const nameOf = (id: string) => (allStaff.find((x: Any) => x.id === id) || {}).name || '';
+  const body = (who: string) => `${head} for ${who}: ${short(a.date, a.start)}. ${v.name || 'Appointment'} (${label}, ${v.mins || ''} min).${kind === 'resched' ? ` Was ${short(was.date, was.start)}${was.stid !== a.stid ? ' with ' + nameOf(was.stid) : ''}.` : ''}\n${kind === 'cancel' ? 'Cancelled' : 'Moved'} online by the patient.\n\nOpen the admin to see the details: ${site}/admin/`;
+  const mk = (toStaff: string, who: string) => { const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: '', toStaff, kind: 'Staff · ' + head, subject: `${head}: ${short(a.date, a.start)}`, status: 'queued', via: 'online', body: body(who) }; rows.push({ coll: 'outbox', id: o.id, data: o }); };
+  if (toT) [...new Set([a.stid, was.stid])].forEach((id) => { const s = allStaff.find((x: Any) => x.id === id); if (s && s.email && s.notify !== false) mk(id, s.name); });
+  if (toC) mk('clinic', nameOf(a.stid));
+  const task = { id: 'w' + uid(), text: `${kind === 'cancel' ? 'Cancelled online' : 'Moved online'} by the patient: ${v.name || 'appointment'} ${kind === 'cancel' ? 'on ' + a.date + ' at ' + a.start : 'from ' + was.date + ' ' + was.start + ' to ' + a.date + ' ' + a.start}`, due: n.date, who: a.stid, done: false, pid: a.pid };
+  rows.push({ coll: 'tasks', id: task.id, data: task });
+  const { error } = await db.from('records').upsert(rows);
+  if (error) throw error;
+  await db.from('audit_log').insert({ who: 'Patient (online)', what: kind === 'cancel' ? 'Cancelled appointment online' : `Moved appointment online from ${was.date} ${was.start}`, pid: a.pid });
+  return out({ ok: true, changed: { action: b.action, date: a.date, start: a.start, service: v.name, practitioner: nameOf(a.stid), mode: a.mode, mins: v.mins } });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return out('ok');
   try {
@@ -68,11 +203,41 @@ Deno.serve(async (req) => {
 
     if (req.method === 'GET') {
       const f1 = cfg.forms.find((f: Any) => f.id === 'f1');
+      const q = new URL(req.url).searchParams;
+      let manage: Any = null, except = '';
+      if (q.get('manage') && cfg.pol.selfManage !== true) manage = { disabled: true };
+      else if (q.get('manage')) {
+        const a = await apptByLink(q.get('manage') || '', q.get('t') || '');
+        if (!a) manage = { invalid: true };
+        else {
+          const v = cfg.services.find((x: Any) => x.id === a.sid) || {}, s = cfg.staff.find((x: Any) => x.id === a.stid) || {};
+          const minsAway = dayDiff(n.date, a.date) * 1440 + toMin(a.start) - n.min, hrs = Number(cfg.pol.cancelHrs) || 24;
+          const canChange = a.status === 'booked' && minsAway >= hrs * 60;
+          manage = { aid: a.id, status: a.status, date: a.date, start: a.start, sid: a.sid, stid: a.stid, mode: a.mode, service: v.name || 'Appointment', practitioner: s.name || '', mins: v.mins || 0,
+            past: minsAway <= 0, canChange, canReschedule: canChange && services.some((x: Any) => x.id === a.sid), cancelHrs: hrs };
+          except = a.id;
+        }
+      }
+      // signed-in patient (account) and "Book again" links
+      let me: Any = null, again: Any = null;
+      if (q.get('s') && cfg.pol.accounts === true) { const em = await sessionEmail(q.get('s') || ''); me = em ? await accountFor(em, cfg, n) : { expired: true }; }
+      if (q.get('again')) {
+        const a = await apptByLink(q.get('again') || '', q.get('t') || '');
+        if (!a) again = { invalid: true };
+        else {
+          const v0 = cfg.services.find((x: Any) => x.id === a.sid) || {}, nx = v0.next && services.find((x: Any) => x.id === v0.next) ? v0.next : (services.some((x: Any) => x.id === a.sid) ? a.sid : '');
+          const { data: pr } = await db.from('records').select('data').eq('coll', 'patients').eq('id', a.pid).maybeSingle();
+          const h = await history(a.pid);
+          again = { aid: a.id, first: pr?.data?.pref || pr?.data?.first || '', sid: nx, stid: staff.some((x: Any) => x.id === a.stid) ? a.stid : '', mode: a.mode, lastAttended: h.lastAttended, returning: h.any };
+        }
+      }
       return out({
+        me, again,
+        manage,
         clinic: { name: cfg.clinic.name, tagline: cfg.clinic.tagline, address: cfg.clinic.address, phone: cfg.clinic.phone, color: cfg.clinic.color },
-        policy: { leadHrs: cfg.pol.leadHrs, maxDays: cfg.pol.maxDays, slotStep: cfg.pol.slotStep, text: cfg.pol.text, newPatientsOnline: cfg.pol.newPatientsOnline, cancelHrs: cfg.pol.cancelHrs, showPrices: cfg.pol.showPrices === true },
+        policy: { leadHrs: cfg.pol.leadHrs, maxDays: cfg.pol.maxDays, slotStep: cfg.pol.slotStep, text: cfg.pol.text, newPatientsOnline: cfg.pol.newPatientsOnline, cancelHrs: cfg.pol.cancelHrs, showPrices: cfg.pol.showPrices === true, selfManage: cfg.pol.selfManage === true, accounts: cfg.pol.accounts === true, reassessMonths: Number(cfg.pol.reassessMonths ?? 6) },
         services: services.map(publicService), staff: staff.map(publicStaff),
-        busy: (await busyFor(n.date, last, cfg.services, Number(cfg.pol.buffer) || 0)).filter((b) => staff.some((s: Any) => s.id === b.stid)).map(({ stid, date, s, e }) => ({ stid, date, s, e })),
+        busy: (await busyFor(n.date, last, cfg.services, Number(cfg.pol.buffer) || 0, except)).filter((b) => staff.some((s: Any) => s.id === b.stid)).map(({ stid, date, s, e }) => ({ stid, date, s, e })),
         form: f1 ? { qs: f1.qs, consent: f1.consent } : null, now: { date: n.date, min: n.min },
         cats: cfg.clinic.cats || {},
       });
@@ -81,6 +246,38 @@ Deno.serve(async (req) => {
 
     const b: Any = await req.json().catch(() => ({}));
     if (b.hp_company) return out({ ok: false, error: 'Please try again.' }, 400); // honeypot: bots fill hidden fields
+    if (b.action === 'signin' || b.action === 'session' || b.action === 'signout') {
+      if (cfg.pol.accounts !== true) return out({ error: 'Patient sign-in is not available. Please call or email us.' }, 403);
+      if (b.action === 'signout') { const s0 = clip(b.s, 100); if (s0) await db.from('patient_sessions').delete().eq('token_hash', await sha(s0)); return out({ ok: true }); }
+      if (b.action === 'session') {
+        const code = clip(b.code, 100);
+        const { data: c } = code.length >= 20 ? await db.from('patient_sessions').select('email,expires').eq('token_hash', await sha(code)).eq('kind', 'code').maybeSingle() : { data: null };
+        if (!c || c.expires < new Date().toISOString()) return out({ error: 'This sign-in link has expired or was already used. Please ask for a new one.' }, 400);
+        await db.from('patient_sessions').delete().eq('token_hash', await sha(code));
+        const tok = newToken() + newToken();
+        await db.from('patient_sessions').insert({ token_hash: await sha(tok), email: c.email, kind: 'session', expires: new Date(Date.now() + 60 * 864e5).toISOString() });
+        return out({ ok: true, s: tok, me: await accountFor(c.email, cfg, n) });
+      }
+      // signin: always answer the same way, so nobody can test which emails are patients here
+      const email = clip(b.email, 120).toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return out({ error: 'Please enter a valid email address.' }, 400);
+      const since = new Date(Date.now() - 15 * 60e3).toISOString();
+      const { count } = await db.from('patient_sessions').select('token_hash', { count: 'exact', head: true }).eq('email', email).eq('kind', 'code').gte('created_at', since);
+      const pts = await patientsByEmail(email);
+      if (pts.length && (count || 0) < 3) {
+        const code = newToken() + newToken();
+        await db.from('patient_sessions').insert({ token_hash: await sha(code), email, kind: 'code', expires: new Date(Date.now() + 15 * 60e3).toISOString() });
+        const site = String(cfg.clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '');
+        const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: pts[0].id, kind: 'Sign-in link', subject: 'Your sign-in link', status: 'queued', via: 'online', link: `https://${site}/book#signin=${code}`,
+          body: `Hi ${pts[0].pref || pts[0].first}, here is your link to sign in and see your visits and receipts. It works once, for 15 minutes.\n\nIf you didn't ask for this, you can ignore this email.` };
+        await db.from('records').insert({ coll: 'outbox', id: o.id, data: o });
+      }
+      return out({ ok: true });
+    }
+    if (b.action === 'reschedule' || b.action === 'cancel') {
+      if (cfg.pol.selfManage !== true) return out({ error: 'Online changes are turned off. Please call or email us to change your appointment.' }, 403);
+      return await changeOnline(b, cfg, staff, services, n, last);
+    }
     if (b.action === 'waitlist') {
       const v = services.find((x: Any) => x.id === b.sid);
       if (!v) return out({ error: 'That service is not available online. Please call us.' }, 400);
@@ -116,14 +313,36 @@ Deno.serve(async (req) => {
     const busy = await busyFor(date, date, cfg.services, Number(cfg.pol.buffer) || 0);
     if (busy.some((x) => x.stid === s.id && t < x.e && t + v.mins > x.s)) return out({ error: 'Sorry, that time was just taken. Please pick another.' }, 409);
 
-    if (mode === 'in-home' && clip(b.address, 200).length < 6) return out({ error: 'Please add the address for your home visit.' }, 400);
-    if (!b.consent) return out({ error: 'Please accept the consent to continue.' }, 400);
-    const pr = await findOrCreatePatient(b, n, cfg, mode);
+    // who is booking: a signed-in patient, a "Book again" link, or new details typed in
+    let known: Any = null;
+    if (b.s && cfg.pol.accounts === true) {
+      const em = await sessionEmail(b.s), pts = em ? await patientsByEmail(em) : [];
+      known = pts.find((x) => x.id === clip(b.pid, 40)) || (pts.length === 1 ? pts[0] : null);
+      if (!known) return out({ error: 'Please sign in again to book.' }, 401);
+    } else if (b.again && b.again.aid) {
+      const a0 = await apptByLink(clip(b.again.aid, 40), clip(b.again.t, 80));
+      if (!a0) return out({ error: 'This booking link has expired. Please fill in your details below.' }, 400);
+      const { data: r } = await db.from('records').select('data').eq('coll', 'patients').eq('id', a0.pid).maybeSingle();
+      known = r ? r.data : null;
+      if (!known) return out({ error: 'Please fill in your details below.' }, 400);
+    }
+    if (!known) {
+      const em = clip(b.email, 120).toLowerCase(), dob = clip(b.dob, 10);
+      const { data: f0 } = em && dob ? await db.from('records').select('data').eq('coll', 'patients').eq('data->>email', em).eq('data->>dob', dob).limit(1) : { data: null };
+      const rErr = ruleError(v, f0 && f0[0] ? await history(f0[0].data.id) : null, date, cfg);
+      if (rErr) return out({ error: rErr, rule: true }, 400);
+    } else {
+      const rErr = ruleError(v, await history(known.id), date, cfg);
+      if (rErr) return out({ error: rErr, rule: true }, 400);
+    }
+    if (mode === 'in-home' && clip(b.address, 200).length < 6 && !(known && String(known.address || '').length >= 6)) return out({ error: 'Please add the address for your home visit.' }, 400);
+    if (!known && !b.consent) return out({ error: 'Please accept the consent to continue.' }, 400);
+    const pr: Any = known ? { p: known, isNew: false } : await findOrCreatePatient(b, n, cfg, mode);
     if ('error' in pr) return out({ error: pr.error }, 400);
     const p = pr.p, isNew = pr.isNew;
-    const first = p.first, lastName = p.last, phone = clip(b.phone, 30), address = clip(b.address, 200);
+    const first = p.first, lastName = p.last, phone = known ? String(p.phone || '') : clip(b.phone, 30), address = clip(b.address, 200) || (known && mode === 'in-home' ? String(p.address || '') : '');
     const changed = !isNew && (p.phone !== phone || (address && p.address !== address)) ? `Online booking gave phone ${phone}${address ? ', address ' + address : ''}` : '';
-    const a = { id: 'w' + uid(), pid: p.id, sid: v.id, stid: s.id, date, start, mode, room: '', status: 'booked', inv: '', notes: [changed, clip(b.note, 500)].filter(Boolean).join(' · '), via: 'online', created: n.date, grp: '', address: mode === 'in-home' ? address : '' };
+    const a = { id: 'w' + uid(), pid: p.id, sid: v.id, stid: s.id, date, start, mode, room: '', status: 'booked', inv: '', notes: [changed, clip(b.note, 500)].filter(Boolean).join(' · '), via: 'online', created: n.date, createdAt: n.stamp, grp: '', address: mode === 'in-home' ? address : '', direct: b.direct === true };
     const rows: Any[] = [{ coll: 'appts', id: a.id, data: a }];
     const f1 = cfg.forms.find((f: Any) => f.id === 'f1');
     const answers: Any = {};
@@ -155,11 +374,12 @@ Deno.serve(async (req) => {
     if (notif.confirm?.on !== false && notif.confirm?.email !== false && p.email) {
       const tpl = notif.tpl?.confirm || 'Hi {first}, your {service} with {practitioner} is booked for {date} at {time}.';
       const body = tpl.replace(/\{(\w+)\}/g, (m: string, k: string) => (({ first: p.pref || p.first, service: v.name, practitioner: s.name, date: fmtD(date), time: fmtT(start), link: String(cfg.clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '') + '/book' } as Any)[k] ?? m));
-      const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: p.id, kind: 'Confirmation', body, status: 'queued', via: 'online' };
+      const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: p.id, kind: 'Confirmation', body, status: 'queued', via: 'online', aid: a.id };
       rows.push({ coll: 'outbox', id: o.id, data: o });
     }
     const { error } = await db.from('records').insert(rows);
     if (error) throw error;
+    await linkFor(a.id);
     await db.from('audit_log').insert({ who: 'Patient (online booking)', what: 'Booked online', pid: p.id });
     return out({ ok: true, booking: { date, start, service: v.name, practitioner: s.name, mode, mins: v.mins } });
   } catch (e) {

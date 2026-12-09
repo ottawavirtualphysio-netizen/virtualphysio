@@ -4,7 +4,7 @@ var SYNC=(()=>{
   const START_HASH=location.hash;
   const linkType=(START_HASH.match(/type=(invite|recovery|signup|magiclink)/)||[])[1]||'';
   const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'}});
-  const COLLS=['staff','rooms','services','templates','forms','packages','products','patients','policies','appts','charts','invoices','ppk','gift','waitlist','messages','tasks','outbox','responses','reviews','blocks'];
+  const COLLS=['staff','rooms','services','templates','forms','packages','products','patients','policies','appts','charts','invoices','ppk','gift','waitlist','messages','tasks','outbox','responses','reviews','blocks','presets'];
   const CONFIG=['settings','staff','rooms','services','templates','forms','packages'];
   const idOf=(c,x)=>c==='gift'?x.code:x.id;
   const snap=new Map();
@@ -12,7 +12,7 @@ var SYNC=(()=>{
 
   const stable=v=>{if(Array.isArray(v))return'['+v.map(stable).join(',')+']';if(v&&typeof v==='object')return'{'+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}';return JSON.stringify(v===undefined?null:v)};
   const writable=c=>D.role==='admin'||(!CONFIG.includes(c)&&(c!=='charts'||D.role==='practitioner'));
-  function settingsItems(){return[['clinic',D.clinic],['notif',D.notif],['phrases',{list:D.phrases}]]}
+  function settingsItems(){return[['clinic',D.clinic],['notif',D.notif],['phrases',{list:D.phrases}],['perms',D.perms]]}
 
   /* ---------- auth screens ---------- */
   const box=()=>$('#auth');
@@ -85,7 +85,7 @@ var SYNC=(()=>{
     D=emptyD();D.me=rows[0].staff_id;D.role=rows[0].role;
     try{await loadAll()}catch(e){return screen(`<h1>Couldn't load</h1><div class="note warn">${esc(e.message)}</div><button class="btn" onclick="location.reload()">Try again</button>`)}
     if(!ST(D.me))D.staff.push({id:D.me,name:u.email,title:'',reg:'',access:D.role,color:'#5b6676',bookable:false,online:false,email:u.email,bio:'',shifts:{},off:[]});
-    subscribe();idle();
+    subscribe();idle();catchUp();
     box().style.display='none';$('.shell').style.display='';
     if(linkType&&!/^#[a-z-]+$/.test(location.hash))history.replaceState(null,'',location.pathname+'#today');
     UI.topDirty=true;render();
@@ -96,9 +96,9 @@ var SYNC=(()=>{
   /* ---------- load ---------- */
   async function loadAll(){
     snap.clear();let from=0;const P=1000;
-    for(;;){const{data,error}=await sb.from('records').select('coll,id,data').order('coll').order('id').range(from,from+P-1);
+    for(;;){const{data,error}=await sb.from('records').select('coll,id,data,updated_at').order('coll').order('id').range(from,from+P-1);
       if(error)throw error;
-      data.forEach(r=>{snap.set(r.coll+'|'+r.id,stable(r.data));put(r.coll,r.id,r.data)});
+      data.forEach(r=>{snap.set(r.coll+'|'+r.id,stable(r.data));put(r.coll,r.id,r.data);if(r.updated_at>lastSeen)lastSeen=r.updated_at});
       const l=$('#ldp');if(l)l.textContent=(from+data.length)+' records';
       if(data.length<P)break;from+=P}
     D.outbox.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
@@ -106,7 +106,7 @@ var SYNC=(()=>{
       D.audit=(data||[]).map(x=>({at:ymd(new Date(x.at))+' '+pad(new Date(x.at).getHours())+':'+pad(new Date(x.at).getMinutes()),who:x.who||'',what:x.what,pid:x.pid||''}))}
   }
   function put(coll,id,data){
-    if(coll==='settings'){if(id==='clinic')D.clinic={...emptyD().clinic,...data,policy:{...emptyD().clinic.policy,...(data.policy||{})}};if(id==='notif')D.notif=data;if(id==='phrases')D.phrases=data.list||[];if(id==='mail')D.mail=data;return}
+    if(coll==='settings'){if(id==='clinic')D.clinic={...emptyD().clinic,...data,policy:{...emptyD().clinic.policy,...(data.policy||{})}};if(id==='notif')D.notif=data;if(id==='phrases')D.phrases=data.list||[];if(id==='mail')D.mail=data;if(id==='perms')D.perms=data||{};return}
     if(!D[coll])return;
     const i=D[coll].findIndex(x=>idOf(coll,x)===id);if(i>=0)D[coll][i]=data;else D[coll].push(data);
   }
@@ -118,7 +118,7 @@ var SYNC=(()=>{
     const ups=[],dels=[],seen=new Set();
     if(D.role==='admin')settingsItems().forEach(([id,obj])=>{const k='settings|'+id,s=stable(obj);seen.add(k);if(snap.get(k)!==s)ups.push({coll:'settings',id,data:obj,_s:s})});
     COLLS.filter(writable).forEach(c=>D[c].forEach(x=>{const id=idOf(c,x);if(!id)return;const k=c+'|'+id,s=stable(x);seen.add(k);if(snap.get(k)!==s)ups.push({coll:c,id,data:JSON.parse(s),_s:s})}));
-    for(const k of snap.keys()){const[c,id]=k.split('|');if(!seen.has(k)&&(c==='settings'?D.role==='admin':writable(c))&&!['charts','invoices','patients','settings'].includes(c))dels.push([c,id])}
+    for(const k of snap.keys()){const[c,id]=k.split('|');if(!seen.has(k)&&(c==='settings'?D.role==='admin':COLLS.includes(c)&&writable(c))&&!['charts','invoices','patients','settings'].includes(c))dels.push([c,id])}
     try{
       for(let i=0;i<ups.length;i+=200){const part=ups.slice(i,i+200);
         const{error}=await sb.from('records').upsert(part.map(({coll,id,data})=>({coll,id,data})));if(error)throw error;
@@ -141,6 +141,15 @@ var SYNC=(()=>{
       else{const n=p.new;const k=n.coll+'|'+n.id,s=stable(n.data);if(snap.get(k)===s)return;snap.set(k,s);put(n.coll,n.id,n.data)}
       softRender()}).subscribe();
   }
+  /* safety net for missed live updates: every 30 s, and when the tab comes back, fetch anything changed since the newest record we have */
+  let lastSeen='',catching=false;
+  async function pull(){if(catching||!lastSeen)return;catching=true;
+    try{const{data,error}=await sb.from('records').select('coll,id,data,updated_at').gt('updated_at',lastSeen).order('updated_at').limit(500);
+      if(!error&&data&&data.length){let changed=false;data.forEach(r=>{if(r.updated_at>lastSeen)lastSeen=r.updated_at;const k=r.coll+'|'+r.id,st=stable(r.data);if(snap.get(k)===st)return;
+        if(dirty&&r.coll!=='settings'){const mine=(D[r.coll]||[]).find(x=>idOf(r.coll,x)===r.id);if(mine&&stable(mine)!==snap.get(k))return}
+        snap.set(k,st);put(r.coll,r.id,r.data);changed=true});if(changed)softRender()}}catch(e){}
+    catching=false}
+  function catchUp(){setInterval(()=>{if(!document.hidden)pull()},30000);addEventListener('focus',pull);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()})}
   function softRender(){const f=document.activeElement;if(drawerOpen()||(f&&/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName))){UI.pendingRender=true;return}render()}
 
   /* ---------- sign out when idle ---------- */
@@ -157,9 +166,15 @@ var SYNC=(()=>{
   async function boot(){
     const wasIdle=new URLSearchParams(location.search).get('idle');if(wasIdle)history.replaceState(null,'',location.pathname);
     const{data:{session}}=await sb.auth.getSession();
-    if(!session)return showLogin(wasIdle?'You were signed out after 15 minutes without activity.':'');
+    const wasOut=new URLSearchParams(location.search).get('out');if(wasOut)history.replaceState(null,'',location.pathname);
+    if(!session)return showLogin(wasIdle?'You were signed out after 15 minutes without activity.':wasOut?'You were signed out (on another tab or after a while). Sign in again to continue.':'');
     if(linkType==='invite'||linkType==='recovery')return showSetPassword();
     mfaStep();
+    /* signed out elsewhere (another tab, idle timer, or the session ended): go straight to sign-in instead of failing quietly */
+    sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&$('.shell').style.display!=='none'){location.href=location.pathname+'?out=1'}});
   }
-  return{boot,queue,flush,audit:auditRemote,nextInv,signOut,staffUsers,access,status:()=>status,sb};
+  // exact phone/email lookup of one patient (for staff limited to their own patients, and to catch duplicates)
+  async function findPatient(q){const{data,error}=await sb.rpc('find_patient',{q});if(error)throw new Error(error.message);if(!data)return null;
+    const k='patients|'+data.id;if(!snap.has(k))snap.set(k,stable(data.data));put('patients',data.id,data.data);return data.data}
+  return{boot,queue,flush,audit:auditRemote,nextInv,findPatient,signOut,staffUsers,access,status:()=>status,sb};
 })();

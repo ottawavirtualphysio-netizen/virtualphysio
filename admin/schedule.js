@@ -21,8 +21,8 @@ VIEW.today=()=>{
   const mine=UI.todayMine&&me().bookable;
   const list=D.appts.filter(a=>a.date===TODAY&&apLive(a)&&(!mine||a.stid===D.me)).sort((a,b)=>a.start.localeCompare(b.start)||a.stid.localeCompare(b.stid));
   const done=list.filter(a=>a.inv).length,arrived=list.filter(a=>apStage(a)==='arrived').length;
-  const unsigned=D.charts.filter(c=>!c.signed&&(D.role!=='practitioner'||c.by===D.me));
-  const noNote=unCharted().filter(a=>D.role!=='practitioner'||a.stid===D.me);
+  const canC=can('chart'),unsigned=canC?D.charts.filter(c=>!c.signed&&(D.role!=='practitioner'||c.by===D.me)):[];
+  const noNote=canC?unCharted().filter(a=>D.role!=='practitioner'||a.stid===D.me):[];
   const owing=D.invoices.filter(i=>invDue(i)>0);
   const unread=D.messages.filter(m=>m.from==='patient'&&!m.read);
   const upcoming=D.appts.filter(a=>a.date>=TODAY&&a.date<=addDays(TODAY,7)&&a.status==='booked');
@@ -38,7 +38,7 @@ VIEW.today=()=>{
    <div class="kpi"><b>${list.length}</b><span>appointments today</span></div>
    <div class="kpi"><b>${arrived}</b><span>in clinic now</span></div>
    <div class="kpi"><b>${done} / ${list.length}</b><span>checked out</span></div>
-   <div class="kpi ${unsigned.length+noNote.length?'alert':''}"><b>${unsigned.length+noNote.length}</b><span>visits to chart</span></div>
+   ${canC?`<div class="kpi ${unsigned.length+noNote.length?'alert':''}"><b>${unsigned.length+noNote.length}</b><span>visits to chart</span></div>`:''}
    <div class="kpi ${unread.length?'alert':''}"><b>${unread.length}</b><span>unread messages</span></div>
   </div>
   <div class="grid todaygrid">

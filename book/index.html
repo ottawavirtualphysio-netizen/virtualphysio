@@ -143,6 +143,7 @@ label{display:block;font-size:14px;font-weight:600;margin:14px 0 5px}
 .msgbox{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card,#fff)}.bubs{display:flex;flex-direction:column;gap:8px;max-height:320px;overflow:auto;margin-bottom:10px;padding:2px}
 .bub{max-width:82%;background:var(--soft);border-radius:14px 14px 14px 4px;padding:9px 12px;font-size:15px;line-height:1.4;color:var(--ink);align-self:flex-start}.bub.me{align-self:flex-end;background:var(--blueBg,#e8eefc);border-radius:14px 14px 4px 14px}
 .bub small{display:block;font-size:12px;color:var(--mute);margin-top:4px}.msgbox textarea{width:100%;box-sizing:border-box}.mfoot{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:8px;flex-wrap:wrap}
+.mbadge{background:var(--coral);color:#fff;border-radius:99px;font-size:12px;font-weight:700;line-height:19px;min-width:19px;text-align:center;padding:0 6px;margin-left:7px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .vrow{display:flex;gap:14px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px;flex-wrap:wrap}
 .vd{width:110px;flex:none}.vd b{display:block;font-size:15px}.vd span{color:var(--mute);font-size:13.5px}
@@ -186,7 +187,7 @@ const apiUrl=()=>{const q=[];if(M&&M.t)q.push('manage='+encodeURIComponent(M.aid
 // links from emails: /book?signin=… (new) or /book#signin=… (older emails); same for again= and manage=
 function parseLinks(){const parts=[decodeURIComponent(location.hash.slice(1))].concat(location.search.slice(1).split('&').map(x=>decodeURIComponent(x)));let hit=false;
   for(const h of parts){let m=h.match(/^manage=([^.]+)\.(.+)$/);if(m){M={aid:m[1],t:m[2],view:'home'};hit=true}
-    m=h.match(/^again=([^.]+)\.(.+)$/);if(m){AG={aid:m[1],t:m[2]};hit=true}m=h.match(/^signin=(.+)$/);if(m){SI=m[1];hit=true}m=h.match(/^forms=([^.]+)\.(.+)$/);if(m){FM={pid:m[1],t:m[2]};hit=true}if(h==='account'||h==='messages'){V={cat:'',staff:'',acct:true};if(h==='messages')A.goMsgs=true}}
+    m=h.match(/^again=([^.]+)\.(.+)$/);if(m){AG={aid:m[1],t:m[2]};hit=true}m=h.match(/^signin=(.+)$/);if(m){SI=m[1];hit=true}m=h.match(/^forms=([^.]+)\.(.+)$/);if(m){FM={pid:m[1],t:m[2]};hit=true}if(h==='account'||h==='messages'){V={cat:'',staff:'',acct:true};if(h==='messages')A.msgView=true}}
   if(location.search&&hit)history.replaceState(null,'',location.pathname+(FM?'#forms='+FM.pid+'.'+FM.t:location.hash));return hit}
 parseLinks();
 const me=()=>C&&C.me&&!C.me.expired&&C.me.email?C.me:null;
@@ -224,10 +225,13 @@ function slots(stid,date,mins){
 }
 
 /* ---------- browse: by treatment or by therapist ---------- */
+// new messages: clinic messages since the patient's last reply
+const unreadFor=pid=>{const l=(((me()||{}).messages)||[]).filter(x=>x.pid===pid);let n=0;for(let i=l.length-1;i>=0&&l[i].from==='clinic';i--)n++;return n};
+const msgBtn=pid=>{const n=unreadFor(pid);return`<button class="btn s" data-a="openMsgs">Messages${n?`<span class="mbadge" aria-label="${n} new">${n}</span>`:''}</button>`};
 function welcome(){const id=ident();if(!id)return A.note?`<div class="note" role="status" style="margin:0 0 14px">${esc(A.note)}</div>`:'';
   const hidden=C.services.some(v=>!fits(v)),st=stale();
   return`<div class="hello"><div><b>Welcome back${id.first?', '+esc(id.first):''}!</b><span>${st?`It's been a while since your last visit, so please start with a new assessment.`:id.returning?(V.newIssue?'Showing assessments for a new concern.':'Showing follow-up visits.'):'Showing visits for new patients.'}</span></div>
-   ${id.returning&&!st&&C.services.some(v=>v.who==='new')?`<button class="btn s" data-a="newIssue">${V.newIssue?'Show my follow-ups':'Something new bothering you? Book a new assessment'}</button>`:''}</div>`}
+   <div style="display:flex;gap:8px;flex-wrap:wrap">${me()?msgBtn(id.pid):''}${id.returning&&!st&&C.services.some(v=>v.who==='new')?`<button class="btn s" data-a="newIssue">${V.newIssue?'Show my follow-ups':'Something new bothering you? Book a new assessment'}</button>`:''}</div></div>`}
 const newFirst=l=>l.map((v,i)=>[v,i]).sort((a,b)=>((a[0].who==='new'?0:1)-(b[0].who==='new'?0:1))||a[1]-b[1]).map(x=>x[0]);
 function browse(){
   if(V.acct)return account();
@@ -287,14 +291,16 @@ function account(){const m=me(),c=C.clinic||{};
      ${err?`<div class="err" role="alert">${esc(err)}</div>`:''}<div style="margin-top:16px;max-width:360px"><button class="btn p big" type="submit" ${busyNow?'disabled':''}>${busyNow?'Sending…':'Email me a sign-in link'}</button></div></form>
      <p class="desc" style="margin-top:16px">New here? <button class="linkbtn" data-a="home">Book your first visit</button>, then you can sign in.</p>`)}
   const id=ident(),pts=m.patients;if(!pts.length)return wrap(`<h2>We couldn't find your visits</h2><p class="desc">Please contact us.</p><button class="btn" data-a="signout">Sign out</button>`);
+  if(A.msgView)return wrap(`<button class="btn s" data-a="closeMsgs" style="margin-bottom:4px">‹ My account</button>${pts.length>1?`<p class="desc" style="margin:8px 0 0">Messages for <b style="color:var(--ink)">${esc(id.name)}</b></p>`:''}${msgBox(m, id)}`);
+  const ml=(m.messages||[]).filter(x=>x.pid===id.pid);let mNew=0;for(let i=ml.length-1;i>=0&&ml[i].from==='clinic';i--)mNew++;
   const mine=m.visits.filter(v=>v.pid===id.pid),up=mine.filter(v=>!v.past&&v.status==='booked'),past=mine.filter(v=>v.past||v.status!=='booked').reverse().slice(0,12),inv=m.invoices.filter(i=>i.pid===id.pid);
   const vrow=v=>`<div class="vrow"><div class="vd"><b>${fmtD(v.date,{weekday:'short',month:'short',day:'numeric',year:v.date.slice(0,4)!==C.now.date.slice(0,4)?'numeric':undefined})}</b><span>${fmtT(v.start)}</span></div><div class="vm"><b>${esc(v.service)}</b><small>${esc(v.practitioner)} · ${esc(modeName(v.mode))}${v.status==='cancelled'?' · <span class="cx">Cancelled</span>':v.status==='noshow'?' · Missed':''}</small></div>
     <div class="va">${!v.past&&v.status==='booked'?(v.canChange?`<button class="btn s" data-a="acctChange" data-v="${esc(v.aid)}">Change or cancel</button>`:`<small class="desc">To change, call us</small>`):v.status==='arrived'?`<button class="btn s" data-a="acctAgain2" data-v="${esc(v.aid)}">Book again</button>`:''}</div></div>`;
-  return wrap(`<div class="acthd"><div><h2 style="margin:0">Hi ${esc(id.first)}</h2><p class="desc" style="margin:2px 0 0">${esc(m.email)}</p></div><button class="btn s" data-a="signout">Sign out</button></div>
+  return wrap(`<div class="acthd"><div><h2 style="margin:0">Hi ${esc(id.first)}</h2><p class="desc" style="margin:2px 0 0">${esc(m.email)}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn s" data-a="openMsgs">Messages${mNew?`<span class="mbadge" aria-label="${mNew} new">${mNew}</span>`:''}</button><button class="btn s" data-a="signout">Sign out</button></div></div>
     ${pts.length>1?`<div class="chips" role="group" aria-label="Family member">${pts.map(p=>`<button class="chip ${p.id===id.pid?'on':''}" data-a="acctPt" data-v="${esc(p.id)}">${esc(p.first)}</button>`).join('')}</div>`:''}
     ${(()=>{const pp=pts.find(x=>x.id===id.pid)||{};return pp.forms?`<div class="note" style="text-align:left;margin:8px 0"><b style="color:var(--ink)">${pp.forms} form${pp.forms>1?'s':''} to fill in before your visit</b><br><button class="btn s p" data-a="fillForms" style="margin-top:8px">Fill in now</button></div>`:''})()}
     <button class="btn p big" data-a="home" style="margin:10px 0 6px">Book ${id.returning&&!stale()?'my next visit':'a visit'}</button>
-    ${msgBox(m,id)}
+    
     <h3 class="ah">Upcoming visits</h3>${up.length?up.map(vrow).join(''):'<p class="desc">Nothing booked yet.</p>'}
     <h3 class="ah">Receipts and invoices</h3>${(()=>{const yrs=[...new Set(inv.filter(i=>i.due<=0.004).map(i=>i.date.slice(0,4)))].sort().reverse();return yrs.length?`<div class="note" style="text-align:left;margin:0 0 10px"><b style="color:var(--ink)">Claiming from insurance?</b> Download all your receipts for a year in one PDF.<div class="chips" style="margin-top:8px">${yrs.map(y=>`<button class="btn s" data-a="insAll" data-v="${y}">${y} receipts (PDF)</button>`).join(' ')}</div></div>`:''})()}${inv.length?inv.map(i=>`<div class="vrow"><div class="vd"><b>${fmtD(i.date,{month:'short',day:'numeric',year:'numeric'})}</b><span>${esc(i.num)}</span></div><div class="vm"><b>${money(i.total)}</b><small>${i.due>0?`<span class="cx">${money(i.due)} owing</span>`:'Paid in full'}${i.items[0]?' · '+esc(i.items[0].desc):''}</small></div><div class="va"><button class="btn s" data-a="receipt" data-v="${esc(i.id)}">Download PDF</button></div></div>`).join(''):'<p class="desc">No receipts yet. They appear here after each visit.</p>'}
     <h3 class="ah">Insurance</h3>${(()=>{const pp=pts.find(x=>x.id===id.pid)||{},l=pp.ins||[],ed=A.insEdit;
@@ -475,7 +481,7 @@ function sane(){if(!C)return;if(B.sid&&!svc()){B={};err='That treatment is no lo
   if(B.sid){const all=whoFor(svc());if(B.who&&B.who!=='any'&&!all.includes(B.who))delete B.who;if(B.stid&&!all.includes(B.stid)){delete B.stid;delete B.time}if(B.mode&&!svc().modes.includes(B.mode)){delete B.mode;delete B.time}}
   if(V.staff&&V.staff!=='all'&&!staffBy(V.staff))V={cat:catList()[0]||'',staff:''}}
 function render(){sane();$('#app').innerHTML=(FM||V.fpid)&&!B.sid?formsView():M&&!B.sid?manageView():B.sid?flow():browse();topLink();const bb=$('#bubs');if(bb)bb.scrollTop=bb.scrollHeight;if(A.goMsgs&&me()&&$('#msgs')){A.goMsgs=false;$('#msgs').scrollIntoView({block:'start'})}}
-function topLink(){const l=$('#acctLink');if(!l||!C)return;const m=me();l.hidden=!C.policy.accounts;l.textContent=m?'My account':'Sign in'}
+function topLink(){const l=$('#acctLink');if(!l||!C)return;const m=me();l.hidden=!C.policy.accounts;const n=m&&ident()?unreadFor(ident().pid):0;l.innerHTML=m?'My account'+(n?`<span class="mbadge" aria-label="${n} new">${n}</span>`:''):'Sign in'}
 /* a patient's own appointment, opened from the button in their email */
 function apptBox(m,cls){return`<div class="mbox ${cls||''}"><p class="mlab">${cls==='old'?'Current time':cls==='new'?'New time':cls==='x'?'Cancelled':'Your appointment'}</p><p class="mdate">${fmtD(m.date)}</p><p class="mtime">${fmtT(m.start)}${m.mins?` <small>(${m.mins} min)</small>`:''}</p><p class="mwhat">${esc(m.service)}${m.practitioner?` with <b>${esc(m.practitioner)}</b>`:''}<br>${esc((MODE[m.mode]||[m.mode||''])[0])}</p></div>`}
 function manageView(){const m=C.manage||{},c=C.clinic||{},call=`${c.phone?`call us at <a href="tel:${esc(c.phone.replace(/[^0-9+]/g,''))}">${esc(c.phone)}</a> or `:''}reply to your confirmation email`;
@@ -512,10 +518,12 @@ addEventListener('popstate',()=>{if(!C||!stack.length)return;const st=JSON.parse
 document.addEventListener('click',e=>{
   const el=e.target.closest('[data-a]');if(!el)return;const a=el.dataset.a,v=el.dataset.v;err='';
   if(a==='doneSignin'){el.disabled=true;post({action:'signin',email:v}).then(()=>{V={cat:'',staff:'',acct:true};A.sent=v;B={};history.replaceState(null,'','#account');render();scrollTo(0,0)}).catch(()=>{el.disabled=false});return}
-  if(a==='acct'||a==='acctAgain'){fwd();V={cat:'',staff:'',acct:true};A.sent='';A.note='';B={};history.replaceState(null,'','#account');render();scrollTo(0,0);return}
-  if(a==='home'){FM=null;V={cat:'',staff:''};A.note='';B={};history.replaceState(null,'',location.pathname);sane();if(!V.cat)V.cat=catList()[0]||'';render();scrollTo(0,0);return}
+  if(a==='acct'||a==='acctAgain'){fwd();V={cat:'',staff:'',acct:true};A.sent='';A.note='';A.msgView=false;B={};history.replaceState(null,'','#account');render();scrollTo(0,0);return}
+  if(a==='home'){FM=null;A.msgView=false;V={cat:'',staff:''};A.note='';B={};history.replaceState(null,'',location.pathname);sane();if(!V.cat)V.cat=catList()[0]||'';render();scrollTo(0,0);return}
   if(a==='signout'){post({action:'signout',s:S}).catch(()=>{});S='';store.set('vp_s',null);C.me=null;A={};V={cat:catList()[0]||'',staff:''};B={};history.replaceState(null,'',location.pathname);render();return}
   if(a==='acctPt'){A.pid=v;render();return}
+  if(a==='openMsgs'){if(!V.acct){fwd();V={cat:'',staff:'',acct:true};B={};history.replaceState(null,'','#account')}A.msgView=true;A.note='';render();scrollTo(0,0);return}
+  if(a==='closeMsgs'){A.msgView=false;A.note='';render();scrollTo(0,0);return}
   if(a==='newIssue'){V.newIssue=!V.newIssue;V.cat=catList()[0]||'';render();return}
   if(a==='forget'){store.set('vp_me',null);typed=null;render();return}
   if(a==='ruleFix'){fwd();B.ruleFix='';V.newIssue=true;swapService(v);render();scrollTo(0,0);return}

@@ -68,6 +68,11 @@ VIEW.today=()=>{
      ${low.length?`<p><button class="link" data-act="billTab" data-t="products">${low.length} product${low.length>1?'s':''} low in stock</button></p>`:''}
      ${!(unsigned.length||noNote.length||unread.length||owing.length||pending.length||gaps.length||low.length)?'<p class="sub">All caught up.</p>':''}
     </div>
+    <div class="card" style="margin-top:14px"><div class="bar" style="margin:0 0 6px"><h3 class="grow" style="margin:0">Messages${unread.length?` <span class="tag t-bad">${unread.length} new</span>`:''}</h3><a class="btn s" href="#messages">Open messages</a></div>
+     ${(()=>{const by={};unread.slice().sort((x,y)=>String(y.at).localeCompare(String(x.at))).forEach(m=>{(by[m.pid]=by[m.pid]||[]).push(m)});const ks=Object.keys(by);if(!ks.length)return'<p class="sub">No new messages from patients.</p>';
+       const when=at=>{const[d,t]=String(at||'').split(' ');return d?(d===TODAY?'Today':fmtD(d))+(t?', '+fmtT(t):''):''};
+       return ks.slice(0,4).map(pid=>{const l=by[pid],m=l[0],p=PT(pid),tx=String(m.text||'');return`<p style="margin:0 0 10px"><a href="#messages"><b>${esc(p?pname(p):'Patient')}</b></a>${l.length>1?` <span class="tag">${l.length}</span>`:''} <span class="hint">${esc(when(m.at))}</span><span class="sub" style="display:block">${esc(tx.length>90?tx.slice(0,90)+'…':tx)}</span></p>`}).join('')+(ks.length>4?`<p class="sub" style="margin:0"><a href="#messages">${ks.length-4} more</a></p>`:'')})()}
+    </div>
     <div class="card" style="margin-top:14px"><div class="bar" style="margin:0 0 6px"><h3 class="grow" style="margin:0">Tasks</h3><button class="btn s" data-act="newTask">Add task</button></div>
      ${tasks.map(t=>`<label class="chk" style="align-items:flex-start"><input type="checkbox" data-act="taskDone" data-k="${t.id}"> <span>${esc(t.text)}<span class="hint" style="display:block">${t.due<=TODAY?'<b style="color:var(--coral)">Due '+(t.due<TODAY?fmtD(t.due):'today')+'</b>':'Due '+fmtD(t.due)} · ${esc(stName(t.who))}</span></span></label>`).join('')||'<p class="sub">No open tasks.</p>'}
     </div>

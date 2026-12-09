@@ -478,3 +478,51 @@ ACT.blDelete=el=>{const b=D.blocks.find(x=>x.id===el.dataset.b);
 ACT.blDel=el=>{const b=D.blocks.find(x=>x.id===el.dataset.b);D.blocks=D.blocks.filter(x=>el.dataset.all==='1'?!(x.grp===b.grp&&x.date>=b.date):x.id!==b.id);save();ACT.closeDrawer();render();toast('Block removed')};
 
 ACT.goServices=()=>{ACT.closeDrawer();UI.stab='services';location.hash='setup'};
+
+/* ---------- My schedule: a practitioner changes their own hours, time off and treatments ---------- */
+// saved through the database's own checks (set_my_hours / set_my_time_off / set_my_services), never by editing Setup records directly
+async function selfSave(fn,args,local){
+  if(SYNC.sb){const{error}=await SYNC.sb.rpc(fn,args);if(error)throw new Error(error.message)}
+  local()}
+const DOW=[1,2,3,4,5,6,0];
+function myClashes(s,shifts,off){const end=addDays(TODAY,90);
+  return D.appts.filter(a=>a.stid===s.id&&a.status==='booked'&&a.date>=TODAY&&a.date<=end).filter(a=>{const h=shifts[dow(a.date)],st=toMin(a.start),en=st+SV(a.sid).mins;
+    return off.includes(a.date)||!h||st<toMin(h.s)||en>toMin(h.e)||(h.bs&&h.be&&st<toMin(h.be)&&en>toMin(h.bs))}).sort((x,y)=>(x.date+x.start).localeCompare(y.date+y.start))}
+VIEW.mysched=()=>{const s=me();
+  if(!s||!s.bookable||!can('selfedit'))return'<h1>My schedule</h1><div class="note">Only practitioners with a schedule can change their own hours here. Ask an admin.</div>';
+  if(!UI.ms||UI.ms.id!==s.id)UI.ms={id:s.id,shifts:JSON.parse(JSON.stringify(s.shifts||{})),svc:D.services.filter(v=>v.staff.includes(s.id)).map(v=>v.id)};
+  const M=UI.ms,dirtyH=JSON.stringify(M.shifts)!==JSON.stringify(s.shifts||{}),mineSvc=D.services.filter(v=>v.staff.includes(s.id)).map(v=>v.id),dirtyS=JSON.stringify([...M.svc].sort())!==JSON.stringify([...mineSvc].sort());
+  const clash=myClashes(s,M.shifts,s.off||[]),offUp=(s.off||[]).filter(d=>d>=TODAY);
+  const cats=[...new Set(D.services.map(v=>v.cat||'Other'))];
+  return`<h1>My schedule</h1><p class="sub">Your own hours, time off and treatments. Online booking updates right away.</p>
+  <div class="msstack">
+   <div class="card"><h3>Weekly hours</h3>
+    <table class="stack"><thead><tr><th>Day</th><th>Works</th><th>Start</th><th>End</th><th>Break from</th><th>Break to</th></tr></thead><tbody>${DOW.map(d=>{const h=M.shifts[d];return`<tr><td><b>${DAYS[d]}</b></td><td><input type="checkbox" data-act="msOn" data-d="${d}" ${h?'checked':''} aria-label="Works on ${DAYS[d]}"></td>
+     ${h?['s','e','bs','be'].map(k=>`<td><select data-act="msSet" data-d="${d}" data-k="${k}" aria-label="${DAYS[d]} ${k}">${k[0]==='b'?'<option value="">None</option>':''}${timeOptions(h[k],'06:00','22:00')}</select></td>`).join(''):'<td colspan="4" class="sub">Off</td>'}</tr>`}).join('')}</tbody></table>
+    <div class="bar"><button class="btn p" data-act="msSaveHours" ${dirtyH?'':'disabled'}>Save hours</button>${dirtyH?'<button class="btn" data-act="msUndo">Undo changes</button><span class="sub">Not saved yet</span>':''}</div></div>
+   <div class="card"><h3>Time off</h3><p class="sub" style="margin-top:0">Patients can't book you on these days.</p>
+    <div class="row"><div><label for="msFrom">From</label><input type="date" id="msFrom" min="${TODAY}"></div><div><label for="msTo">To (optional)</label><input type="date" id="msTo" min="${TODAY}"></div></div>
+    <div class="bar"><button class="btn p" data-act="msAddOff">Add time off</button></div>
+    <div class="chips">${offUp.map(d=>`<span class="chip">${fmtD(d,{weekday:'short',month:'short',day:'numeric'})} <button class="link" data-act="msDelOff" data-d="${d}" aria-label="Remove ${fmtD(d)}">✕</button></span>`).join('')||'<span class="sub">No time off booked.</span>'}</div></div>
+  </div>
+  ${clash.length?`<div class="card" style="margin-top:16px;border-left:4px solid var(--coral)"><h3>${clash.length} booked visit${clash.length>1?'s':''} outside your hours or on time off</h3><p class="sub" style="margin-top:0">These patients are still booked. Reception has a task to move them, or open one to change it.</p>
+    ${clash.slice(0,12).map(a=>`<p style="margin:4px 0"><button class="link" data-act="appt" data-a="${a.id}">${fmtD(a.date,{weekday:'short',month:'short',day:'numeric'})} ${fmtT(a.start)}: ${esc(pname(PT(a.pid)))}</button> · ${esc(SV(a.sid).name)}</p>`).join('')}</div>`:''}
+  <div class="card" style="margin-top:16px"><h3>Treatments I offer</h3><p class="sub" style="margin-top:0">Patients can book you only for what's ticked.</p>
+   ${cats.map(c=>`<p class="hint" style="margin:12px 0 4px;font-weight:700;text-transform:uppercase;letter-spacing:.4px">${esc(c)}</p><div class="msgrid">${D.services.filter(v=>(v.cat||'Other')===c).map(v=>`<label class="chk"><input type="checkbox" data-act="msSvc" data-v="${v.id}" ${M.svc.includes(v.id)?'checked':''}> <span>${esc(v.name)} <small class="sub">${v.mins} min</small></span></label>`).join('')}</div>`).join('')}
+   <div class="bar" style="margin-top:12px"><button class="btn p" data-act="msSaveSvc" ${dirtyS?'':'disabled'}>Save treatments</button>${dirtyS?'<span class="sub">Not saved yet</span>':''}</div></div>`};
+ACT.msOn=el=>{const d=el.dataset.d;if(el.checked)UI.ms.shifts[d]={s:'09:00',e:'17:00',bs:'',be:''};else delete UI.ms.shifts[d];render()};
+ACT.msSet=el=>{const h=UI.ms.shifts[el.dataset.d],k=el.dataset.k;h[k]=el.value;if(k==='bs'&&!el.value)h.be='';if(k==='bs'&&el.value&&!h.be)h.be=toT(toMin(el.value)+30);
+  if(toMin(h.e)<=toMin(h.s)){toast('End must be after start');h.e=toT(toMin(h.s)+60)}if(h.bs&&h.be&&toMin(h.be)<=toMin(h.bs))h.be=toT(toMin(h.bs)+30);render()};
+ACT.msUndo=()=>{UI.ms=null;render()};
+ACT.msSvc=el=>{const v=el.dataset.v;UI.ms.svc=el.checked?[...new Set([...UI.ms.svc,v])]:UI.ms.svc.filter(x=>x!==v);render()};
+function msTask(s,what){const n=myClashes(s,s.shifts||{},s.off||[]).length;if(!n)return;const adm=D.staff.find(x=>x.access==='frontdesk')||D.staff.find(x=>x.access==='admin')||s;
+  D.tasks.push({id:uid(),text:`${s.name} ${what}: ${n} booked visit${n>1?'s':''} now fall outside their hours or on time off. Please move them.`,due:TODAY,who:adm.id,done:false,pid:''});save()}
+ACT.msSaveHours=async el=>{const s=me(),sh=JSON.parse(JSON.stringify(UI.ms.shifts));el.disabled=true;
+  try{await selfSave('set_my_hours',{p:sh},()=>{s.shifts=sh});msTask(s,'changed their hours');toast('Hours saved. Online booking is updated.');render()}catch(e){el.disabled=false;toast(e.message)}};
+ACT.msSaveSvc=async el=>{const s=me(),ids=[...UI.ms.svc];el.disabled=true;
+  try{await selfSave('set_my_services',{p:ids},()=>{D.services.forEach(v=>{const on=ids.includes(v.id),has=v.staff.includes(s.id);if(on&&!has)v.staff.push(s.id);if(!on&&has)v.staff=v.staff.filter(x=>x!==s.id)})});toast('Treatments saved');render()}catch(e){el.disabled=false;toast(e.message)}};
+async function msOff(list,msg){const s=me();try{await selfSave('set_my_time_off',{p:list},()=>{s.off=[...list].sort()});toast(msg);return true}catch(e){toast(e.message);return false}}
+ACT.msAddOff=async()=>{const f=$('#msFrom').value,t=$('#msTo').value||f;if(!f)return toast('Pick a start date');if(t<f)return toast('The end date is before the start date');
+  const days=[];for(let d=f;d<=t;d=addDays(d,1)){days.push(d);if(days.length>120)break}const s=me();
+  if(await msOff([...new Set([...(s.off||[]),...days])],days.length>1?`${days.length} days off added`:'Day off added')){msTask(s,'added time off');render()}};
+ACT.msDelOff=async el=>{const s=me();if(await msOff((s.off||[]).filter(d=>d!==el.dataset.d),'Day off removed'))render()};

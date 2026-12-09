@@ -56,7 +56,7 @@ var staffPerm=(s,k)=>s&&s.access==='admin'?true:(s&&s.perm&&typeof s.perm[k]==='
 var can=what=>{if(D.role==='admin')return true;if(what==='setup'||what==='audit')return false;const s=ST(D.me);return s&&s.perm&&typeof s.perm[what]==='boolean'?s.perm[what]:rolePerm(D.role,what)};
 // therapists whose columns this person can see and book into
 // fold-out section: closed until clicked; remembers which ones are open while you edit
-var sec=(k,title,summary,body)=>{const o=UI.open||(UI.open={});return`<details class="acc"${o[k]?' open':''}><summary data-act="accT" data-k="${k}"><span class="acct">${title}</span><span class="accs">${summary||''}</span></summary><div class="accb">${o[k]?body:''}</div></details>`};
+var sec=(k,title,summary,body)=>{const o=UI.open||(UI.open={});return`<details class="acc"${o[k]?' open':''}><summary data-act="accT" data-k="${esc(k)}"><span class="acct">${title}</span><span class="accs">${summary||''}</span></summary><div class="accb">${o[k]?body:''}</div></details>`};
 var hoursSummary=sh=>{const d=[1,2,3,4,5,6,0].filter(x=>sh&&sh[x]);if(!d.length)return'Not working any days';const f=sh[d[0]],same=d.every(x=>sh[x].s===f.s&&sh[x].e===f.e);return`${d.length} day${d.length>1?'s':''} a week${same?` · ${fmtT(f.s)}–${fmtT(f.e)}`:''}`};
 var offSummary=off=>{const n=(off||[]).filter(d=>d>=TODAY).length;return n?`${n} day${n>1?'s':''} coming up`:'None booked'};
 var bookStaff=()=>D.staff.filter(s=>s.bookable&&(can('all')||s.id===D.me));

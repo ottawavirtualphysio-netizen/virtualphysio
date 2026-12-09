@@ -82,7 +82,7 @@ function apptCard(clinic: Any, kind: string, a: Any, v: Any, s: Any, p: Any, tok
     <div style="font-size:22px;font-weight:bold;color:#12306b;margin:8px 0 2px;${strike}">${esc(fmtD(a.date))}</div>
     <div style="font-size:22px;font-weight:bold;color:${color};${strike}">${esc(fmtT(a.start))}${v.mins ? ` <span style="font-size:14px;font-weight:normal;color:#5b6b85">(${v.mins} min)</span>` : ''}</div>
     <div style="font-size:15px;line-height:1.5;margin-top:10px;color:#1d2433">${esc(v.name || 'Appointment')}${s.name ? ` with <b>${esc(s.name)}</b>` : ''}<br>${esc(MODE[a.mode] || '')}${where ? ' · ' + esc(where) : ''}</div></div>
-    ${cancelled || token ? `<div style="margin:6px 0 4px"><a href="https://${esc(site)}/book${token ? '?manage=' + esc(a.id) + '.' + esc(token) : ''}" style="display:inline-block;background:${color};color:#ffffff;text-decoration:none;font-weight:bold;font-size:15px;padding:12px 20px;border-radius:8px">${cancelled ? 'Book a new time' : 'Change or cancel this appointment'}</a></div>` : ''}
+    ${cancelled || token ? `<div style="margin:6px 0 4px"><a href="https://${esc(site)}/book/${token ? '?manage=' + esc(a.id) + '.' + esc(token) : ''}" style="display:inline-block;background:${color};color:#ffffff;text-decoration:none;font-weight:bold;font-size:15px;padding:12px 20px;border-radius:8px">${cancelled ? 'Book a new time' : 'Change or cancel this appointment'}</a></div>` : ''}
     ${cancelled ? '' : `<div style="font-size:13px;color:#5b6b85;margin-top:8px">${token ? `You can change or cancel online up to ${Number(clinic.policy?.cancelHrs) || 24} hours before your visit. After that, please ` : 'To change or cancel, please '}${clinic.phone ? 'call us at ' + esc(clinic.phone) + ' or ' : ''}reply to this email.</div>`}`;
 }
 // a single big button (sign-in link, book again)
@@ -207,7 +207,7 @@ Deno.serve(async (req) => {
         if (!l?.token) await db.from('appt_links').upsert({ aid: ap.id, token });
       }
       let card = ap ? apptCard(clinic, m.kind, ap, services.get(ap.sid) || {}, staff.get(ap.stid) || {}, patients.get(ap.pid) || {}, token) : '';
-      let extra = token ? `\n\nChange or cancel: https://${String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '')}/book?manage=${ap.id}.${token}` : '';
+      let extra = token ? `\n\nChange or cancel: https://${String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '')}/book/?manage=${ap.id}.${token}` : '';
       const site = String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '');
       if (m.kind === 'Sign-in link' && m.link) { card = btnCard(clinic, m.link, 'Sign in', 'This link works once and expires in 15 minutes.'); extra = '\n\nSign in: ' + m.link; }
       // "Book again": after a visit (receipt), when it's time to come back, or after a missed visit
@@ -218,7 +218,7 @@ Deno.serve(async (req) => {
           const { data: l } = await db.from('appt_links').select('token').eq('aid', ag.id).maybeSingle();
           let tk = l?.token || '';
           if (!tk) { tk = Array.from(crypto.getRandomValues(new Uint8Array(18)), (x) => x.toString(16).padStart(2, '0')).join(''); await db.from('appt_links').upsert({ aid: ag.id, token: tk }); }
-          const href = `https://${site}/book?again=${ag.id}.${tk}`;
+          const href = `https://${site}/book/?again=${ag.id}.${tk}`;
           card += btnCard(clinic, href, 'Book your next visit', 'Your therapist and visit type are already picked. Just choose a time.');
           extra += '\n\nBook your next visit: ' + href;
         }

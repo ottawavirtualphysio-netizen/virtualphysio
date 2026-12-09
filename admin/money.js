@@ -5,6 +5,8 @@ var METHODS=['Card','Debit','Cash','E-transfer','Card on file','Gift card'];
 /* ---------- checkout ---------- */
 function polLeft(po){return Math.max(0,po.max-D.invoices.filter(i=>i.claim&&i.claim.po===po.id&&i.claim.status!=='rejected'&&i.date.slice(0,4)===TODAY.slice(0,4)).reduce((s,i)=>s+i.claim.amt,0))}
 ACT.checkout=el=>checkoutDrawer(el.dataset.a);
+// a payment saved without a date (old or imported data) takes its invoice's date, so totals and reports don't break
+function fixPays(){D.invoices.forEach(i=>(i.pays||(i.pays=[])).forEach(p=>{if(!p.date)p.date=p.d||i.date||TODAY}))}
 ACT.sale=el=>{UI.co={aid:'',pid:el.dataset.p||'',items:[],disc:0,po:'',pays:[],note:''};drawCheckout()};
 function checkoutDrawer(aid){
   const a=AP(aid),v=SV(a.sid),p=PT(a.pid);
@@ -203,7 +205,7 @@ ACT.billTab=el=>{UI.btab=el.dataset.t;if(location.hash!=='#billing')location.has
 VIEW.billing=()=>{
   if(!can('billing'))return'<h1>Billing</h1><div class="note">Your role cannot see billing.</div>';
   const owing=D.invoices.filter(i=>invDue(i)>0),ins=D.invoices.filter(i=>i.claim&&i.claim.status==='submitted');
-  const mo=TODAY.slice(0,7),coll=D.invoices.reduce((s,i)=>s+i.pays.filter(p=>p.date.startsWith(mo)).reduce((t,p)=>t+p.amt,0),0);
+  fixPays();const mo=TODAY.slice(0,7),coll=D.invoices.reduce((s,i)=>s+i.pays.filter(p=>String(p.date||'').startsWith(mo)).reduce((t,p)=>t+p.amt,0),0);
   const tabs=[['owing','Owing'],['invoices','All invoices'],['day','Day end'],['claims','Insurance claims'],['packages','Packages & memberships'],['products','Products & inventory'],['gift','Gift cards']];
   let body='';
   if(UI.btab==='owing')body=`<div class="bar"><span class="grow sub">${owing.length} invoices with a patient balance</span>${owing.length?`<button class="btn" data-act="bulkPayReq">Email payment requests to all</button>`:''}</div>${invTable(owing.sort((a,b)=>a.date.localeCompare(b.date)))}`;
@@ -245,7 +247,7 @@ function rangeOf(r){const d=new Date();const y=d.getFullYear(),m=d.getMonth();
   if(r==='30')return[addDays(TODAY,-29),TODAY,'Last 30 days'];
   if(r==='week')return[addDays(TODAY,-((dow(TODAY)+6)%7)),TODAY,'This week'];
   return[y+'-01-01',TODAY,'This year']}
-VIEW.reports=()=>{
+VIEW.reports=()=>{fixPays();
   if(!can('reports'))return'<h1>Reports</h1><div class="note">Your role cannot see reports.</div>';
   const[from,to,label]=rangeOf(UI.rrange),inR=d=>d>=from&&d<=to;
   const aps=D.appts.filter(a=>inR(a.date)),seen=aps.filter(a=>a.status==='arrived'),ns=aps.filter(a=>a.status==='noshow'),cx=aps.filter(a=>a.status==='cancelled');

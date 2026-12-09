@@ -6,6 +6,8 @@ function nextAction(a,full){
   // people without front desk tasks (usually therapists) get the chart instead of check in / check out / invoice
   if(!full&&!can('desk')&&st!=='cancelled'&&st!=='noshow'){
     if(st==='booked'&&a.date>TODAY)return {l:'Upcoming',b:''};
+    // not checked in yet: no chart button, the patient may still be a no-show or cancel (a draft already started stays reachable)
+    if(st==='booked'&&!ch)return {l:'Reception checks the patient in first',b:'<span class="tag">Not checked in</span>'};
     const vid=VIDEO_ON&&st==='booked'&&a.mode==='virtual'?`<button class="btn" data-act="video" data-a="${a.id}">Start video</button> `:'';
     const cb=can('chart')?`<button class="btn ${ch&&ch.signed?'':'p'}" data-act="chart" data-a="${a.id}">${ch?(ch.signed?'View chart':'Finish chart'):'Start chart'}</button>`:'';
     return {l:ch&&ch.signed?'Chart signed':ch?'Chart not signed yet':st==='booked'?(a.mode==='virtual'?'Start the video when the patient joins':'Reception checks the patient in'):'Chart not written yet',b:vid+cb};

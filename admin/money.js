@@ -135,11 +135,11 @@ async function logoData(){if(UI.logo!==undefined)return UI.logo;try{const b=awai
 var pdfName=i=>(invDue(i)<=0.004?'Receipt':'Invoice')+'-'+i.num+'-'+(pname(PT(i.pid))||'patient').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'-')+'.pdf';
 ACT.pdfDownload=el=>invoicePDF(INV(el.dataset.i),'download');
 ACT.pdfPrint=el=>invoicePDF(INV(el.dataset.i),'print');
-async function invoicePDF(i,how){
+async function invoicePDF(i,how,docIn){
   try{await loadScript('vendor/jspdf.umd.min.js?v=2.5.2')}catch(e){toast(e.message);return false}
-  const{jsPDF}=window.jspdf,doc=new jsPDF({unit:'pt',format:'letter'}),W=612,M=50;
+  const{jsPDF}=window.jspdf,doc=docIn||new jsPDF({unit:'pt',format:'letter'}),W=612,M=50;
   const clean=t=>Array.isArray(t)?t.map(clean):String(t).replace(/[\u00b7\u2022]/g,'-').replace(/[\u2013\u2014]/g,'-').replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"').replace(/\u203a/g,'>').normalize('NFC');
-  const _text=doc.text.bind(doc),_split=doc.splitTextToSize.bind(doc);doc.text=(t,...r)=>_text(clean(t),...r);doc.splitTextToSize=(t,...r)=>_split(clean(t),...r);
+  if(!doc._clean){doc._clean=1;const _text=doc.text.bind(doc),_split=doc.splitTextToSize.bind(doc);doc.text=(t,...r)=>_text(clean(t),...r);doc.splitTextToSize=(t,...r)=>_split(clean(t),...r);}
   const p=PT(i.pid)||{},a=AP(i.aid),s=a?ST(a.stid):null,c=D.clinic,paid=invDue(i)<=0.004;
   const ink=[20,26,34],mute=[91,102,118],blue=[31,71,200];
   let y=M;
@@ -179,7 +179,8 @@ async function invoicePDF(i,how){
   if(i.claim&&i.claim.status==='rejected'){doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...mute);doc.text('Insurance claim was not approved; amount is payable by the patient.',W-M-8,y+10,{align:'right'});doc.setFontSize(10.5);y+=18}
   if(i.note){y+=10;doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...mute);doc.text(doc.splitTextToSize('Note: '+i.note,W-2*M),M,y+12);y+=20}
   doc.setFontSize(9);doc.setTextColor(...mute);doc.setFont('helvetica','normal');
-  doc.text(doc.splitTextToSize('Physiotherapy services by a registered physiotherapist. Keep this '+(paid?'receipt':'invoice')+' for your insurance claim. Thank you for choosing '+(c.name||'Virtual Physio')+'.',W-2*M),M,742);
+  doc.text(doc.splitTextToSize('Services provided by the registered practitioner named above. Keep this '+(paid?'receipt':'invoice')+' for your insurance claim. Thank you for choosing '+(c.name||'Virtual Physio')+'.',W-2*M),M,742);
+  if(docIn)return true;
   if(how==='b64')return doc.output('datauristring').split(',')[1];
   if(how==='print'){const url=doc.output('bloburl');const w=window.open(url,'_blank');if(!w){doc.save(pdfName(i));toast('Pop-up blocked, so the PDF was downloaded instead')}else setTimeout(()=>{try{w.print()}catch(e){}},700)}
   else{doc.save(pdfName(i));toast('PDF saved to your Downloads')}
@@ -277,3 +278,44 @@ VIEW.reports=()=>{
 ACT.rrange=el=>{UI.rrange=el.dataset.v;render()};
 ACT.csv=()=>{const[from,to]=rangeOf(UI.rrange);const rows=[['Date','Time','Patient','Service','Practitioner','Status','Booked via','Invoice','Total']].concat(D.appts.filter(a=>a.date>=from&&a.date<=to).map(a=>{const i=INV(a.inv);return[a.date,a.start,pname(PT(a.pid)),SV(a.sid).name,stName(a.stid),STAGE[apStage(a)][0],a.via,i?i.num:'',i?i.total:'']}));
   copyText(rows.map(r=>r.map(c=>/[",\n]/.test(String(c))?'"'+String(c).replace(/"/g,'""')+'"':c).join(',')).join('\n'))};
+
+/* ---------- receipts for insurance: one PDF with a summary page, then every receipt ---------- */
+ACT.insStmt=el=>{const p=PT(el.dataset.p),yrs=[...new Set(D.invoices.filter(i=>i.pid===p.id&&!i.void).map(i=>i.date.slice(0,4)))].sort().reverse();
+  if(!yrs.length)return toast('No invoices for this patient yet');const y0=yrs[0];
+  drawer('Receipts for insurance',`<p class="sub" style="margin-top:0">One PDF for ${esc(pname(p))}: a summary page listing every visit, then each receipt. Patients send this to their insurer, or the clinic keeps it for direct-billing records.</p>
+   <div class="row"><div><label for="isF">From</label><input type="date" id="isF" value="${y0}-01-01"></div><div><label for="isT">To</label><input type="date" id="isT" value="${y0===TODAY.slice(0,4)?TODAY:y0+'-12-31'}"></div></div>
+   <div class="chips" style="margin-top:8px">${yrs.map(y=>`<button class="chip" data-act="insYear" data-y="${y}">${y}</button>`).join('')}</div>
+   <label class="chk" style="margin-top:12px"><input type="checkbox" id="isP" checked> Paid receipts only (leave out anything still owing)</label>`,
+   `<button class="btn p" data-act="insGo" data-p="${p.id}">Download PDF</button>`)};
+ACT.insYear=el=>{const y=el.dataset.y;$('#isF').value=y+'-01-01';$('#isT').value=y===TODAY.slice(0,4)?TODAY:y+'-12-31'};
+ACT.insGo=async el=>{const p=PT(el.dataset.p),f=$('#isF').value,t=$('#isT').value,paidOnly=$('#isP').checked;
+  const l=D.invoices.filter(i=>i.pid===p.id&&!i.void&&i.date>=f&&i.date<=t&&(!paidOnly||invDue(i)<=0.004)).sort((a,b)=>a.date.localeCompare(b.date));
+  if(!l.length)return toast('No '+(paidOnly?'paid ':'')+'receipts in those dates');
+  el.disabled=true;try{await insPDF(p,l,f,t)}finally{el.disabled=false}};
+async function insPDF(p,l,f,t){
+  try{await loadScript('vendor/jspdf.umd.min.js?v=2.5.2')}catch(e){return toast(e.message)}
+  const{jsPDF}=window.jspdf,doc=new jsPDF({unit:'pt',format:'letter'}),W=612,M=50,ink=[20,26,34],mute=[91,102,118],blue=[31,71,200],c=D.clinic;
+  const clean=x=>Array.isArray(x)?x.map(clean):String(x).replace(/[·•]/g,'-').replace(/[–—]/g,'-').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').normalize('NFC');
+  const _text=doc.text.bind(doc),_split=doc.splitTextToSize.bind(doc);doc.text=(x,...r)=>_text(clean(x),...r);doc.splitTextToSize=(x,...r)=>_split(clean(x),...r);doc._clean=1;
+  const D2=d=>fmtD(d,{year:'numeric',month:'short',day:'numeric'});let y=M;
+  const logo=await logoData();if(logo){const h=40,w=Math.min(130,h*(UI.logoR||1));doc.addImage(logo,'JPEG',M,y,w,h)}
+  doc.setFont('helvetica','bold');doc.setFontSize(17);doc.setTextColor(...blue);doc.text('STATEMENT FOR INSURANCE',W-M,y+16,{align:'right'});
+  doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...mute);doc.text(['Visits '+D2(f)+' to '+D2(t),'Issued '+D2(TODAY)],W-M,y+32,{align:'right'});
+  y+=62;doc.setTextColor(...ink);doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text(c.name||'Virtual Physio',M,y);
+  doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...mute);doc.text([c.address,c.phone,c.email].filter(Boolean),M,y+14);
+  doc.setFontSize(9);doc.text('PATIENT',W/2+10,y);doc.setFontSize(10.5);doc.setTextColor(...ink);doc.text([pname(p),p.dob?'Date of birth: '+p.dob:'',p.address||''].filter(Boolean),W/2+10,y+14);
+  y+=62;const cols=[[M,'DATE'],[M+78,'RECEIPT'],[M+148,'SERVICE / PRACTITIONER'],[W-M-130,'TOTAL'],[W-M-65,'INSURER'],[W-M,'PATIENT PAID']];
+  const head=()=>{doc.setFillColor(244,246,250);doc.rect(M,y,W-2*M,20,'F');doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(...mute);cols.forEach(([x,h],k)=>doc.text(h,k>2?x-(k===5?6:0):x+(k===0?6:0),y+13,k>2?{align:'right'}:{}));y+=20;doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...ink)};
+  head();let tt=0,ti=0,tp=0;
+  l.forEach(i=>{const a=AP(i.aid),s=a?ST(a.stid):null,ins=i.claim&&i.claim.status!=='rejected'?i.claim.amt:0,pd=invPaid(i);tt+=i.total;ti+=ins;tp+=pd;
+    const svc=doc.splitTextToSize(i.items.map(x=>x.desc).join(', '),W-2*M-148-150),who=s?s.name+(s.title?', '+s.title:'')+(s.reg?' (Reg # '+s.reg+')':''):'';
+    const h=Math.max(1,svc.length)*12+(who?12:0)+8;if(y+h>720){doc.addPage();y=M;head()}
+    doc.text(fmtD(i.date,{year:'numeric',month:'short',day:'numeric'}),M+6,y+13);doc.text(i.num,M+78,y+13);doc.text(svc,M+148,y+13);if(who){doc.setTextColor(...mute);doc.setFontSize(8.5);doc.text(doc.splitTextToSize(who,W-2*M-148-150)[0],M+148,y+13+svc.length*12);doc.setTextColor(...ink);doc.setFontSize(9.5)}
+    doc.text(money(i.total),W-M-130,y+13,{align:'right'});doc.text(ins?money(ins):'-',W-M-65,y+13,{align:'right'});doc.text(money(pd),W-M-6,y+13,{align:'right'});
+    y+=h;doc.setDrawColor(227,231,238);doc.line(M,y,W-M,y)});
+  y+=6;doc.setFont('helvetica','bold');doc.text(l.length+' visit'+(l.length>1?'s':''),M+6,y+13);doc.text(money(tt),W-M-130,y+13,{align:'right'});doc.text(ti?money(ti):'-',W-M-65,y+13,{align:'right'});doc.text(money(tp),W-M-6,y+13,{align:'right'});
+  y+=34;doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...mute);
+  doc.text(doc.splitTextToSize('"Insurer" is the amount the clinic billed directly to the insurance plan. "Patient paid" is what the patient paid and can claim from their plan. The individual receipts follow on the next pages.',W-2*M),M,y);
+  for(const i of l){doc.addPage();await invoicePDF(i,'stmt',doc)}
+  doc.save('Insurance-receipts-'+(pname(p)||'patient').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'-')+'-'+f.slice(0,4)+(t.slice(0,4)!==f.slice(0,4)?'-'+t.slice(0,4):'')+'.pdf');
+  audit('Downloaded insurance receipts ('+l.length+')',p.id);save();toast('PDF saved to your Downloads')}

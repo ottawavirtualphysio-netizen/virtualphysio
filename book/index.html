@@ -256,13 +256,18 @@ function account(){const m=me(),c=C.clinic||{};
     ${pts.length>1?`<div class="chips" role="group" aria-label="Family member">${pts.map(p=>`<button class="chip ${p.id===id.pid?'on':''}" data-a="acctPt" data-v="${esc(p.id)}">${esc(p.first)}</button>`).join('')}</div>`:''}
     <button class="btn p big" data-a="home" style="margin:10px 0 6px">Book ${id.returning&&!stale()?'my next visit':'a visit'}</button>
     <h3 class="ah">Upcoming visits</h3>${up.length?up.map(vrow).join(''):'<p class="desc">Nothing booked yet.</p>'}
-    <h3 class="ah">Receipts and invoices</h3>${inv.length?inv.map(i=>`<div class="vrow"><div class="vd"><b>${fmtD(i.date,{month:'short',day:'numeric',year:'numeric'})}</b><span>${esc(i.num)}</span></div><div class="vm"><b>${money(i.total)}</b><small>${i.due>0?`<span class="cx">${money(i.due)} owing</span>`:'Paid in full'}${i.items[0]?' · '+esc(i.items[0].desc):''}</small></div><div class="va"><button class="btn s" data-a="receipt" data-v="${esc(i.id)}">Download PDF</button></div></div>`).join(''):'<p class="desc">No receipts yet. They appear here after each visit.</p>'}
+    <h3 class="ah">Receipts and invoices</h3>${(()=>{const yrs=[...new Set(inv.filter(i=>i.due<=0.004).map(i=>i.date.slice(0,4)))].sort().reverse();return yrs.length?`<div class="note" style="text-align:left;margin:0 0 10px"><b style="color:var(--ink)">Claiming from insurance?</b> Download all your receipts for a year in one PDF.<div class="chips" style="margin-top:8px">${yrs.map(y=>`<button class="btn s" data-a="insAll" data-v="${y}">${y} receipts (PDF)</button>`).join(' ')}</div></div>`:''})()}${inv.length?inv.map(i=>`<div class="vrow"><div class="vd"><b>${fmtD(i.date,{month:'short',day:'numeric',year:'numeric'})}</b><span>${esc(i.num)}</span></div><div class="vm"><b>${money(i.total)}</b><small>${i.due>0?`<span class="cx">${money(i.due)} owing</span>`:'Paid in full'}${i.items[0]?' · '+esc(i.items[0].desc):''}</small></div><div class="va"><button class="btn s" data-a="receipt" data-v="${esc(i.id)}">Download PDF</button></div></div>`).join(''):'<p class="desc">No receipts yet. They appear here after each visit.</p>'}
     <h3 class="ah">Past visits</h3>${past.length?past.map(vrow).join(''):'<p class="desc">No past visits yet.</p>'}`)}
+// insurance picker on the details form: popular Canadian plans, or type another
+const INSURERS=['Sun Life','Manulife','Canada Life','Green Shield Canada','Blue Cross','Desjardins Insurance','iA Financial Group (Industrial Alliance)','Beneva','Equitable Life','Empire Life','RBC Insurance','Claim Secure','Chambers Plan','GroupHEALTH','Johnson Insurance','Veterans Affairs Canada','WSIB (work injury)','Auto insurance (car accident)'];
+document.addEventListener('change',e=>{if(e.target&&e.target.id==='fIs')insPick(true)});
+function insPick(focus){const v=$('#fIs').value;$('#fI').style.display=v==='other'?'':'none';if(v==='other'&&focus)$('#fI').focus();$('#fMrow').style.display=v?'':'none'}
+function insVal(){const e=$('#fIs');if(!e)return'';return e.value==='other'?($('#fI').value||'').trim():e.value}
 /* receipt PDF in the patient's browser, from their own invoice */
 function loadScript(src){return new Promise((ok,no)=>{if(window.jspdf)return ok();const t=document.createElement('script');t.src=src;t.onload=ok;t.onerror=()=>no(new Error('Could not load the PDF maker'));document.head.appendChild(t)})}
-async function receiptPDF(i){const m=me(),p=m.patients.find(x=>x.id===i.pid)||{},c=C.clinic||{};
+async function receiptPDF(i,docIn){const m=me(),p=m.patients.find(x=>x.id===i.pid)||{},c=C.clinic||{};
   await loadScript('/admin/vendor/jspdf.umd.min.js');
-  const{jsPDF}=window.jspdf,doc=new jsPDF({unit:'pt',format:'letter'}),W=612,M=50,ink=[20,26,34],mute=[91,102,118],blue=[31,71,200],paid=i.due<=0.004;
+  const{jsPDF}=window.jspdf,doc=docIn||new jsPDF({unit:'pt',format:'letter'}),W=612,M=50,ink=[20,26,34],mute=[91,102,118],blue=[31,71,200],paid=i.due<=0.004;
   const clean=t=>Array.isArray(t)?t.map(clean):String(t).replace(/[·•]/g,'-').replace(/[–—]/g,'-').replace(/[‘’]/g,"'").replace(/[“”]/g,'"');
   const T=(t,x,y,o)=>doc.text(clean(t),x,y,o);let y=M;
   doc.setFont('helvetica','bold');doc.setFontSize(22);doc.setTextColor(...blue);T(paid?'RECEIPT':'INVOICE',W-M,y+18,{align:'right'});
@@ -281,7 +286,26 @@ async function receiptPDF(i){const m=me(),p=m.patients.find(x=>x.id===i.pid)||{}
   row('Total',money(i.total),true);if(i.claim)row('Billed to insurer','-'+money(i.claim.amt));i.pays.forEach(x=>row((x.amt<0?'Refunded ':'Paid ')+fmtD(x.date,{month:'short',day:'numeric'})+' - '+x.m,(x.amt<0?'+':'-')+money(Math.abs(x.amt))));
   row(paid?'Balance':'Amount owing',money(i.due),true);
   y+=24;doc.setFontSize(9.5);doc.setTextColor(...mute);T(paid?'Thank you. Keep this receipt for your insurance claim.':'Please contact us to pay the amount owing.',M,y);
-  doc.save((paid?'Receipt-':'Invoice-')+i.num+'.pdf')}
+  if(docIn)return;doc.save((paid?'Receipt-':'Invoice-')+i.num+'.pdf')}
+// every paid receipt for one year in one PDF: a summary page, then each receipt
+async function insAllPDF(year,pid){const m=me(),l=m.invoices.filter(i=>i.pid===pid&&i.date.slice(0,4)===year&&i.due<=0.004).sort((a,b)=>a.date.localeCompare(b.date));if(!l.length)throw new Error('No paid receipts for '+year+' yet.');
+  const p=m.patients.find(x=>x.id===pid)||{},c=C.clinic||{};await loadScript('/admin/vendor/jspdf.umd.min.js');
+  const{jsPDF}=window.jspdf,doc=new jsPDF({unit:'pt',format:'letter'}),W=612,M=50,ink=[20,26,34],mute=[91,102,118],blue=[31,71,200];
+  const clean=t=>Array.isArray(t)?t.map(clean):String(t).replace(/[·•]/g,'-').replace(/[–—]/g,'-').replace(/[‘’]/g,"'").replace(/[“”]/g,'"');const T=(t,x,y,o)=>doc.text(clean(t),x,y,o);let y=M;
+  doc.setFont('helvetica','bold');doc.setFontSize(17);doc.setTextColor(...blue);T('RECEIPTS FOR INSURANCE',W-M,y+16,{align:'right'});
+  doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...mute);T(['Year '+year,'Printed '+fmtD(C.now.date,{year:'numeric',month:'short',day:'numeric'})],W-M,y+32,{align:'right'});
+  doc.setTextColor(...ink);doc.setFont('helvetica','bold');doc.setFontSize(14);T(c.name||'Virtual Physio',M,y+16);doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...mute);T([c.address,c.phone].filter(Boolean),M,y+32);
+  y+=80;doc.setFontSize(9);T('PATIENT',M,y);doc.setFontSize(10.5);doc.setTextColor(...ink);T([(p.first||'')+' '+(p.last||''),p.dob?'Date of birth: '+p.dob:''].filter(Boolean),M,y+15);y+=50;
+  const head=()=>{doc.setFillColor(244,246,250);doc.rect(M,y,W-2*M,20,'F');doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(...mute);T('DATE',M+6,y+13);T('RECEIPT',M+82,y+13);T('SERVICE / PRACTITIONER',M+152,y+13);T('PAID BY YOU',W-M-6,y+13,{align:'right'});y+=20;doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...ink)};
+  head();let tot=0;
+  for(const i of l){const paid=i.pays.reduce((t,x)=>t+x.amt,0);tot+=paid;const svc=doc.splitTextToSize(clean(i.items.map(x=>x.desc).join(', ')),W-2*M-260),pr=i.provider?i.provider.name+(i.provider.reg?' (Reg # '+i.provider.reg+')':''):'';
+    const h=svc.length*12+(pr?12:0)+8;if(y+h>720){doc.addPage();y=M;head()}
+    T(fmtD(i.date,{year:'numeric',month:'short',day:'numeric'}),M+6,y+13);T(i.num,M+82,y+13);doc.text(svc,M+152,y+13);if(pr){doc.setFontSize(8.5);doc.setTextColor(...mute);T(pr,M+152,y+13+svc.length*12);doc.setFontSize(9.5);doc.setTextColor(...ink)}
+    T(money(paid),W-M-6,y+13,{align:'right'});y+=h;doc.setDrawColor(227,231,238);doc.line(M,y,W-M,y)}
+  y+=6;doc.setFont('helvetica','bold');T(l.length+' visit'+(l.length>1?'s':''),M+6,y+13);T(money(tot),W-M-6,y+13,{align:'right'});
+  y+=34;doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...mute);doc.text(doc.splitTextToSize(clean('Send this file to your insurance company to claim. Each receipt follows on its own page. Anything the clinic already billed to your insurer directly is shown on that receipt.'),W-2*M),M,y);
+  for(const i of l){doc.addPage();await receiptPDF(i,doc)}
+  doc.save('Receipts-'+year+'-'+String((p.first||'')+'-'+(p.last||'')).replace(/[^A-Za-z0-9]+/g,'-')+'.pdf')}
 /* ---------- booking steps ---------- */
 function step(){return B.done?5:!B.mode?2:!B.time?3:4}
 function waitView(){const v=svc(),all=whoFor(v);
@@ -371,7 +395,9 @@ function flow(){
     h+=`<form id="f" novalidate><input class="hp" name="hp_company" id="hp_company" tabindex="-1" autocomplete="new-password" aria-hidden="true">
     <h2>Your details</h2>${rem.first?`<p class="desc" style="margin:0 0 4px">Filled in from your last booking on this device. <button type="button" class="linkbtn" data-a="forget">Not you? Clear</button></p>`:''}${C.policy.accounts?`<p class="desc" style="margin:0">Been here before? <button type="button" class="linkbtn" data-a="acct">Sign in</button> and skip this step.</p>`:''}<div class="row"><div><label for="fF">First name</label><input id="fF" required autocomplete="given-name" value="${esc(rem.first||'')}"></div><div><label for="fL">Last name</label><input id="fL" required autocomplete="family-name" value="${esc(rem.last||'')}"></div></div>
     <div class="row"><div><label for="fE">Email</label><input id="fE" type="email" required autocomplete="email" value="${esc(rem.email||'')}"></div><div><label for="fP">Mobile phone</label><input id="fP" type="tel" required autocomplete="tel" value="${esc(rem.phone||'')}"></div></div>
-    <div class="row"><div><label for="fD">Date of birth</label><input id="fD" type="date" required max="${C.now.date}" value="${esc(rem.dob||'')}"></div><div><label for="fI">Insurance company (optional)</label><input id="fI" placeholder="e.g. Sun Life"></div></div>
+    <div class="row"><div><label for="fD">Date of birth</label><input id="fD" type="date" required max="${C.now.date}" value="${esc(rem.dob||'')}"></div><div><label for="fIs">Health insurance (optional)</label><select id="fIs"><option value="">No insurance / I'll pay myself</option>${INSURERS.map(x=>`<option ${rem.insurer===x?'selected':''}>${esc(x)}</option>`).join('')}<option value="other" ${rem.insurer&&!INSURERS.includes(rem.insurer)?'selected':''}>Other…</option></select>
+      <input id="fI" placeholder="Name of your insurance company" style="margin-top:8px;${rem.insurer&&!INSURERS.includes(rem.insurer)?'':'display:none'}" value="${esc(rem.insurer&&!INSURERS.includes(rem.insurer)?rem.insurer:'')}" maxlength="80"></div>
+    </div><div class="row" id="fMrow" style="${rem.insurer?'':'display:none'}"><div><label for="fM">Member or certificate number (optional)</label><input id="fM" maxlength="60" autocomplete="off" placeholder="On your insurance card"></div><div><p class="hint" style="margin:30px 0 0">We'll keep it on file so your receipts are ready to claim.</p></div></div>
     ${B.mode==='in-home'?'<label for="fA">Address for your home visit</label><input id="fA" required autocomplete="street-address" placeholder="Street, unit, city, postal code">':''}
     <label class="chk" style="margin-top:14px"><input type="checkbox" id="fS" checked> <span>Text me appointment reminders</span></label>
     ${f?`<h2 style="margin-top:22px">About your visit</h2><p class="desc">If you've seen us before, you can skip these.</p>${f.qs.map(q=>`<label for="q_${esc(q.id)}">${esc(q.q)}</label>${qInput(q)}`).join('')}`:''}
@@ -436,6 +462,7 @@ document.addEventListener('click',e=>{
   if(a==='newIssue'){V.newIssue=!V.newIssue;V.cat=catList()[0]||'';render();return}
   if(a==='forget'){store.set('vp_me',null);typed=null;render();return}
   if(a==='ruleFix'){fwd();B.ruleFix='';V.newIssue=true;swapService(v);render();scrollTo(0,0);return}
+  if(a==='insAll'){el.disabled=true;insAllPDF(v,ident().pid).catch(x=>alertNote(x.message)).finally(()=>{el.disabled=false});return}
   if(a==='receipt'){const i=me()&&me().invoices.find(x=>x.id===v);if(i){el.disabled=true;receiptPDF(i).catch(x=>alertNote(x.message)).finally(()=>{el.disabled=false})}return}
   if(a==='acctAgain2'){const x=me().visits.find(y=>y.aid===v);if(x){const v0=C.services.find(y=>y.id===x.sid)||{},nx=v0.next&&C.services.some(y=>y.id===v0.next)?v0.next:x.sid;V={cat:'',staff:''};A.pid=x.pid;if(C.services.some(y=>y.id===nx)&&fits(C.services.find(y=>y.id===nx))){fwd();pick(nx,C.staff.some(y=>y.id===x.stid)?x.stid:undefined);B.autoWho=true;const sv=svc();if(sv&&sv.modes.includes(x.mode))B.mode=x.mode}else V.cat=catList()[0]||'';render();scrollTo(0,0)}return}
   if(a==='acctChange'){const x=me().visits.find(y=>y.aid===v);if(x){fwd();M={aid:x.aid,t:'',s:S,view:'home',fromAcct:true};C.manage={aid:x.aid,status:x.status,date:x.date,start:x.start,sid:x.sid,stid:x.stid,mode:x.mode,service:x.service,practitioner:x.practitioner,mins:x.mins,past:x.past,canChange:x.canChange,canReschedule:x.canChange&&C.services.some(y=>y.id===x.sid),cancelHrs:+C.policy.cancelHrs||24};V.acct=false;B={};render();scrollTo(0,0)}return}
@@ -505,8 +532,8 @@ document.addEventListener('submit',async e=>{
   if(need.length){err='Please add your '+need.map(x=>x[1]).join(', ')+'.';render();return restore(keep)}
   if(!$('#fC').checked){err='Please tick the consent box to continue.';render();return restore(keep)}
   const answers={};(C.form?C.form.qs:[]).forEach(q=>answers[q.id]=g('q_'+q.id));
-  const body={sid:B.sid,stid:B.stid,mode:B.mode,date:B.date,start:B.time,first:g('fF'),last:g('fL'),email:g('fE'),phone:g('fP'),dob:g('fD'),address:g('fA'),insurer:g('fI'),sms:$('#fS').checked,consent:true,answers,hp_company:g('hp_company'),direct};
-  if($('#fR')&&$('#fR').checked)store.set('vp_me',JSON.stringify({first:g('fF'),last:g('fL'),email:g('fE'),phone:g('fP'),dob:g('fD')}));else if($('#fR'))store.set('vp_me',null);
+  const body={sid:B.sid,stid:B.stid,mode:B.mode,date:B.date,start:B.time,first:g('fF'),last:g('fL'),email:g('fE'),phone:g('fP'),dob:g('fD'),address:g('fA'),insurer:insVal(),member:g('fM'),sms:$('#fS').checked,consent:true,answers,hp_company:g('hp_company'),direct};
+  if($('#fR')&&$('#fR').checked)store.set('vp_me',JSON.stringify({first:g('fF'),last:g('fL'),email:g('fE'),phone:g('fP'),dob:g('fD'),insurer:insVal()}));else if($('#fR'))store.set('vp_me',null);
   busyNow=true;render();restore(keep);
   try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify(body)});const j=await r.json();
     busyNow=false;
@@ -516,7 +543,7 @@ document.addEventListener('submit',async e=>{
 });
 function formVals(){const k={};document.querySelectorAll('#f input,#f select,#f textarea').forEach(x=>{if(x.id&&x.id!=='hp_company')k[x.id]=x.type==='checkbox'?x.checked:x.value});return k}
 function restore(k){for(const id in k){const x=document.getElementById(id);if(!x)continue;if(x.type==='checkbox')x.checked=k[id];else x.value=k[id]}
-  document.querySelectorAll('.scale').forEach(s=>{const v=s.querySelector('input').value;s.querySelectorAll('button').forEach(b=>b.classList.toggle('on',v!==''&&b.dataset.v===v))});const e=$('.err');if(e)e.scrollIntoView({block:'center'})}
+  document.querySelectorAll('.scale').forEach(s=>{const v=s.querySelector('input').value;s.querySelectorAll('button').forEach(b=>b.classList.toggle('on',v!==''&&b.dataset.v===v))});if($('#fIs'))insPick();const e=$('.err');if(e)e.scrollIntoView({block:'center'})}
 async function mChange(body){busyNow=true;err='';render();
   try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify({...body,aid:M.aid,...(M.s?{s:M.s}:{t:M.t})})});const j=await r.json();busyNow=false;
     if(!r.ok||!j.ok){err=j.error||'Something went wrong. Please try again.';if(r.status===409&&body.action==='reschedule'){delete B.time;await fresh()}render();return}

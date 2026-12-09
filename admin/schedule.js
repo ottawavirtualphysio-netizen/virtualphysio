@@ -18,7 +18,7 @@ function nextAction(a){
 
 /* ---------- Today ---------- */
 VIEW.today=()=>{
-  const mine=UI.todayMine&&me().bookable;
+  const own=!can('all'),mine=(UI.todayMine||own)&&me().bookable;
   const list=D.appts.filter(a=>a.date===TODAY&&apLive(a)&&(!mine||a.stid===D.me)).sort((a,b)=>a.start.localeCompare(b.start)||a.stid.localeCompare(b.stid));
   const done=list.filter(a=>a.inv).length,arrived=list.filter(a=>apStage(a)==='arrived').length;
   const canC=can('chart'),unsigned=canC?D.charts.filter(c=>!c.signed&&(D.role!=='practitioner'||c.by===D.me)):[];
@@ -42,7 +42,7 @@ VIEW.today=()=>{
    <div class="kpi ${unread.length?'alert':''}"><b>${unread.length}</b><span>unread messages</span></div>
   </div>
   <div class="grid todaygrid">
-   <div><div class="bar"><h2 style="margin:0" class="grow">Today's patients</h2>${me().bookable?`<div class="seg"><button class="${mine?'':'on'}" data-act="todayMine" data-v="0">Everyone</button><button class="${mine?'on':''}" data-act="todayMine" data-v="1">Mine</button></div>`:''}</div>
+   <div><div class="bar"><h2 style="margin:0" class="grow">Today's patients</h2>${me().bookable&&!own?`<div class="seg"><button class="${mine?'':'on'}" data-act="todayMine" data-v="0">Everyone</button><button class="${mine?'on':''}" data-act="todayMine" data-v="1">Mine</button></div>`:''}</div>
    <div class="list">${todayRows(list,mine,a=>{const p=PT(a.pid),v=SV(a.sid),na=nextAction(a),s=ST(a.stid);
      return`<div class="item" style="box-shadow:inset 4px 0 0 ${esc(s.color)},var(--shadow)"><div class="t">${fmtT(a.start)}</div>${av(pname(p),s.color)}<div class="m"><button class="link" data-act="appt" data-a="${a.id}">${esc(pname(p))}</button> ${stageTag(a)} ${a.mode==='virtual'?'<span class="tag">Video</span>':a.mode==='in-home'?'<span class="tag">Home visit</span>':''} ${isFirstVisit(a)?'<span class="tag t-warn">New patient</span>':''}${p.alert?` <span class="tag t-bad">${esc(p.alert)}</span>`:''}${D.responses.some(r=>r.pid===a.pid&&r.status==='complete')?` <button class="link" style="font-size:13px" data-act="viewForms" data-p="${a.pid}">Intake</button>`:''}<small>${esc(v.name)} · ${esc(s.name)}${a.room?' · '+esc((ROOM(a.room)||{}).name||''):''}${a.mode==='in-home'&&(a.address||p.address)?' · '+esc(a.address||p.address):''}</small></div><div>${na.b}</div></div>`})||`<div class="empty card"><b style="display:block;color:var(--ink);font-size:17px;margin-bottom:4px">No appointments today</b>Enjoy the breathing room, or book someone in.<div style="margin-top:12px"><button class="btn p" data-act="book" data-s="${(D.staff.find(s=>s.bookable)||{}).id||''}" data-d="${TODAY}" data-t="">New appointment</button></div></div>`}</div></div>
    <div>

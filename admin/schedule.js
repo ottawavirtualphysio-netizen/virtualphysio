@@ -4,7 +4,7 @@ UI.sched={date:TODAY,view:'day',staff:'all',wstaff:'s1'};
 function nextAction(a,full){
   const st=apStage(a),v=SV(a.sid),ch=chartOf(a.id);
   // people without front desk tasks (usually therapists) get the chart instead of check in / check out / invoice
-  if(!full&&!can('desk')&&st!=='cancelled'&&st!=='noshow'){
+  if(!can('desk')&&st!=='cancelled'&&st!=='noshow'){
     if(st==='booked'&&a.date>TODAY)return {l:'Upcoming',b:''};
     // not checked in yet: no chart button, the patient may still be a no-show or cancel (a draft already started stays reachable)
     if(st==='booked'&&!ch)return {l:'Reception checks the patient in first',b:'<span class="tag">Not checked in</span>'};
@@ -202,8 +202,8 @@ function openAppt(id){
    </div>
    <label for="apNotes">Appointment notes (front desk, not part of the chart)</label><textarea id="apNotes" data-act="apNotes" data-a="${a.id}" placeholder="e.g. Parking validated, bring MRI report">${esc(a.notes)}</textarea>
    <p class="hint">Booked ${a.via==='online'?'online by the patient':'by staff'}${a.grp?' · part of a repeating series':''}${a.cancel?' · Reason: '+esc(a.cancel):''}</p>`,
-   `${live?`<button class="btn" data-act="reschedule" data-a="${a.id}">Change or reschedule</button><button class="btn" data-act="cancelAppt" data-a="${a.id}">Cancel</button>${a.date<=TODAY&&st==='booked'?`<button class="btn d" data-act="noShow" data-a="${a.id}">No-show</button>`:''}`:''}
-    ${st==='arrived'?`<button class="btn" data-act="unarrive" data-a="${a.id}">Undo check-in</button>`:''}
+   `${live?`<button class="btn" data-act="reschedule" data-a="${a.id}">Change or reschedule</button><button class="btn" data-act="cancelAppt" data-a="${a.id}">Cancel</button>${a.date<=TODAY&&st==='booked'&&can('desk')?`<button class="btn d" data-act="noShow" data-a="${a.id}">No-show</button>`:''}`:''}
+    ${st==='arrived'&&can('desk')?`<button class="btn" data-act="unarrive" data-a="${a.id}">Undo check-in</button>`:''}
     <button class="btn" data-act="bookNext" data-a="${a.id}">Book next visit</button><button class="btn" data-act="msgPatient" data-p="${p.id}">Message</button>${VIDEO_ON&&a.mode==='virtual'&&live?`<button class="btn" data-act="copyVideo" data-a="${a.id}">Copy video link</button>`:''}`);
 }
 ACT.apNotes=el=>{AP(el.dataset.a).notes=el.value;save()};

@@ -495,21 +495,21 @@ VIEW.mysched=()=>{const s=me();
   const clash=myClashes(s,M.shifts,s.off||[]),offUp=(s.off||[]).filter(d=>d>=TODAY);
   const cats=[...new Set(D.services.map(v=>v.cat||'Other'))];
   return`<h1>My schedule</h1><p class="sub">Your own hours, time off and treatments. Online booking updates right away.</p>
-  <div class="msstack">
-   <div class="card"><h3>Weekly hours</h3>
-    <table class="stack"><thead><tr><th>Day</th><th>Works</th><th>Start</th><th>End</th><th>Break from</th><th>Break to</th></tr></thead><tbody>${DOW.map(d=>{const h=M.shifts[d];return`<tr><td><b>${DAYS[d]}</b></td><td><input type="checkbox" data-act="msOn" data-d="${d}" ${h?'checked':''} aria-label="Works on ${DAYS[d]}"></td>
+  ${clash.length?`<div class="card" style="margin:0 0 16px;border-left:4px solid var(--coral)"><h3>${clash.length} booked visit${clash.length>1?'s':''} outside your hours or on time off</h3><p class="sub" style="margin-top:0">These patients are still booked. Reception has a task to move them, or open one to change it.</p>
+    ${clash.slice(0,12).map(a=>`<p style="margin:4px 0"><button class="link" data-act="appt" data-a="${a.id}">${fmtD(a.date,{weekday:'short',month:'short',day:'numeric'})} ${fmtT(a.start)}: ${esc(pname(PT(a.pid)))}</button> · ${esc(SV(a.sid).name)}</p>`).join('')}</div>`:''}
+
+  <div class="card accwrap">
+  ${sec('ms_hours','Weekly hours',hoursSummary(s.shifts)+(dirtyH?' · <b style="color:var(--coral)">not saved</b>':''),`<table class="stack"><thead><tr><th>Day</th><th>Works</th><th>Start</th><th>End</th><th>Break from</th><th>Break to</th></tr></thead><tbody>${DOW.map(d=>{const h=M.shifts[d];return`<tr><td><b>${DAYS[d]}</b></td><td><input type="checkbox" data-act="msOn" data-d="${d}" ${h?'checked':''} aria-label="Works on ${DAYS[d]}"></td>
      ${h?['s','e','bs','be'].map(k=>`<td><select data-act="msSet" data-d="${d}" data-k="${k}" aria-label="${DAYS[d]} ${k}">${k[0]==='b'?'<option value="">None</option>':''}${timeOptions(h[k],'06:00','22:00')}</select></td>`).join(''):'<td colspan="4" class="sub">Off</td>'}</tr>`}).join('')}</tbody></table>
-    <div class="bar"><button class="btn p" data-act="msSaveHours" ${dirtyH?'':'disabled'}>Save hours</button>${dirtyH?'<button class="btn" data-act="msUndo">Undo changes</button><span class="sub">Not saved yet</span>':''}</div></div>
-   <div class="card"><h3>Time off</h3><p class="sub" style="margin-top:0">Patients can't book you on these days.</p>
+    <div class="bar"><button class="btn p" data-act="msSaveHours" ${dirtyH?'':'disabled'}>Save hours</button>${dirtyH?'<button class="btn" data-act="msUndo">Undo changes</button><span class="sub">Not saved yet</span>':''}</div>`)}
+  ${sec('ms_off','Time off',offSummary(s.off),`<p class="sub" style="margin-top:0">Patients can't book you on these days.</p>
     <div class="row"><div><label for="msFrom">From</label><input type="date" id="msFrom" min="${TODAY}"></div><div><label for="msTo">To (optional)</label><input type="date" id="msTo" min="${TODAY}"></div></div>
     <div class="bar"><button class="btn p" data-act="msAddOff">Add time off</button></div>
-    <div class="chips">${offUp.map(d=>`<span class="chip">${fmtD(d,{weekday:'short',month:'short',day:'numeric'})} <button class="link" data-act="msDelOff" data-d="${d}" aria-label="Remove ${fmtD(d)}">✕</button></span>`).join('')||'<span class="sub">No time off booked.</span>'}</div></div>
-  </div>
-  ${clash.length?`<div class="card" style="margin-top:16px;border-left:4px solid var(--coral)"><h3>${clash.length} booked visit${clash.length>1?'s':''} outside your hours or on time off</h3><p class="sub" style="margin-top:0">These patients are still booked. Reception has a task to move them, or open one to change it.</p>
-    ${clash.slice(0,12).map(a=>`<p style="margin:4px 0"><button class="link" data-act="appt" data-a="${a.id}">${fmtD(a.date,{weekday:'short',month:'short',day:'numeric'})} ${fmtT(a.start)}: ${esc(pname(PT(a.pid)))}</button> · ${esc(SV(a.sid).name)}</p>`).join('')}</div>`:''}
-  <div class="card" style="margin-top:16px"><h3>Treatments I offer</h3><p class="sub" style="margin-top:0">Patients can book you only for what's ticked.</p>
+    <div class="chips">${offUp.map(d=>`<span class="chip">${fmtD(d,{weekday:'short',month:'short',day:'numeric'})} <button class="link" data-act="msDelOff" data-d="${d}" aria-label="Remove ${fmtD(d)}">✕</button></span>`).join('')||'<span class="sub">No time off booked.</span>'}</div>`)}
+  ${sec('ms_svc','Treatments I offer',mineSvc.length+' treatment'+(mineSvc.length===1?'':'s')+(dirtyS?' · <b style="color:var(--coral)">not saved</b>':''),`<p class="sub" style="margin-top:0">Patients can book you only for what's ticked.</p>
    ${cats.map(c=>`<p class="hint" style="margin:12px 0 4px;font-weight:700;text-transform:uppercase;letter-spacing:.4px">${esc(c)}</p><div class="msgrid">${D.services.filter(v=>(v.cat||'Other')===c).map(v=>`<label class="chk"><input type="checkbox" data-act="msSvc" data-v="${v.id}" ${M.svc.includes(v.id)?'checked':''}> <span>${esc(v.name)} <small class="sub">${v.mins} min</small></span></label>`).join('')}</div>`).join('')}
-   <div class="bar" style="margin-top:12px"><button class="btn p" data-act="msSaveSvc" ${dirtyS?'':'disabled'}>Save treatments</button>${dirtyS?'<span class="sub">Not saved yet</span>':''}</div></div>`};
+   <div class="bar" style="margin-top:12px"><button class="btn p" data-act="msSaveSvc" ${dirtyS?'':'disabled'}>Save treatments</button>${dirtyS?'<span class="sub">Not saved yet</span>':''}</div>`)}
+  </div>`};
 ACT.msOn=el=>{const d=el.dataset.d;if(el.checked)UI.ms.shifts[d]={s:'09:00',e:'17:00',bs:'',be:''};else delete UI.ms.shifts[d];render()};
 ACT.msSet=el=>{const h=UI.ms.shifts[el.dataset.d],k=el.dataset.k;h[k]=el.value;if(k==='bs'&&!el.value)h.be='';if(k==='bs'&&el.value&&!h.be)h.be=toT(toMin(el.value)+30);
   if(toMin(h.e)<=toMin(h.s)){toast('End must be after start');h.e=toT(toMin(h.s)+60)}if(h.bs&&h.be&&toMin(h.be)<=toMin(h.bs))h.be=toT(toMin(h.bs)+30);render()};

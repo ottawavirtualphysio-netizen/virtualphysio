@@ -155,6 +155,10 @@ pre{white-space:pre-wrap;background:var(--soft);padding:14px;border-radius:10px;
 .steps span.done{border-color:var(--ok);color:var(--ok)}
 /* chart editor */
 .tablewrap{overflow-x:auto}.permtable td:not(:first-child),.permtable th:not(:first-child){text-align:center}.permtable .permbox{width:20px;height:20px;accent-color:var(--blue,#1f47c8);cursor:pointer}.permtable tr.fixed td{color:var(--muted,#5b6b85)}.permsel{width:auto;min-width:96px;padding:6px 8px}.permsel.set{border-color:var(--blue,#1f47c8);font-weight:600}
+.svtable td{vertical-align:middle}.svrow{cursor:pointer}.svrow:hover td{background:var(--soft)}.svcat td{background:var(--soft);font-weight:800;font-size:12.5px;letter-spacing:.4px;text-transform:uppercase;color:var(--mute);padding-top:14px!important}.svtable .tag{white-space:nowrap}.svmore summary{cursor:pointer;list-style:none}.svmore summary::-webkit-details-marker{display:none}.svmore summary::before{content:'▸ ';color:var(--mute)}.svmore[open] summary::before{content:'▾ '}
+.acc{border-top:1px solid var(--line)}.acc:first-of-type{border-top:0}.acc summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:14px 4px;font-weight:700}.acc summary::-webkit-details-marker{display:none}
+.acc summary::before{content:'';width:8px;height:8px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(-45deg);transition:transform .15s;flex:none}.acc[open] summary::before{transform:rotate(45deg)}
+.acct{font-size:16px}.accs{margin-left:auto;color:var(--mute);font-weight:500;font-size:14px;text-align:right}.accb{padding:0 4px 16px}.acc summary:hover .acct{color:var(--blue)}.card>.acc:first-child,.accwrap .acc:first-child{border-top:0}
 .msstack{display:grid;gap:16px}.msstack table select{min-width:112px}
 .msgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:2px 16px}.msgrid .chk{margin:4px 0}
 .ptstrip{display:flex;gap:12px;align-items:flex-start;background:var(--soft);border-radius:12px;padding:12px 14px;margin:0 0 10px}.ptstrip .sub{margin:2px 0 0;font-size:14px}.ptstrip .btn{flex:none}.ptstrip .chips{display:flex;flex-direction:row;flex-wrap:wrap;gap:6px}.ptstrip .tag{background:light-dark(#fff,#232b37)}
@@ -375,15 +379,15 @@ input.swatch{height:40px;padding:3px;width:64px;cursor:pointer}
 <div class="scrim" id="scrim" data-act="closeDrawer"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true"></aside>
 <div class="toast" id="toast" role="status"></div>
-<script src="vendor/supabase.js?v=20261209q"></script>
-<script src="core.js?v=20261209q"></script>
-<script src="schedule.js?v=20261209q"></script>
-<script src="clinical.js?v=20261209q"></script>
-<script src="money.js?v=20261209q"></script>
-<script src="comms.js?v=20261209q"></script>
-<script src="setup.js?v=20261209q"></script>
-<script src="portal.js?v=20261209q"></script>
-<script src="sync.js?v=20261209q"></script>
-<script src="app.js?v=20261209q"></script>
+<script src="vendor/supabase.js?v=20261209s"></script>
+<script src="core.js?v=20261209s"></script>
+<script src="schedule.js?v=20261209s"></script>
+<script src="clinical.js?v=20261209s"></script>
+<script src="money.js?v=20261209s"></script>
+<script src="comms.js?v=20261209s"></script>
+<script src="setup.js?v=20261209s"></script>
+<script src="portal.js?v=20261209s"></script>
+<script src="sync.js?v=20261209s"></script>
+<script src="app.js?v=20261209s"></script>
 </body>
 </html>

@@ -55,6 +55,10 @@ var rolePerm=(role,k)=>role==='admin'?true:(D.perms&&D.perms[role]&&typeof D.per
 var staffPerm=(s,k)=>s&&s.access==='admin'?true:(s&&s.perm&&typeof s.perm[k]==='boolean')?s.perm[k]:rolePerm(s?s.access:'',k);
 var can=what=>{if(D.role==='admin')return true;if(what==='setup'||what==='audit')return false;const s=ST(D.me);return s&&s.perm&&typeof s.perm[what]==='boolean'?s.perm[what]:rolePerm(D.role,what)};
 // therapists whose columns this person can see and book into
+// fold-out section: closed until clicked; remembers which ones are open while you edit
+var sec=(k,title,summary,body)=>{const o=UI.open||(UI.open={});return`<details class="acc"${o[k]?' open':''}><summary data-act="accT" data-k="${k}"><span class="acct">${title}</span><span class="accs">${summary||''}</span></summary><div class="accb">${o[k]?body:''}</div></details>`};
+var hoursSummary=sh=>{const d=[1,2,3,4,5,6,0].filter(x=>sh&&sh[x]);if(!d.length)return'Not working any days';const f=sh[d[0]],same=d.every(x=>sh[x].s===f.s&&sh[x].e===f.e);return`${d.length} day${d.length>1?'s':''} a week${same?` · ${fmtT(f.s)}–${fmtT(f.e)}`:''}`};
+var offSummary=off=>{const n=(off||[]).filter(d=>d>=TODAY).length;return n?`${n} day${n>1?'s':''} coming up`:'None booked'};
 var bookStaff=()=>D.staff.filter(s=>s.bookable&&(can('all')||s.id===D.me));
 var MODE={virtual:'Video','in-home':'In home','in-person':'In clinic'};var modeLabel=m=>MODE[m]||m;
 async function nextInvNum(){return window.SYNC?await SYNC.nextInv():'INV-'+Date.now()}
@@ -152,3 +156,4 @@ function stOptions(sel,onlyBookable){return D.staff.filter(s=>!onlyBookable||(s.
 function svOptions(sel,stid){return D.services.filter(v=>!stid||v.staff.includes(stid)).map(v=>`<option value="${v.id}" ${v.id===sel?'selected':''}>${esc(v.name)} · ${v.mins} min · ${money(v.price)}</option>`).join('')}
 function timeOptions(sel,from,to){let o='';for(let m=toMin(from||'07:00');m<=toMin(to||'21:00');m+=15)o+=`<option value="${toT(m)}" ${toT(m)===sel?'selected':''}>${fmtT(toT(m))}</option>`;return o}
 function copyText(txt){try{navigator.clipboard.writeText(txt).then(()=>toast('Copied'),()=>toast('Copy blocked: select the text and copy it'))}catch(e){toast('Copy blocked: select the text and copy it')}}
+ACT.accT=(el,e)=>{e&&e.preventDefault();const o=UI.open||(UI.open={});o[el.dataset.k]=!o[el.dataset.k];render()};

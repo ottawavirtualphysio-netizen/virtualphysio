@@ -195,7 +195,7 @@ function openAppt(id){
    <div class="grid g2" style="margin-top:12px">
     <div><h3>Patient</h3><p style="margin:0">${esc(p.phone)}<br>${esc(p.email)}<br>${isFirstVisit(a)?'<span class="tag t-warn">First visit</span>':''} ${p.card?'<span class="tag">'+esc(p.card)+' on file</span>':''}</p>
      <p><button class="link" data-act="patient" data-p="${p.id}">Open patient file</button></p></div>
-    <div><h3>Before the visit</h3><p style="margin:0">Intake form: ${resp?(resp.status==='complete'?'<span class="tag t-ok">Complete</span>':'<span class="tag t-warn">Not done yet</span>'):'<span class="tag t-bad">Not sent</span>'}${D.responses.some(r=>r.pid===a.pid)?` <button class="btn s" data-act="viewForms" data-p="${a.pid}">View forms</button>`:''}<br>
+    <div><h3>Before the visit</h3><p style="margin:0">Intake form: ${resp?(resp.status==='complete'?'<span class="tag t-ok">Complete</span>':'<span class="tag t-warn">Not done yet</span>'):'<span class="tag t-bad">Not sent</span>'}${can('intake')&&D.responses.some(r=>r.pid===a.pid)?` <button class="btn s" data-act="viewForms" data-p="${a.pid}">View forms</button>`:''}<br>
      Insurance: ${pol.length?pol.map(x=>esc(x.insurer)+(x.direct?' (direct bill)':'')).join(', '):'None on file'}<br>
      ${pk.length?'Package credits: '+pk.map(x=>esc(PKG(x.kid).name)+' ('+x.left+' left)').join(', '):''}</p>
      ${resp&&resp.status!=='complete'?`<button class="btn s" data-act="resendIntake" data-p="${p.id}">Resend intake form</button>`:''}</div>
@@ -211,7 +211,7 @@ ACT.arrive=el=>{const a=AP(el.dataset.a);a.status='arrived';a.arrivedAt=nowStamp
 ACT.unarrive=el=>{const a=AP(el.dataset.a);a.status='booked';save();refresh()};
 // intake status on Today: done (open it), not filled (resend), or never sent for a new patient (send)
 function intakeTag(a){const rs=D.responses.filter(r=>r.pid===a.pid&&(r.fid==='f1'||!r.fid));
-  if(rs.some(r=>r.status==='complete'))return` <button class="tag t-ok" style="border:0;cursor:pointer" data-act="viewForms" data-p="${a.pid}">Intake ✓</button>`;
+  if(rs.some(r=>r.status==='complete'))return can('intake')?` <button class="tag t-ok" style="border:0;cursor:pointer" data-act="viewForms" data-p="${a.pid}">Intake ✓</button>`:` <span class="tag t-ok">Intake ✓</span>`;
   if(a.status==='cancelled'||a.status==='noshow'||a.inv)return'';
   const open=rs.find(r=>r.status!=='complete');
   if(open)return` <span class="tag t-bad">Intake not filled</span> <button class="link" style="font-size:13px" data-act="intakeNudge" data-p="${a.pid}" data-a="${a.id}">Resend</button>`;

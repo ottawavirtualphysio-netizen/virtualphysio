@@ -133,7 +133,7 @@ ACT.ptPay=()=>toast('In the live version this opens a secure card payment page')
 ACT.ptReceipt=el=>{const i=INV(el.dataset.i);drawer('Receipt',`<pre>${esc(receiptText(i))}</pre>`,`<button class="btn p" data-act="copyReceipt" data-i="${i.id}">Copy</button>`)};
 ACT.ptSend=()=>{const t=$('#ptMsg').value.trim();if(!t)return;D.messages.push({id:uid(),pid:UI.portalPid,from:'patient',text:t,at:nowStamp(),read:false});save();render();toast('Sent. The clinic will reply here.')};
 ACT.ptSave=()=>{const p=PT(UI.portalPid);Object.assign(p,{email:$('#ppE').value.trim(),phone:$('#ppP').value.trim(),address:$('#ppA').value,emerg:$('#ppM').value,remind:{email:$('#ppRE').checked,sms:$('#ppRS').checked}});D.audit.unshift({at:nowStamp(),who:'Patient (portal)',what:'Updated own details',pid:p.id});save();toast('Details saved')};
-ACT.ptForm=el=>{const r=D.responses.find(x=>x.id===el.dataset.r),f=D.forms.find(x=>x.id===r.fid);r.a={};f.qs.forEach(q=>r.a[q.id]=$('#q_'+q.id).value);r.status='complete';r.done=TODAY;save();render();toast('Thank you, your form is submitted')};
+ACT.ptForm=el=>{const r=D.responses.find(x=>x.id===el.dataset.r),f=D.forms.find(x=>x.id===r.fid);const ans={};f.qs.forEach(q=>ans[q.id]=$('#q_'+q.id).value);saveAnswers(r,ans);r.status='complete';r.done=TODAY;save();render();toast('Thank you, your form is submitted')};
 
 /* ---------- self check-in ---------- */
 VIEW.checkin=()=>{

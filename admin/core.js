@@ -38,7 +38,7 @@ var icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 /* ---------- clinic data (loaded from the database after sign-in) ---------- */
 function emptyD(){return{v:3,role:'',me:'',clinic:{schedColor:'service',name:'Virtual Physio',tagline:'',phone:'',email:'',address:'',color:'#1f47c8',policy:{cancelHrs:24,lateFee:0,noShowFee:0,leadHrs:12,maxDays:60,slotStep:15,buffer:15,cardRequired:false,showPrices:false,selfManage:false,accounts:false,reassessMonths:6,newPatientsOnline:true,text:''}},
   notif:{confirm:{on:true,email:true,sms:false},reminder:{on:true,emailHrs:24,smsHrs:2},intake:{on:true},rebook:{on:false,weeks:4},payment:{on:false,days:7},review:{on:false,link:''},waitlist:{on:true},tpl:{confirm:'',reminder:'',sms:'',intake:'',rebook:'',payment:'',review:'',waitlist:''}},
-  phrases:[],perms:{},staff:[],rooms:[],services:[],templates:[],forms:[],packages:[],products:[],patients:[],policies:[],appts:[],charts:[],invoices:[],ppk:[],gift:[],waitlist:[],messages:[],tasks:[],outbox:[],responses:[],reviews:[],blocks:[],presets:[],audit:[]}}
+  phrases:[],perms:{},staff:[],rooms:[],services:[],templates:[],forms:[],packages:[],products:[],patients:[],policies:[],appts:[],charts:[],invoices:[],ppk:[],gift:[],waitlist:[],messages:[],answers:[],tasks:[],outbox:[],responses:[],reviews:[],blocks:[],presets:[],audit:[]}}
 var D=emptyD();
 function save(){if(window.SYNC)SYNC.queue()}
 var ST=id=>D.staff.find(x=>x.id===id), SV=id=>D.services.find(x=>x.id===id)||(id?{id,name:'Removed service',cat:'',mins:30,price:0,staff:[],modes:['in-home'],online:false,room:false,tpl:'t2',desc:''}:undefined), PT=id=>D.patients.find(x=>x.id===id),
@@ -53,8 +53,8 @@ var me=()=>ST(D.me)||D.staff[0]||{id:'',name:'Staff',bookable:false,color:'#5b66
 var VIDEO_ON=false;
 // popular Canadian health plans (same list as the online booking page)
 var INSURERS=['Sun Life','Manulife','Canada Life','Green Shield Canada','Blue Cross','Desjardins Insurance','iA Financial Group (Industrial Alliance)','Beneva','Equitable Life','Empire Life','RBC Insurance','Claim Secure','Chambers Plan','GroupHEALTH','Johnson Insurance','Veterans Affairs Canada','WSIB (work injury)','Auto insurance (car accident)'];
-var PERM_KEYS=[['all','See the whole clinic','Everyone\'s schedule and all patients. Off: only their own appointments, their own patients and those patients\' notes.'],['chart','Read and write chart notes',''],['desk','Front desk tasks on Today','Check in, check out and invoice buttons. Off: they get the chart button instead.'],['selfedit','Change their own hours, time off and treatments','On the My schedule page. Only their own; admins can change anyone in Setup.'],['billing','Billing, invoices, claims',''],['reports','Reports','']];
-var PERM_DEF={practitioner:{all:true,chart:true,desk:false,selfedit:true,billing:true,reports:true},frontdesk:{all:true,chart:false,desk:true,selfedit:false,billing:true,reports:false},billing:{all:true,chart:false,desk:true,selfedit:false,billing:true,reports:true}};
+var PERM_KEYS=[['all','See the whole clinic','Everyone\'s schedule and all patients. Off: only their own appointments, their own patients and those patients\' notes.'],['chart','Read and write chart notes',''],['intake','Read intake form answers','Health details patients give before a visit. Off: they still see whether the form is done and can send or resend it.'],['desk','Front desk tasks on Today','Check in, check out and invoice buttons. Off: they get the chart button instead.'],['selfedit','Change their own hours, time off and treatments','On the My schedule page. Only their own; admins can change anyone in Setup.'],['billing','Billing, invoices, claims',''],['reports','Reports','']];
+var PERM_DEF={practitioner:{all:true,chart:true,intake:true,desk:false,selfedit:true,billing:true,reports:true},frontdesk:{all:true,chart:false,intake:false,desk:true,selfedit:false,billing:true,reports:false},billing:{all:true,chart:false,intake:false,desk:true,selfedit:false,billing:true,reports:true}};
 var rolePerm=(role,k)=>role==='admin'?true:(D.perms&&D.perms[role]&&typeof D.perms[role][k]==='boolean')?D.perms[role][k]:!!(PERM_DEF[role]||{})[k];
 var staffPerm=(s,k)=>s&&s.access==='admin'?true:(s&&s.perm&&typeof s.perm[k]==='boolean')?s.perm[k]:rolePerm(s?s.access:'',k);
 var can=what=>{if(D.role==='admin')return true;if(what==='setup'||what==='audit')return false;const s=ST(D.me);return s&&s.perm&&typeof s.perm[what]==='boolean'?s.perm[what]:rolePerm(D.role,what)};
@@ -113,6 +113,9 @@ var apLive=a=>a.status!=='cancelled';
 function apStage(a){if(a.status==='cancelled')return'cancelled';if(a.status==='noshow')return'noshow';if(a.inv)return'done';if(a.status==='arrived')return'arrived';return'booked'}
 var STAGE={booked:['Booked','t-blue'],arrived:['Arrived','t-warn'],done:['Checked out','t-ok'],noshow:['No-show','t-bad'],cancelled:['Cancelled','t-bad']};
 var stageTag=a=>{const[l,c]=STAGE[apStage(a)];return`<span class="tag ${c}">${l}</span>`};
+// intake answers are kept apart from the form status so only people allowed to read them get them
+var ansOf=r=>((D.answers||[]).find(x=>x.id===r.id)||{}).a||r.a||{};
+function saveAnswers(r,a){D.answers=D.answers||[];const x=D.answers.find(y=>y.id===r.id);if(x){x.a=a;x.at=TODAY}else D.answers.push({id:r.id,rid:r.id,pid:r.pid,fid:r.fid,a,at:TODAY});delete r.a}
 var chartOf=aid=>D.charts.find(c=>c.aid===aid);
 // a visit that happened (checked in or checked out) and has no chart note yet
 var nowHM=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};

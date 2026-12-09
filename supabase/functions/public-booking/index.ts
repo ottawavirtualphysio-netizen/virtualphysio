@@ -374,15 +374,19 @@ Deno.serve(async (req) => {
     const answers: Any = {};
     if (f1 && b.answers && typeof b.answers === 'object') for (const q of f1.qs) answers[q.id] = clip(b.answers[q.id], 2000);
     const answered = Object.values(answers).some((x) => x);
-    if (answered) { const r = { id: 'w' + uid(), pid: p.id, fid: 'f1', status: 'complete', sent: n.date, done: n.date, a: answers }; rows.push({ coll: 'responses', id: r.id, data: r }); }
-    else if (isNew) { const r = { id: 'w' + uid(), pid: p.id, fid: 'f1', status: 'sent', sent: n.date, done: '', a: {} }; rows.push({ coll: 'responses', id: r.id, data: r }); }
+    if (answered) {
+      // status (seen by the front desk) and answers (seen only with the intake permission) are stored apart
+      const r = { id: 'w' + uid(), pid: p.id, fid: 'f1', status: 'complete', sent: n.date, done: n.date };
+      rows.push({ coll: 'responses', id: r.id, data: r }, { coll: 'answers', id: r.id, data: { id: r.id, rid: r.id, pid: p.id, fid: 'f1', a: answers, at: n.date } });
+    }
+    else if (isNew) { const r = { id: 'w' + uid(), pid: p.id, fid: 'f1', status: 'sent', sent: n.date, done: '' }; rows.push({ coll: 'responses', id: r.id, data: r }); }
     else if (f1) {
       const { data: rs } = await db.from('records').select('data').eq('coll', 'responses').eq('data->>pid', p.id);
       const mine = (rs || []).map((r) => r.data as Any).filter((r) => r.fid === 'f1');
-      if (!mine.some((r) => r.status === 'complete' || r.status === 'sent')) { const r = { id: 'w' + uid(), pid: p.id, fid: 'f1', status: 'sent', sent: n.date, done: '', a: {} }; rows.push({ coll: 'responses', id: r.id, data: r }); }
+      if (!mine.some((r) => r.status === 'complete' || r.status === 'sent')) { const r = { id: 'w' + uid(), pid: p.id, fid: 'f1', status: 'sent', sent: n.date, done: '' }; rows.push({ coll: 'responses', id: r.id, data: r }); }
     }
     const needling = cfg.forms.find((f: Any) => f.when === 'service:' + v.id);
-    if (needling) { const r = { id: 'w' + uid(), pid: p.id, fid: needling.id, status: 'sent', sent: n.date, done: '', a: {} }; rows.push({ coll: 'responses', id: r.id, data: r }); }
+    if (needling) { const r = { id: 'w' + uid(), pid: p.id, fid: needling.id, status: 'sent', sent: n.date, done: '' }; rows.push({ coll: 'responses', id: r.id, data: r }); }
     const insurer = clip(b.insurer, 80);
     if (insurer) {
       const { data: cur } = isNew ? { data: [] } : await db.from('records').select('data').eq('coll', 'policies').eq('data->>pid', p.id);

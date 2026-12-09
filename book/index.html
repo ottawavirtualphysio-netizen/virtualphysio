@@ -184,6 +184,9 @@ function ident(){const m=me();if(m&&m.patients.length){const p=m.patients.find(x
     return{kind:'me',pid:p.id,first:p.first,name:p.first+' '+p.last,address:p.address,returning:vis.length>0,last:vis.filter(v=>v.status==='arrived').map(v=>v.date).sort().pop()||'',lastAny:vis.map(v=>v.date).sort().pop()||''}}
   const g=C&&C.again;if(g&&!g.invalid&&AG)return{kind:'again',first:g.first,name:g.first,returning:g.returning,last:g.lastAttended||'',lastAny:''};return null}
 /* which treatments fit this patient: new patients get assessments, returning patients get follow-ups (unless it's been too long) */
+// intake on a signed-in booking: 'missing' (none on file for this person) or 'new' (booking a new assessment)
+function intakeNeed(){const id=ident();if(!id||!C.form||B.manage)return'';const m=me(),pid=($('#fWho')&&$('#fWho').value)||id.pid;
+  const has=m?!!(m.patients.find(x=>x.id===pid)||{}).intake:!!(C.again&&C.again.intake);if(!has)return'missing';return(svc()||{}).who==='new'?'new':''}
 function fits(v){const id=ident();if(!id||B.manage)return true;const w=v.who||'any';if(w==='any')return true;
   const n=+(C.policy.reassessMonths??6),stale=id.returning&&n>0&&id.last&&id.last<addDays(C.now.date,-Math.round(n*30.4))&&!(id.lastAny>id.last);
   if(w==='returning')return id.returning&&!stale;return !id.returning||stale||V.newIssue}
@@ -260,7 +263,7 @@ function account(){const m=me(),c=C.clinic||{};
     <h3 class="ah">Past visits</h3>${past.length?past.map(vrow).join(''):'<p class="desc">No past visits yet.</p>'}`)}
 // insurance picker on the details form: popular Canadian plans, or type another
 const INSURERS=['Sun Life','Manulife','Canada Life','Green Shield Canada','Blue Cross','Desjardins Insurance','iA Financial Group (Industrial Alliance)','Beneva','Equitable Life','Empire Life','RBC Insurance','Claim Secure','Chambers Plan','GroupHEALTH','Johnson Insurance','Veterans Affairs Canada','WSIB (work injury)','Auto insurance (car accident)'];
-document.addEventListener('change',e=>{if(e.target&&e.target.id==='fIs')insPick(true)});
+document.addEventListener('change',e=>{if(e.target&&e.target.id==='fIs')insPick(true);if(e.target&&e.target.id==='fWho'){A.pid=e.target.value;const k={};document.querySelectorAll('#f input,#f select,#f textarea').forEach(x=>k[x.id]=x.type==='checkbox'?x.checked:x.value);render();restore(k)}});
 function insPick(focus){const v=$('#fIs').value;$('#fI').style.display=v==='other'?'':'none';if(v==='other'&&focus)$('#fI').focus();$('#fMrow').style.display=v?'':'none'}
 function insVal(){const e=$('#fIs');if(!e)return'';return e.value==='other'?($('#fI').value||'').trim():e.value}
 /* receipt PDF in the patient's browser, from their own invoice */
@@ -387,7 +390,9 @@ function flow(){
     h+=`<form id="f" novalidate><input class="hp" name="hp_company" id="hp_company" tabindex="-1" autocomplete="new-password" aria-hidden="true">
     <h2>Confirm your booking</h2>${m&&m.patients.length>1?`<label for="fWho">Who is this visit for?</label><select id="fWho">${m.patients.map(p=>`<option value="${esc(p.id)}" ${p.id===id.pid?'selected':''}>${esc(p.first+' '+p.last)}</option>`).join('')}</select>`:`<p class="desc" style="margin:0">Booking for <b style="color:var(--ink)">${esc(id.name)}</b>. We already have your details.</p>`}
     ${B.mode==='in-home'?`<label for="fA">Address for your home visit</label><input id="fA" autocomplete="street-address" value="${esc(id.address||'')}" placeholder="Street, unit, city, postal code">`:''}
-    <label for="fN">Anything we should know? (optional)</label><input id="fN" maxlength="500" placeholder="e.g. new pain in my shoulder">
+    ${(()=>{const f=C.form,need=intakeNeed();if(!f||!need)return`<label for="fN">Anything we should know? (optional)</label><input id="fN" maxlength="500" placeholder="e.g. new pain in my shoulder">`;
+      return`<h2 style="margin-top:22px">${need==='missing'?'About your visit':'Tell us about this new concern'}</h2><p class="desc">${need==='missing'?'We don\u2019t have your intake form yet. Filling it in now saves time at your visit. If you skip it, we\u2019ll email it to you.':'A few questions so your therapist can prepare. Skip any you like.'}</p>${f.qs.map(q=>`<label for="q_${esc(q.id)}">${esc(q.q)}</label>${qInput(q)}`).join('')}
+       ${need==='missing'?`<label class="chk" style="margin-top:18px"><input type="checkbox" id="fC"> <span>${esc(f.consent||'I consent to assessment and treatment.')}</span></label>`:''}`})()}
     ${C.policy.text?`<div class="note">${esc(C.policy.text)}</div>`:''}
     ${err?`<div class="err" role="alert">${esc(err)}${ruleFixBtn()}</div>`:''}
     <div style="margin-top:18px;max-width:420px"><button class="btn p big" type="submit" ${busyNow?'disabled':''}>${busyNow?'Booking…':'Confirm booking'}</button></div></form>`}
@@ -521,9 +526,12 @@ document.addEventListener('submit',async e=>{
   const g=id=>{const x=$('#'+id);return x?x.value.trim():''};
   const id=ident(),direct=!!(B.who&&B.who!=='any'&&!B.autoWho);
   if(id){const pid=g('fWho')||id.pid;if(B.mode==='in-home'&&g('fA').length<6){err='Please add the address for your home visit.';render();return}
-    const body={sid:B.sid,stid:B.stid,mode:B.mode,date:B.date,start:B.time,address:g('fA'),note:g('fN'),direct,hp_company:g('hp_company'),...(id.kind==='me'?{s:S,pid}:{again:AG})};
+    const keep={};document.querySelectorAll('#f input,#f select,#f textarea').forEach(x=>keep[x.id]=x.type==='checkbox'?x.checked:x.value);
+    const answers={};if(intakeNeed())(C.form?C.form.qs:[]).forEach(q=>answers[q.id]=g('q_'+q.id));
+    const anyAns=Object.values(answers).some(x=>x);if(anyAns&&$('#fC')&&!$('#fC').checked){err='Please tick the consent box, or leave the questions empty and we\u2019ll email the form.';render();return restore(keep)}
+    const body={sid:B.sid,stid:B.stid,mode:B.mode,date:B.date,start:B.time,address:g('fA'),note:g('fN'),answers,consent:!!($('#fC')&&$('#fC').checked),direct,hp_company:g('hp_company'),...(id.kind==='me'?{s:S,pid}:{again:AG})};
     busyNow=true;render();
-    try{const{r,j}=await post(body);busyNow=false;if(!r.ok||!j.ok||!j.booking)return bookFail(j,r);
+    try{const{r,j}=await post(body);busyNow=false;if(!r.ok||!j.ok||!j.booking)return bookFail(j,r,keep);
       AG=null;if(C.again)C.again=null;B={sid:B.sid,done:j.booking};A.pid=pid;render();window.scrollTo({top:0,behavior:'smooth'});if(S)fresh().catch(()=>{})}
     catch(x){busyNow=false;err='We couldn\u2019t reach the booking system. Check your connection and try again.';render()}
     return}

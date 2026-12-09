@@ -74,6 +74,12 @@ async function patientsByEmail(email: string) {
   const { data } = await db.from('records').select('data').eq('coll', 'patients').ilike('data->>email', email);
   return (data || []).map((r) => r.data as Any).filter((p) => String(p.email || '').trim().toLowerCase() === email);
 }
+// has the patient already filled in the new-patient intake form?
+async function intakeDone(ids: string[]) {
+  if (!ids.length) return new Set<string>();
+  const { data } = await db.from('records').select('data').eq('coll', 'responses').in('data->>pid', ids);
+  return new Set((data || []).map((r) => r.data as Any).filter((r) => r.fid === 'f1' && r.status === 'complete').map((r) => String(r.pid)));
+}
 // everything a signed-in patient may see: their own visits and invoices (and those of family members sharing the email)
 async function accountFor(email: string, cfg: Any, n: Any) {
   const pts = await patientsByEmail(email);
@@ -95,7 +101,8 @@ async function accountFor(email: string, cfg: Any, n: Any) {
       pays: (i.pays || []).map((x: Any) => ({ amt: x.amt, date: x.date, m: x.m })), claim: claim ? { amt: claim } : null, due: Math.max(0, Math.round((Number(i.total) - claim - paid) * 100) / 100),
       mode: a ? a.mode : '', provider: s ? { name: s.name, title: s.title || '', reg: s.reg || '' } : null };
   }).sort((x: Any, y: Any) => String(y.date).localeCompare(String(x.date)));
-  return { email, patients: pts.map((p) => ({ id: p.id, first: p.first, last: p.last, dob: p.dob || '', address: p.address || '' })), visits, invoices };
+  const done = await intakeDone(ids);
+  return { email, patients: pts.map((p) => ({ id: p.id, first: p.first, last: p.last, dob: p.dob || '', address: p.address || '', intake: done.has(p.id) })), visits, invoices };
 }
 // returning-patient facts for the booking rules: earlier visits, last attended visit
 async function history(pid: string) {
@@ -228,7 +235,7 @@ Deno.serve(async (req) => {
           const v0 = cfg.services.find((x: Any) => x.id === a.sid) || {}, nx = v0.next && services.find((x: Any) => x.id === v0.next) ? v0.next : (services.some((x: Any) => x.id === a.sid) ? a.sid : '');
           const { data: pr } = await db.from('records').select('data').eq('coll', 'patients').eq('id', a.pid).maybeSingle();
           const h = await history(a.pid);
-          again = { aid: a.id, first: pr?.data?.pref || pr?.data?.first || '', sid: nx, stid: staff.some((x: Any) => x.id === a.stid) ? a.stid : '', mode: a.mode, lastAttended: h.lastAttended, returning: h.any };
+          again = { aid: a.id, first: pr?.data?.pref || pr?.data?.first || '', sid: nx, stid: staff.some((x: Any) => x.id === a.stid) ? a.stid : '', mode: a.mode, lastAttended: h.lastAttended, returning: h.any, intake: (await intakeDone([a.pid])).has(a.pid) };
         }
       }
       return out({
@@ -350,6 +357,11 @@ Deno.serve(async (req) => {
     const answered = Object.values(answers).some((x) => x);
     if (answered) { const r = { id: 'w' + uid(), pid: p.id, fid: 'f1', status: 'complete', sent: n.date, done: n.date, a: answers }; rows.push({ coll: 'responses', id: r.id, data: r }); }
     else if (isNew) { const r = { id: 'w' + uid(), pid: p.id, fid: 'f1', status: 'sent', sent: n.date, done: '', a: {} }; rows.push({ coll: 'responses', id: r.id, data: r }); }
+    else if (f1) {
+      const { data: rs } = await db.from('records').select('data').eq('coll', 'responses').eq('data->>pid', p.id);
+      const mine = (rs || []).map((r) => r.data as Any).filter((r) => r.fid === 'f1');
+      if (!mine.some((r) => r.status === 'complete' || r.status === 'sent')) { const r = { id: 'w' + uid(), pid: p.id, fid: 'f1', status: 'sent', sent: n.date, done: '', a: {} }; rows.push({ coll: 'responses', id: r.id, data: r }); }
+    }
     const needling = cfg.forms.find((f: Any) => f.when === 'service:' + v.id);
     if (needling) { const r = { id: 'w' + uid(), pid: p.id, fid: needling.id, status: 'sent', sent: n.date, done: '', a: {} }; rows.push({ coll: 'responses', id: r.id, data: r }); }
     const insurer = clip(b.insurer, 80);

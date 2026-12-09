@@ -381,6 +381,18 @@ body{font-family:var(--font,Figtree),system-ui,sans-serif}
 :root[data-look=warm]{--font:'Nunito Sans';--disp:Fraunces;--ink:light-dark(#2f241d,#ece6df);--mute:light-dark(#7a6a5d,#a89c90);--line:light-dark(#ebe1d3,#2e2a26);--soft:light-dark(#f5eee4,#1b1916);--bg:light-dark(#fffdf9,#141210);--card:light-dark(#fffdf9,#181512);--page:light-dark(#fbf7f1,#0f0d0b);--blue:light-dark(#b4562f,#f0a07c);--blueBg:light-dark(#f8e6da,#2a211c);--navy:#3d2b22;--navy2:#2a1d17;--green:#7a9a5f;--greenBg:light-dark(#edf3e6,#22281d);--side:light-dark(#fbf7f1,#12100e)}
 :root[data-look=sage]{--font:'Nunito Sans';--disp:Fraunces;--ink:light-dark(#22302a,#ece6df);--mute:light-dark(#69736a,#a89c90);--line:light-dark(#e3e0d2,#2e2a26);--soft:light-dark(#efede3,#1b1916);--bg:light-dark(#fffefa,#141210);--card:light-dark(#fffefa,#181512);--page:light-dark(#f7f5ee,#0f0d0b);--blue:light-dark(#467556,#8fc49e);--blueBg:light-dark(#e3eee5,#2a211c);--navy:#2a3d31;--navy2:#1b2a21;--green:#6a9f4e;--greenBg:light-dark(#e9f2e2,#22281d);--side:light-dark(#f7f5ee,#12100e)}
 :root[data-look=teal]{--font:'DM Sans';--disp:'DM Serif Display';--ink:light-dark(#1f2d2c,#ece6df);--mute:light-dark(#667574,#a89c90);--line:light-dark(#e7dfd5,#2e2a26);--soft:light-dark(#f3eee7,#1b1916);--bg:light-dark(#fffdfa,#141210);--card:light-dark(#fffdfa,#181512);--page:light-dark(#fbf8f3,#0f0d0b);--blue:light-dark(#246f6d,#7cc6c2);--blueBg:light-dark(#dff0ee,#2a211c);--navy:#1f4a49;--navy2:#143433;--green:#4f9a6a;--greenBg:light-dark(#e4f2e8,#22281d);--side:light-dark(#fbf8f3,#12100e)}
+:root[data-look=soft]:not([data-look=x]){--font:'Figtree';--disp:inherit;--ink:light-dark(#1d2a25,#e8eeea);--mute:light-dark(#5f6b66,#a3aea9);--line:light-dark(#e3e8e4,#28302c);--soft:light-dark(#f1f5f2,#18201c);--bg:light-dark(#fff,#111614);--card:light-dark(#fff,#151b18);--page:light-dark(#f6f8f6,#0e1311);--blue:light-dark(#2b6a55,#8fd0b5);--blueBg:light-dark(#e4f0ea,#1c2924);--navy:#2b6a55;--navy2:#24594a;--green:#3a8a5f;--greenBg:light-dark(#e6f3ea,#1b2a21);--side:light-dark(#eef4f0,#111614);--shadow:0 1px 2px rgba(20,50,40,.05),0 4px 14px rgba(20,50,40,.06)}
+:root[data-look=soft]:not([data-look=x]) h1,:root[data-look=soft]:not([data-look=x]) h2{font-family:inherit;font-weight:700;letter-spacing:-.01em}
+:root[data-look=soft]:not([data-look=x]) .side{background:var(--side);border-right:1px solid var(--line);color:var(--ink)}
+:root[data-look=soft]:not([data-look=x]) .logo{color:var(--ink)}:root[data-look=soft]:not([data-look=x]) .logo img{background:#fff;padding:3px 6px}
+:root[data-look=soft]:not([data-look=x]) .side a{color:var(--mute)}:root[data-look=soft]:not([data-look=x]) .side a:hover{background:light-dark(#e2ece6,#1c2924);color:var(--ink)}:root[data-look=soft]:not([data-look=x]) .side a.on{background:var(--card);color:var(--blue);box-shadow:0 1px 3px rgba(20,50,40,.08)}:root[data-look=soft]:not([data-look=x]) .side a.on::before{background:var(--blue)}
+:root[data-look=soft]:not([data-look=x]) .side .sec{color:var(--mute)}:root[data-look=soft]:not([data-look=x]) .prodemo{color:var(--mute);border-top-color:var(--line)}:root[data-look=soft]:not([data-look=x]) .prodemo .link{color:var(--ink)}
+:root[data-look=soft]:not([data-look=x]) .card,:root[data-look=soft]:not([data-look=x]) .kpi{border:0;box-shadow:var(--shadow);border-radius:16px}
+:root[data-look=soft]:not([data-look=x]) .hihead{background:var(--soft);border-radius:18px;padding:20px 24px;margin:0 0 14px}:root[data-look=soft]:not([data-look=x]) .hihead h1{margin:0}:root[data-look=soft]:not([data-look=x]) .hihead .sub{margin:4px 0 0}
+:root[data-look=soft]:not([data-look=x]) .nextup{background:var(--card);color:var(--ink);border:0;border-left:5px solid var(--blue);box-shadow:var(--shadow)}
+:root[data-look=soft]:not([data-look=x]) .nextup .av{border-color:var(--line)}:root[data-look=soft]:not([data-look=x]) .nextup small{color:var(--mute);opacity:1}
+:root[data-look=soft]:not([data-look=x]) .nextup .btn{background:var(--blue);color:#fff;border-color:var(--blue)}:root[data-look=soft]:not([data-look=x]) .nextup .btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+:root[data-look=soft]:not([data-look=x]) .top{background:light-dark(rgba(246,248,246,.94),rgba(14,19,17,.94));box-shadow:none}
 :root[data-look=simple]:not([data-look=x]){--font:'Figtree';--disp:inherit;--ink:light-dark(#1c1f1e,#e9ecea);--mute:light-dark(#6b7270,#a3aaa7);--line:light-dark(#e7e7e3,#2a2e2c);--soft:light-dark(#f5f5f2,#1a1d1c);--bg:light-dark(#fff,#121413);--card:light-dark(#fff,#161918);--page:light-dark(#fafaf8,#0f1110);--blue:light-dark(#2f5d50,#8fc4b2);--blueBg:light-dark(#eef2ef,#1d2522);--navy:#2f5d50;--navy2:#2f5d50;--green:#3d7a5a;--greenBg:light-dark(#edf4ef,#1b2a21);--side:light-dark(#fff,#121413);--shadow:none}
 :root[data-look=simple]:not([data-look=x]) h1,:root[data-look=simple]:not([data-look=x]) h2{font-family:inherit;font-weight:700;letter-spacing:-.01em}
 :root[data-look=simple]:not([data-look=x]) .side{background:var(--side);border-right:1px solid var(--line);color:var(--ink)}
@@ -419,15 +431,15 @@ body{font-family:var(--font,Figtree),system-ui,sans-serif}
 <div class="scrim" id="scrim" data-act="closeDrawer"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true"></aside>
 <div class="toast" id="toast" role="status"></div>
-<script src="vendor/supabase.js?v=20261210o"></script>
-<script src="core.js?v=20261210o"></script>
-<script src="schedule.js?v=20261210o"></script>
-<script src="clinical.js?v=20261210o"></script>
-<script src="money.js?v=20261210o"></script>
-<script src="comms.js?v=20261210o"></script>
-<script src="setup.js?v=20261210o"></script>
-<script src="portal.js?v=20261210o"></script>
-<script src="sync.js?v=20261210o"></script>
-<script src="app.js?v=20261210o"></script>
+<script src="vendor/supabase.js?v=20261210p"></script>
+<script src="core.js?v=20261210p"></script>
+<script src="schedule.js?v=20261210p"></script>
+<script src="clinical.js?v=20261210p"></script>
+<script src="money.js?v=20261210p"></script>
+<script src="comms.js?v=20261210p"></script>
+<script src="setup.js?v=20261210p"></script>
+<script src="portal.js?v=20261210p"></script>
+<script src="sync.js?v=20261210p"></script>
+<script src="app.js?v=20261210p"></script>
 </body>
 </html>

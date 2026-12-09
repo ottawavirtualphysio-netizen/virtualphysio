@@ -43,7 +43,7 @@ VIEW.today=()=>{
   const gaps=openGapsToday();
   const h=new Date().getHours();
   const tasks=D.tasks.filter(t=>!t.done).sort((a,b)=>a.due.localeCompare(b.due));
-  return `<h1>Good ${h<12?'morning':h<17?'afternoon':'evening'}, ${esc(me().name.replace(/^Sample:\s*/,'').split(' ')[0])}</h1><p class="sub">${fmtDL(TODAY)}</p>
+  return `<div class="hihead"><h1>Good ${h<12?'morning':h<17?'afternoon':'evening'}, ${esc(me().name.replace(/^Sample:\s*/,'').split(' ')[0])}</h1><p class="sub">${fmtDL(TODAY)}</p></div>
   ${(()=>{const n=list.find(a=>apStage(a)==='booked'&&toMin(a.start)>=new Date().getHours()*60+new Date().getMinutes()-15)||list.find(a=>apStage(a)==='arrived');if(!n)return'';const p=PT(n.pid),v=SV(n.sid),na=nextAction(n),mins=toMin(n.start)-(new Date().getHours()*60+new Date().getMinutes());
     return`<div class="nextup">${av(pname(p),ST(n.stid).color)}<div class="m"><small>${apStage(n)==='arrived'?'With you now':mins>0?'Next up in '+(mins>=60?Math.floor(mins/60)+' h '+(mins%60)+' min':mins+' min'):'Next up'}</small><b style="font-size:19px">${esc(pname(p))}</b><small>${fmtT(n.start)} · ${esc(v.name)} · ${esc(modeLabel(n.mode))}${n.mode==='in-home'&&(n.address||p.address)?' · '+esc(n.address||p.address):''}</small></div><div class="bar" style="margin:0">${na.b}<button class="btn ghost" data-act="appt" data-a="${n.id}">Details</button></div></div>`})()}
   <div class="kpis">

@@ -8,7 +8,7 @@
 <link rel="canonical" href="https://virtualphysio.ca/book">
 <link rel="icon" href="/Logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,800&family=DM+Serif+Display&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&family=Outfit:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,800&family=DM+Serif+Display&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--bg:#fff;--ink:#141a22;--mute:#5b6676;--line:#e3e7ee;--soft:#f4f6fa;--blue:#1f47c8;--blueBg:#e8eeff;--coral:#d94a2f;--ok:#127a4a;--okBg:#e5f6ee}
 *{box-sizing:border-box;min-width:0}
@@ -157,6 +157,26 @@ body{font-family:var(--font,Figtree),system-ui,sans-serif}
 :root[data-look=warm]{--font:'Nunito Sans';--disp:Fraunces;--ink:#2f241d;--mute:#7a6a5d;--line:#ebe1d3;--soft:#fbf7f1;--bg:#fffdf9;--card:#fffdf9;--blue:#b4562f;--blueBg:#f8e6da;--ok:#3f7a4f;--okBg:#e7f1e6}
 :root[data-look=sage]{--font:'Nunito Sans';--disp:Fraunces;--ink:#22302a;--mute:#69736a;--line:#e3e0d2;--soft:#f7f5ee;--bg:#fffefa;--card:#fffefa;--blue:#467556;--blueBg:#e3eee5;--ok:#3f7a4f;--okBg:#e7f1e6}
 :root[data-look=teal]{--font:'DM Sans';--disp:'DM Serif Display';--ink:#1f2d2c;--mute:#667574;--line:#e7dfd5;--soft:#fbf8f3;--bg:#fffdfa;--card:#fffdfa;--blue:#246f6d;--blueBg:#dff0ee;--ok:#3f7a4f;--okBg:#e7f1e6}
+.lede{display:none}
+:root[data-look=bold]:not([data-look=x]){--font:'Outfit';--disp:Fraunces;--ink:#1d2b26;--mute:#5f6d67;--line:#e4e1d9;--soft:#f4f2ee;--bg:#fff;--card:#fff;--blue:#1f5c4b;--blueBg:#e3ece7;--ok:#2f7a4f;--okBg:#e3f2e8;--navy:#1f3d35;--gold:#e8b04b}
+:root[data-look=bold]:not([data-look=x]) body{background:linear-gradient(var(--navy) 0,var(--navy) 270px,var(--soft) 270px)}
+:root[data-look=bold]:not([data-look=x]) .topbar{background:transparent}:root[data-look=bold]:not([data-look=x]) .topbar .in{padding-top:16px}
+:root[data-look=bold]:not([data-look=x]) .topbar img{border-radius:10px}:root[data-look=bold]:not([data-look=x]) .toplink{background:#fff;color:var(--navy);border-color:#fff}
+:root[data-look=bold]:not([data-look=x]) #app>h1{color:#fff;font-family:Fraunces,serif;font-weight:500;font-size:clamp(30px,4.6vw,46px);letter-spacing:-.5px;margin:8px 0 4px}
+:root[data-look=bold]:not([data-look=x]) .lede{display:block;color:rgba(238,243,239,.78);margin:0 0 20px;font-size:17px}
+:root[data-look=bold]:not([data-look=x]) #app>h1:not(:has(+.lede)){margin-bottom:22px}
+:root[data-look=bold]:not([data-look=x]) h2,:root[data-look=bold]:not([data-look=x]) .panel h1{font-family:Fraunces,serif;font-weight:500}
+:root[data-look=bold]:not([data-look=x]) .layout{grid-template-columns:minmax(0,1fr);gap:14px}
+:root[data-look=bold]:not([data-look=x]) .nav{display:flex;flex-wrap:wrap;gap:8px;background:none;border:0;border-radius:0;overflow:visible;position:static}
+:root[data-look=bold]:not([data-look=x]) .nav button{width:auto;border:0;border-radius:99px;background:#fff;color:var(--navy);padding:10px 18px;font-weight:600;box-shadow:0 2px 8px rgba(10,30,24,.12)}
+:root[data-look=bold]:not([data-look=x]) .nav button.on{background:var(--gold);color:#3a2a06}
+:root[data-look=bold]:not([data-look=x]) .panel{border:0;border-radius:24px;padding:28px;box-shadow:0 10px 30px rgba(20,40,32,.12)}
+:root[data-look=bold]:not([data-look=x]) .tcard,:root[data-look=bold]:not([data-look=x]) .person{border-radius:18px;border-color:var(--line)}
+:root[data-look=bold]:not([data-look=x]) .tcard:hover,:root[data-look=bold]:not([data-look=x]) .person:hover{border-color:var(--blue);box-shadow:0 4px 14px rgba(20,40,32,.08)}
+:root[data-look=bold]:not([data-look=x]) .who{background:#f8e7c2;color:#5a3d05}:root[data-look=bold]:not([data-look=x]) .who.ret{background:#dfeae5;color:#1f3d35}
+:root[data-look=bold]:not([data-look=x]) .btn{border-radius:14px}:root[data-look=bold]:not([data-look=x]) .btn.p{background:var(--blue);border-color:var(--blue)}
+:root[data-look=bold]:not([data-look=x]) .hello{border:0;border-left:6px solid var(--gold);border-radius:18px;box-shadow:0 6px 18px rgba(10,30,24,.12)}
+@media(max-width:820px){:root[data-look=bold]:not([data-look=x]) .nav{flex-wrap:nowrap;overflow-x:auto;padding:2px 2px 8px}:root[data-look=bold]:not([data-look=x]) .nav button{white-space:nowrap;flex:none}:root[data-look=bold]:not([data-look=x]) .panel{padding:20px}:root[data-look=bold]:not([data-look=x]) body{background:linear-gradient(var(--navy) 0,var(--navy) 240px,var(--soft) 240px)}}
 </style>
 </head>
 <body>
@@ -208,7 +228,7 @@ function fits(v){const id=ident();if(!id||B.manage)return true;const w=v.who||'a
 const stale=()=>{const id=ident();if(!id||!id.returning)return false;const n=+(C.policy.reassessMonths??6);return n>0&&id.last&&id.last<addDays(C.now.date,-Math.round(n*30.4))&&!(id.lastAny>id.last)};
 
 async function load(keep){try{if(SI){const code=SI;SI=null;history.replaceState(null,'',location.pathname+'#account');V={cat:'',staff:'',acct:true};try{const{r,j}=await post({action:'session',code});if(r.ok&&j.s){S=j.s;store.set('vp_s',S)}else A.note=j.error||'That sign-in link did not work. Please ask for a new one.'}catch(e){A.note='We couldn\u2019t reach the booking system. Please try again.'}}
-  const r=await fetch(apiUrl(),{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)throw 0;C=await r.json();try{document.documentElement.dataset.look=(C.clinic&&C.clinic.look)||'classic'}catch(e){}if(C.me&&C.me.expired){S='';store.set('vp_s',null);C.me=null}if(AG&&C.again&&!C.again.invalid&&!keep&&!B.sid){againStart()}if(AG&&C.again&&C.again.invalid){AG=null;A.note='That booking link has expired. You can still book below.'}const cats=catList();if(!cats.includes(V.cat)&&!V.staff)V.cat=cats[0]||'';if(!keep)readHash();sane();render()}catch(e){$('#app').innerHTML='<div class="panel"><h2>Online booking is unavailable right now</h2><p class="desc">Please <a href="/booking">contact us</a> to book, or try again in a few minutes.</p></div>'}}
+  const r=await fetch(apiUrl(),{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)throw 0;C=await r.json();try{document.documentElement.dataset.look=(C.clinic&&C.clinic.look)||'bold'}catch(e){}if(C.me&&C.me.expired){S='';store.set('vp_s',null);C.me=null}if(AG&&C.again&&!C.again.invalid&&!keep&&!B.sid){againStart()}if(AG&&C.again&&C.again.invalid){AG=null;A.note='That booking link has expired. You can still book below.'}const cats=catList();if(!cats.includes(V.cat)&&!V.staff)V.cat=cats[0]||'';if(!keep)readHash();sane();render()}catch(e){$('#app').innerHTML='<div class="panel"><h2>Online booking is unavailable right now</h2><p class="desc">Please <a href="/booking">contact us</a> to book, or try again in a few minutes.</p></div>'}}
 const catList=()=>[...new Set(C.services.filter(fits).map(v=>v.cat||'Services'))];
 const staffBy=id=>C.staff.find(s=>s.id===id);
 const svc=()=>C.services.find(v=>v.id===B.sid);
@@ -246,7 +266,8 @@ function browse(){
     main=`<h2>${esc(V.cat)}</h2>${d?`<p class="desc">${esc(d)}</p>`:'<div style="height:12px"></div>'}
      <div class="cols"><div><h3>Book by treatment</h3>${list.map(v=>tcard(v)).join('')}</div>
      <div><h3>Book by therapist</h3><div class="people">${team.map(s=>`<button class="person" data-a="staff" data-v="${esc(s.id)}">${photo(s,'ph')}<span>${esc(s.name)}</span></button>`).join('')}</div></div></div>`}
-  return`<h1>Book an appointment</h1>${welcome()}<div class="layout">${nav}<div class="panel">${main}${help()}</div></div>`;
+  const bold=document.documentElement.dataset.look==='bold';
+  return`<h1>${bold?'Let\u2019s get you moving again.':'Book an appointment'}</h1>${bold?'<p class="lede">Book online in under a minute.</p>':''}${welcome()}<div class="layout">${nav}<div class="panel">${main}${help()}</div></div>`;
 }
 const whoBadge=v=>ident()?'':v.who==='new'?'<span class="who">New patients or a new concern</span>':v.who==='returning'?'<span class="who ret">For returning patients</span>':'';
 function tcard(v,stid){return`<button class="tcard" data-a="sid" data-v="${esc(v.id)}"${stid?` data-s="${esc(stid)}"`:''}><b>${esc(v.name)}</b>${whoBadge(v)}<small>${stid?esc(v.desc||''):esc(offeredBy(v))+(v.desc?' · '+esc(v.desc):'')}</small><span class="pills"><span class="pill">${v.mins} minutes</span>${v.modes.map(m=>`<span class="pill">${esc((MODE[m]||[m])[0])}</span>`).join('')}${showPrice(v)?`<span class="pill price">${money(v.price)}</span>`:''}</span></button>`}

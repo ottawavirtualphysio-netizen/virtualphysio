@@ -25,8 +25,11 @@ function nextAction(a,full){
 
 /* ---------- Today ---------- */
 VIEW.today=()=>{
-  const own=!can('all'),mine=(UI.todayMine||own)&&me().bookable;
-  const list=D.appts.filter(a=>a.date===TODAY&&apLive(a)&&(!mine||a.stid===D.me)).sort((a,b)=>a.start.localeCompare(b.start)||a.stid.localeCompare(b.stid));
+  // whose patients to show: everyone, or one therapist (staff limited to their own schedule always see just their own)
+  const own=!can('all'),working=bookStaff().filter(s=>s.shifts[dow(TODAY)]&&!s.off.includes(TODAY)||D.appts.some(a=>a.stid===s.id&&a.date===TODAY&&apLive(a)));
+  if(UI.todayWho===undefined)UI.todayWho='all';if(UI.todayWho!=='all'&&!working.some(s=>s.id===UI.todayWho))UI.todayWho='all';
+  const who=own&&me().bookable?D.me:UI.todayWho,mine=who!=='all';
+  const list=D.appts.filter(a=>a.date===TODAY&&apLive(a)&&(!mine||a.stid===who)).sort((a,b)=>a.start.localeCompare(b.start)||a.stid.localeCompare(b.stid));
   const done=list.filter(a=>a.inv).length,arrived=list.filter(a=>apStage(a)==='arrived').length;
   const canC=can('chart'),unsigned=canC?D.charts.filter(c=>!c.signed&&(D.role!=='practitioner'||c.by===D.me)):[];
   const noNote=canC?unCharted().filter(a=>D.role!=='practitioner'||a.stid===D.me):[];
@@ -49,8 +52,8 @@ VIEW.today=()=>{
    <div class="kpi ${unread.length?'alert':''}"><b>${unread.length}</b><span>unread messages</span></div>
   </div>
   <div class="grid todaygrid">
-   <div><div class="bar"><h2 style="margin:0" class="grow">Today's patients</h2>${me().bookable&&!own?`<div class="seg"><button class="${mine?'':'on'}" data-act="todayMine" data-v="0">Everyone</button><button class="${mine?'on':''}" data-act="todayMine" data-v="1">Mine</button></div>`:''}</div>
-   <div class="list">${todayRows(list,mine,a=>{const p=PT(a.pid),v=SV(a.sid),na=nextAction(a),s=ST(a.stid);
+   <div><div class="bar"><h2 style="margin:0" class="grow">Today's patients</h2>${!own&&working.length>1?`<div class="chips" role="group" aria-label="Show patients of">${[['all','Everyone','']].concat(working.map(x=>[x.id,x.id===D.me?x.name+' (me)':x.name,x.color])).map(([id,l,c])=>`<button class="chip ${who===id?'on':''}" data-act="todayWho" data-v="${id}" aria-pressed="${who===id}">${c?`<span class="dot" style="background:${esc(c)}"></span> `:''}${esc(l)}</button>`).join('')}</div>`:''}</div>
+   <div class="list">${todayRows(list,who,a=>{const p=PT(a.pid),v=SV(a.sid),na=nextAction(a),s=ST(a.stid);
      return`<div class="item" style="box-shadow:inset 4px 0 0 ${esc(s.color)},var(--shadow)"><div class="t">${fmtT(a.start)}</div>${av(pname(p),s.color)}<div class="m"><button class="link" data-act="appt" data-a="${a.id}">${esc(pname(p))}</button> ${stageTag(a)} ${a.mode==='virtual'?'<span class="tag">Video</span>':a.mode==='in-home'?'<span class="tag">Home visit</span>':''} ${isFirstVisit(a)?'<span class="tag t-warn">New patient</span>':''}${p.alert?` <span class="tag t-bad">${esc(p.alert)}</span>`:''}${intakeTag(a)}<small>${esc(v.name)} · ${esc(s.name)}${a.room?' · '+esc((ROOM(a.room)||{}).name||''):''}${a.mode==='in-home'&&(a.address||p.address)?' · '+esc(a.address||p.address):''}</small></div><div>${na.b}</div></div>`})||`<div class="empty card"><b style="display:block;color:var(--ink);font-size:17px;margin-bottom:4px">No appointments today</b>Enjoy the breathing room, or book someone in.<div style="margin-top:12px"><button class="btn p" data-act="book" data-s="${(D.staff.find(s=>s.bookable)||{}).id||''}" data-d="${TODAY}" data-t="">New appointment</button></div></div>`}</div></div>
    <div>
     <div class="card"><h3>Needs attention</h3>
@@ -69,7 +72,7 @@ VIEW.today=()=>{
    </div>
   </div>`;
 };
-ACT.todayMine=(el)=>{UI.todayMine=el.dataset.v==='1';render()};
+ACT.todayWho=el=>{UI.todayWho=el.dataset.v;render()};
 function isFirstVisit(a){return !D.appts.some(x=>x.pid===a.pid&&apLive(x)&&x.status!=='noshow'&&(x.date+x.start)<(a.date+a.start))}
 function openGapsToday(){
   const out=[];
@@ -100,9 +103,9 @@ function schedLegend(cols){const m=colorBy();let items=[];
 ACT.colBy=el=>{D.clinic.schedColor=el.value;save();render()};
 
 /* Today list: appointments plus open time and blocked time between them, per therapist */
-function todayRows(list,mine,item){
+function todayRows(list,who,item){const mine=who&&who!=='all';
   const nowM=new Date().getHours()*60+new Date().getMinutes(),step=+D.clinic.policy.slotStep||15;
-  const people=D.staff.filter(s=>s.bookable&&(!mine||s.id===D.me)&&s.shifts[dow(TODAY)]&&!s.off.includes(TODAY));
+  const people=bookStaff().filter(s=>(!mine||s.id===who)&&s.shifts[dow(TODAY)]&&!s.off.includes(TODAY));
   const multi=people.length>1,rows=list.map(a=>({t:toMin(a.start),k:0,h:item(a)}));
   const fmtLen=m=>m>=60?Math.floor(m/60)+' h'+(m%60?' '+(m%60)+' min':''):m+' min';
   people.forEach(s=>{const sh=s.shifts[dow(TODAY)];let busy=D.appts.filter(a=>a.stid===s.id&&a.date===TODAY&&apLive(a)&&a.status!=='noshow').map(a=>[toMin(a.start),apEnd(a),'a']);

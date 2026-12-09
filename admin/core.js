@@ -98,7 +98,7 @@ function fillTpl(t,a,extra){const p=PT(a.pid)||{},v=SV(a.sid)||{};return t.repla
 var invPaid=i=>i.pays.reduce((s,p)=>s+p.amt,0);
 var claimAmt=i=>i.claim&&i.claim.status!=='rejected'?i.claim.amt:0;
 var invDue=i=>+(i.total-claimAmt(i)-invPaid(i)).toFixed(2);
-var invState=i=>invDue(i)<=0.004?(i.claim&&i.claim.status==='submitted'?'insurer':'paid'):invPaid(i)>0?'partial':'unpaid';
+var invState=i=>invDue(i)<=0.004?(i.claim&&(i.claim.status==='submitted'||i.claim.status==='tosubmit')?'insurer':'paid'):invPaid(i)>0?'partial':'unpaid';
 var stateTag=s=>({paid:'<span class="tag t-ok">Paid</span>',partial:'<span class="tag t-warn">Partly paid</span>',unpaid:'<span class="tag t-bad">Owing</span>',insurer:'<span class="tag t-blue">Waiting on insurer</span>'})[s];
 var ptBalance=pid=>D.invoices.filter(i=>i.pid===pid).reduce((s,i)=>s+Math.max(0,invDue(i)),0);
 

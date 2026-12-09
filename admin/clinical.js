@@ -85,7 +85,7 @@ function chartReadHTML(c){const a=AP(c.aid),t=TPL(c.tpl),val=v=>Array.isArray(v)
 ACT.chartPeek=el=>{const c=D.charts.find(x=>x.id===el.dataset.c);if(!c||!can('chart'))return;audit('Viewed chart note',c.pid);save();
   modal(`${esc(pname(PT(c.pid)))} · ${fmtD(chDate(c))}`,chartReadHTML(c),`<button class="btn p" data-act="closeModal">Close</button>`)};
 PTAB.billing=p=>{const list=D.invoices.filter(i=>i.pid===p.id).sort((a,b)=>b.date.localeCompare(a.date));const bal=ptBalance(p.id);
-  return`<div class="kpis"><div class="kpi ${bal>0?'alert':''}"><b>${money(bal)}</b><span>patient balance</span></div><div class="kpi"><b>${money(list.reduce((s,i)=>s+invPaid(i),0))}</b><span>paid to date</span></div><div class="kpi"><b>${money(list.reduce((s,i)=>s+(i.claim&&i.claim.status==='submitted'?i.claim.amt:0),0))}</b><span>waiting on insurer</span></div></div>
+  return`<div class="kpis"><div class="kpi ${bal>0?'alert':''}"><b>${money(bal)}</b><span>patient balance</span></div><div class="kpi"><b>${money(list.reduce((s,i)=>s+invPaid(i),0))}</b><span>paid to date</span></div><div class="kpi"><b>${money(list.reduce((s,i)=>s+(i.claim&&(i.claim.status==='submitted'||i.claim.status==='tosubmit')?i.claim.amt:0),0))}</b><span>waiting on insurer</span></div></div>
   <div class="bar">${bal>0?`<button class="btn p" data-act="payBalance" data-p="${p.id}">Take payment</button><button class="btn" data-act="payRequest" data-p="${p.id}">Email payment request</button>`:''}<button class="btn" data-act="statement" data-p="${p.id}">Statement</button><button class="btn" data-act="insStmt" data-p="${p.id}">Receipts for insurance (PDF)</button></div>
   ${invTable(list)}`};
 PTAB.insurance=p=>{const pol=D.policies.filter(x=>x.pid===p.id);

@@ -20,9 +20,10 @@ function coCalc(){
   let ins=0;
   if(C.po){const po=POL(C.po);const svc=C.items.filter(x=>x.kind==='service').reduce((s,x)=>s+x.qty*x.price,0)*(1-C.disc/100);
     const used=D.invoices.filter(i=>i.claim&&i.claim.po===po.id&&i.claim.status!=='rejected'&&i.date.slice(0,4)===TODAY.slice(0,4)).reduce((s,i)=>s+i.claim.amt,0);
-    ins=+Math.max(0,Math.min(svc*po.coverage/100,po.max-used)).toFixed(2)}
+    ins=+Math.max(0,Math.min(svc*po.coverage/100,po.max-used)).toFixed(2);
+    if(C.appr!=null&&C.appr!=='')ins=+Math.max(0,Math.min(+C.appr||0,total)).toFixed(2)}
   const paid=C.pays.reduce((s,x)=>s+x.amt,0),pt=+(total-ins).toFixed(2);
-  return{sub,disc,total,ins,pt,paid,left:+(pt-paid).toFixed(2)};
+  return{sub,disc,total,ins,pt,paid,left:+(pt-paid).toFixed(2),approved:!!(C.po&&C.appr!=null&&C.appr!=='')};
 }
 function drawCheckout(){
   const C=UI.co,p=PT(C.pid),a=AP(C.aid),k=coCalc();
@@ -41,10 +42,11 @@ function drawCheckout(){
     <div><label for="coGc">Sell gift card ($)</label><div class="bar" style="margin:0;flex-wrap:nowrap"><input type="number" id="coGc" min="5" placeholder="Amount"><button class="btn s" data-act="coAddGift">Add</button></div></div></div>
    <div class="row"><div><label for="coDisc">Discount %</label><input type="number" id="coDisc" min="0" max="100" value="${C.disc}" data-act="coDisc"></div>
     <div><label for="coPo">Direct bill insurance</label><select id="coPo" data-act="coPo"><option value="">No insurance</option>${pols.map(x=>`<option value="${x.id}" ${x.id===C.po?'selected':''} ${x.direct?'':'disabled'}>${esc(x.insurer)} · ${x.coverage}% · ${money(polLeft(x))} left this year${x.direct?'':' (patient submits)'}</option>`).join('')}</select></div></div>
+   ${C.po?telusBox(C,k):''}
    <div class="card" style="margin-top:16px;background:var(--soft);border:0">
     <table><tr><td>Subtotal</td><td class="n">${money(k.sub)}</td></tr>${k.disc?`<tr><td>Discount</td><td class="n">-${money(k.disc)}</td></tr>`:''}<tr><td><b>Total</b></td><td class="n"><b>${money(k.total)}</b></td></tr>
-    ${C.po&&k.ins===0?`<tr><td colspan="2"><span class="tag t-warn">${esc(POL(C.po).insurer)} annual maximum reached, patient pays in full</span></td></tr>`:''}
-    ${C.po?`<tr><td>${esc(POL(C.po).insurer)} pays (claim sent)</td><td class="n">${money(k.ins)}</td></tr>`:''}<tr><td><b>Patient pays</b></td><td class="n"><b>${money(k.pt)}</b></td></tr>
+    ${C.po&&k.ins===0&&!k.approved?`<tr><td colspan="2"><span class="tag t-warn">${esc(POL(C.po).insurer)} annual maximum reached, patient pays in full</span></td></tr>`:''}
+    ${C.po?`<tr><td>${esc(POL(C.po).insurer)} ${k.approved?'approved':'<span class="sub">estimate, not approved yet</span>'}</td><td class="n">-${money(k.ins)}</td></tr>`:''}<tr><td><b>Patient pays</b></td><td class="n"><b>${money(k.pt)}</b></td></tr>
     ${C.pays.map((x,i)=>`<tr><td>Paid · ${esc(x.m)}${x.code?' '+esc(x.code):''} <button class="link" data-act="coUnpay" data-i="${i}">remove</button></td><td class="n">-${money(x.amt)}</td></tr>`).join('')}
     <tr><td><b>${k.left>0?'Still to pay':'Change / credit'}</b></td><td class="n" style="font-size:20px;font-weight:800;color:${k.left>0?'var(--coral)':'var(--ok)'}">${money(Math.abs(k.left))}</td></tr></table></div>
    ${k.left>0?`<h3>Take payment</h3><div class="row"><div><select id="coM" data-act="coMethod">${METHODS.filter(m=>m!=='Card on file'||(p&&p.card)).map(m=>`<option ${m===UI.coM?'selected':''}>${m}${m==='Card on file'?' ('+esc(p.card)+')':''}</option>`).join('')}</select></div>
@@ -62,7 +64,20 @@ ACT.coAddProd=el=>{const x=D.products.find(p=>p.id===el.value);if(x){const ex=UI
 ACT.coAddPkg=el=>{const x=PKG(el.value);if(x)UI.co.items.push({kind:'package',ref:x.id,desc:x.name+(x.type==='membership'?' (first month)':''),qty:1,price:x.price});drawCheckout()};
 ACT.coAddGift=()=>{const v=+$('#coGc').value;if(!(v>0))return toast('Enter an amount');UI.co.items.push({kind:'gift',desc:'Gift card',qty:1,price:v});drawCheckout()};
 ACT.coDisc=el=>{UI.co.disc=Math.min(100,Math.max(0,+el.value||0));drawCheckout()};
-ACT.coPo=el=>{UI.co.po=el.value;drawCheckout()};
+ACT.coPo=el=>{UI.co.po=el.value;UI.co.appr=null;UI.co.ref='';drawCheckout()};
+// direct billing, done by hand on TELUS eClaims for now: copy the details, submit there, type back what they approved
+function claimDetails(pid,po,a,items,total){const p=PT(pid)||{},s=a?ST(a.stid):null;
+  return[`Patient: ${pname(p)}${p.dob?' (DOB '+p.dob+')':''}`,`Insurer: ${po.insurer}${po.member?' · member '+po.member:''}${po.plan?' · plan '+po.plan:''}${po.holder&&po.holder!=='Self'?' · holder: '+po.holder:''}`,
+    `Date of service: ${a?a.date:TODAY}`,`Service: ${items.map(x=>x.desc).join(', ')}`,s?`Practitioner: ${s.name}${s.reg?' · registration '+s.reg:''}`:'',`Amount: ${money(total)}`].filter(Boolean).join('\n')}
+function telusBox(C,k){const po=POL(C.po);return`<div class="note" style="margin-top:12px"><b style="color:var(--ink)">Direct billing ${esc(po.insurer)}</b>
+   <ol style="margin:6px 0 8px 18px;padding:0"><li>Submit this visit on TELUS eClaims.</li><li>Type what ${esc(po.insurer)} approved and the TELUS claim number below.</li><li>Take the rest from the patient.</li></ol>
+   <button class="btn s" data-act="coCopyClaim">Copy visit details for TELUS</button>
+   <div class="row" style="margin-top:8px"><div><label for="coAppr" style="margin-top:0">Approved by ${esc(po.insurer)} ($)</label><input type="number" id="coAppr" min="0" step="0.01" data-act="coAppr" value="${C.appr!=null?esc(C.appr):''}" placeholder="Estimate ${money(k.ins)}"></div>
+    <div><label for="coRef" style="margin-top:0">TELUS claim number</label><input id="coRef" data-act="coRef" value="${esc(C.ref||'')}" maxlength="40" placeholder="From the TELUS response"></div></div>
+   <p class="hint" style="margin:6px 0 0">${C.ref?'Saved as submitted. Mark it paid when the deposit arrives.':'No claim number yet? It\u2019s saved under Billing \u203a Insurance claims \u203a To submit, so you can send it later.'}</p></div>`}
+ACT.coAppr=el=>{UI.co.appr=el.value===''?null:el.value;drawCheckout();const x=$('#coAppr');if(x){x.focus();try{x.setSelectionRange(99,99)}catch(e){}}};
+ACT.coRef=el=>{UI.co.ref=el.value.trim();drawCheckout()};
+ACT.coCopyClaim=()=>{const C=UI.co,k=coCalc(),po=POL(C.po);copyText(claimDetails(C.pid,po,AP(C.aid),C.items,k.total))};
 ACT.coMethod=el=>{UI.coM=el.value.replace(/ \(.*$/,'');drawCheckout()};
 ACT.coNote=el=>{UI.co.note=el.value};
 ACT.coPay=()=>{const m=($('#coM').value||'Card').replace(/ \(.*$/,''),amt=+(+$('#coAmt').value).toFixed(2);if(!(amt>0))return toast('Enter an amount');
@@ -74,7 +89,7 @@ ACT.coDone=async el=>{if(el)el.disabled=true;
   if(!C.items.length)return toast('Nothing to check out');
   const po=C.po?POL(C.po):null;
   const inv={id:uid(),num:await nextInvNum(),pid:C.pid,aid:C.aid,date:a?a.date:TODAY,items:C.items.map(x=>({...x})),disc:C.disc,total:k.total,
-    claim:po&&k.ins>0?{po:po.id,amt:k.ins,status:'submitted',ref:'CLM-'+Math.floor(1e5+Math.random()*9e5)}:null,pays:C.pays.map(x=>({m:x.m,amt:x.amt,date:TODAY,code:x.code})),note:C.note};
+    claim:po&&k.ins>0?{po:po.id,amt:k.ins,est:!k.approved,status:C.ref?'submitted':'tosubmit',ref:C.ref||'',at:TODAY}:null,pays:C.pays.map(x=>({m:x.m,amt:x.amt,date:TODAY,code:x.code})),note:C.note};
   if(k.left<0){inv.pays[inv.pays.length-1].amt=+(inv.pays[inv.pays.length-1].amt+k.left).toFixed(2)}
   const made=[];
   inv.items.forEach(x=>{
@@ -99,18 +114,43 @@ function invoiceDrawer(id){
    <table style="margin-top:12px"><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Amount</th></tr></thead><tbody>${i.items.map(x=>`<tr><td>${esc(x.desc)}${x.pkg?' <span class="tag t-ok">Package credit</span>':''}</td><td class="n">${x.qty}</td><td class="n">${money(x.qty*x.price)}</td></tr>`).join('')}
    ${i.disc?`<tr><td colspan="2">Discount ${i.disc}%</td><td class="n">-${money(i.items.reduce((s,x)=>s+x.qty*x.price,0)*i.disc/100)}</td></tr>`:''}
    <tr><td colspan="2"><b>Total</b></td><td class="n"><b>${money(i.total)}</b></td></tr>
-   ${i.claim?`<tr><td colspan="2">${esc(POL(i.claim.po).insurer)} claim ${esc(i.claim.ref)} <span class="tag ${i.claim.status==='paid'?'t-ok':i.claim.status==='rejected'?'t-bad':'t-blue'}">${cap(i.claim.status)}</span></td><td class="n">${i.claim.status==='rejected'?'<s>'+money(i.claim.amt)+'</s>':'-'+money(i.claim.amt)}</td></tr>`:''}
+   ${i.claim?`<tr><td colspan="2">${esc((POL(i.claim.po)||{insurer:'Insurer'}).insurer)} ${telusRef(i.claim)?'· TELUS '+esc(telusRef(i.claim)):''} ${claimTag(i.claim)}${i.claim.est&&i.claim.status!=='paid'?' <span class="hint">(estimate)</span>':''}</td><td class="n">${i.claim.status==='rejected'?'<s>'+money(i.claim.amt)+'</s>':'-'+money(i.claim.amt)}</td></tr>`:''}
    ${i.pays.map(x=>`<tr><td colspan="2">${x.amt<0?'Refund':'Payment'} · ${esc(x.m)} · ${fmtD(x.date)}</td><td class="n">${x.amt<0?'+'+money(-x.amt):'-'+money(x.amt)}</td></tr>`).join('')}
    <tr><td colspan="2"><b>Patient owes</b></td><td class="n" style="font-weight:800;color:${due>0?'var(--coral)':'var(--ok)'}">${money(Math.max(0,due))}</td></tr></tbody></table>
    ${i.note?`<p class="hint">Note: ${esc(i.note)}</p>`:''}
    ${due>0?`<h3>Take payment</h3><div class="row"><select id="ipM">${METHODS.filter(m=>m!=='Card on file'||(p&&p.card)).map(m=>`<option>${m}</option>`).join('')}</select><input type="number" id="ipA" step="0.01" value="${due}"><button class="btn p" data-act="invPay" data-i="${i.id}">Record payment</button></div>`:''}
-   ${i.claim&&i.claim.status==='submitted'?`<h3>Insurance claim</h3><div class="bar"><button class="btn" data-act="claimSet" data-i="${i.id}" data-s="paid">Insurer paid</button><button class="btn d" data-act="claimSet" data-i="${i.id}" data-s="rejected">Claim rejected</button></div><p class="hint">If rejected, the amount moves to what the patient owes.</p>`:''}`,
+   ${i.claim?claimActions(i):''}`,
    `<button class="btn p" data-act="pdfDownload" data-i="${i.id}">Download PDF</button><button class="btn" data-act="pdfPrint" data-i="${i.id}">Print</button>${p?`<button class="btn" data-act="emailReceipt" data-i="${i.id}">Email to patient</button>`:''}<button class="btn" data-act="receipt" data-i="${i.id}">Receipt text</button>${invPaid(i)>0?`<button class="btn d" data-act="refund" data-i="${i.id}">Refund</button>`:''}${a?`<button class="btn" data-act="appt" data-a="${a.id}">Appointment</button>`:''}`);
 }
 ACT.invPay=el=>{const i=INV(el.dataset.i),amt=+(+$('#ipA').value).toFixed(2);if(!(amt>0))return toast('Enter an amount');i.pays.push({m:$('#ipM').value,amt,date:TODAY});audit('Recorded payment on '+i.num,i.pid);save();render();invoiceDrawer(i.id);toast('Payment recorded')};
 ACT.refund=el=>{const i=INV(el.dataset.i);drawer('Refund '+esc(i.num),`<label for="rfA">Amount</label><input type="number" id="rfA" step="0.01" value="${invPaid(i)}"><label for="rfM">Refund to</label><select id="rfM">${METHODS.map(m=>`<option>${m}</option>`).join('')}</select>`,`<button class="btn p" data-act="doRefund" data-i="${i.id}">Record refund</button><button class="btn" data-act="invoice" data-i="${i.id}">Back</button>`)};
 ACT.doRefund=el=>{const i=INV(el.dataset.i),amt=Math.min(invPaid(i),+$('#rfA').value||0);if(!(amt>0))return toast('Enter an amount');i.pays.push({m:$('#rfM').value,amt:-amt,date:TODAY});audit('Refunded '+money(amt)+' on '+i.num,i.pid);save();render();invoiceDrawer(i.id);toast('Refund recorded')};
-ACT.claimSet=el=>{const i=INV(el.dataset.i);i.claim.status=el.dataset.s;i.claim.at=TODAY;audit('Claim '+el.dataset.s+' on '+i.num,i.pid);save();render();if(drawerOpen())invoiceDrawer(i.id);toast('Claim marked '+el.dataset.s)};
+// claim steps: To submit (send on TELUS) -> Submitted (waiting for the deposit) -> Paid or Rejected
+var telusRef=c=>c&&c.ref&&!/^CLM-\d+$/.test(c.ref)?c.ref:'';
+var CLAIM_L={tosubmit:['To submit','t-warn'],submitted:['Submitted','t-blue'],paid:['Paid','t-ok'],rejected:['Rejected','t-bad']};
+var claimTag=c=>{const l=CLAIM_L[c.status]||[cap(c.status),''];return`<span class="tag ${l[1]}">${l[0]}</span>`};
+function claimActions(i){const c=i.claim,po=POL(c.po)||{insurer:'the insurer'};
+  if(c.status==='tosubmit')return`<h3>Insurance claim: not sent yet</h3><p class="sub" style="margin-top:0">Submit it on TELUS eClaims, then type what ${esc(po.insurer)} approved and the claim number.</p>
+    <button class="btn s" data-act="claimCopy" data-i="${i.id}">Copy visit details for TELUS</button>
+    <div class="row" style="margin-top:8px"><div><label for="clA" style="margin-top:0">Approved ($)</label><input type="number" id="clA" min="0" step="0.01" value="${c.amt}"></div><div><label for="clR" style="margin-top:0">TELUS claim number</label><input id="clR" maxlength="40"></div></div>
+    <div class="bar"><button class="btn p" data-act="claimSubmit" data-i="${i.id}">Mark submitted</button><button class="btn d" data-act="claimReject" data-i="${i.id}">Insurer declined</button></div>
+    <p class="hint">If the approved amount is lower, the difference moves to what the patient owes.</p>`;
+  if(c.status==='submitted')return`<h3>Insurance claim: waiting for payment</h3><p class="sub" style="margin-top:0">Submitted${c.subAt?' '+fmtD(c.subAt):''}${telusRef(c)?' · TELUS '+esc(telusRef(c)):''}. When ${esc(po.insurer)}'s deposit arrives, check the amount and mark it received.</p>
+    <div class="row"><div><label for="clP" style="margin-top:0">Amount received ($)</label><input type="number" id="clP" min="0" step="0.01" value="${c.amt}"></div><div></div></div>
+    <div class="bar"><button class="btn p" data-act="claimPaid" data-i="${i.id}">Payment received</button><button class="btn d" data-act="claimReject" data-i="${i.id}">Claim rejected</button></div>
+    <p class="hint">If they paid less, the shortfall moves to what the patient owes. If rejected, the whole amount does.</p>`;
+  if(c.status==='paid')return`<p class="hint">${esc(po.insurer)} paid ${money(c.amt)}${c.paidAt?' on '+fmtD(c.paidAt):''}.${c.billed&&c.billed>c.amt?' Billed '+money(c.billed)+'; the shortfall moved to the patient.':''}</p>`;
+  return`<p class="hint">${esc(po.insurer)} rejected this claim${c.rejAt?' on '+fmtD(c.rejAt):''}. The amount moved to what the patient owes.</p><button class="btn s" data-act="claimReopen" data-i="${i.id}">Re-open claim</button>`}
+ACT.claimCopy=el=>{const i=INV(el.dataset.i);copyText(claimDetails(i.pid,POL(i.claim.po)||{insurer:''},AP(i.aid),i.items,i.total))};
+ACT.claimSubmit=el=>{const i=INV(el.dataset.i),c=i.claim,amt=+(+$('#clA').value).toFixed(2),ref=($('#clR').value||'').trim();
+  if(!(amt>=0)||amt>i.total)return toast('Enter the approved amount');if(!ref)return toast('Enter the TELUS claim number');
+  if(amt!==c.amt)c.billed=c.billed||c.amt;Object.assign(c,{amt,ref,status:'submitted',est:false,subAt:TODAY});audit('Claim submitted on TELUS for '+i.num+' ('+money(amt)+', '+ref+')',i.pid);save();render();invoiceDrawer(i.id);toast('Claim marked submitted')};
+ACT.claimPaid=el=>{const i=INV(el.dataset.i),c=i.claim,got=+(+$('#clP').value).toFixed(2);if(!(got>=0))return toast('Enter the amount received');
+  if(got<c.amt){c.billed=c.billed||c.amt}c.amt=Math.min(got,i.total);Object.assign(c,{status:'paid',paidAt:TODAY,at:TODAY});audit('Insurer payment received for '+i.num+' ('+money(got)+')',i.pid);save();render();invoiceDrawer(i.id);
+  toast(invDue(i)>0?'Recorded. '+money(invDue(i))+' moved to the patient':'Payment recorded')};
+ACT.claimReject=el=>{const i=INV(el.dataset.i);Object.assign(i.claim,{status:'rejected',rejAt:TODAY,at:TODAY});audit('Claim rejected for '+i.num,i.pid);save();render();invoiceDrawer(i.id);toast(money(invDue(i))+' moved to the patient')};
+ACT.claimReopen=el=>{const i=INV(el.dataset.i);i.claim.status=telusRef(i.claim)?'submitted':'tosubmit';audit('Claim re-opened for '+i.num,i.pid);save();render();invoiceDrawer(i.id)};
+ACT.claimSet=el=>{const i=INV(el.dataset.i);if(el.dataset.s==='rejected')return ACT.claimReject(el);i.claim.status=el.dataset.s;i.claim.at=TODAY;if(el.dataset.s==='paid')i.claim.paidAt=TODAY;audit('Claim '+el.dataset.s+' on '+i.num,i.pid);save();render();if(drawerOpen())invoiceDrawer(i.id)};
 function receiptText(i){const p=PT(i.pid)||{},a=AP(i.aid),s=a?ST(a.stid):null;
   return`${D.clinic.name.toUpperCase()}\n${D.clinic.address}${D.clinic.phone?' · '+D.clinic.phone:''}\n\nRECEIPT ${i.num}\nDate of service: ${i.date}\nPatient: ${pname(p)}${p.dob?'  (DOB '+p.dob+')':''}\n${s?`Practitioner: ${s.name.replace(/^Sample:\s*/,'')}, ${s.title}\nCollege registration #: ${s.reg||'(add in Setup › Staff)'}\n`:''}\n${i.items.map(x=>`${x.desc}  x${x.qty}  ${money(x.qty*x.price)}`).join('\n')}\n${i.disc?'Discount '+i.disc+'%\n':''}Total: ${money(i.total)}\n${i.claim&&i.claim.status!=='rejected'?`Billed to ${POL(i.claim.po).insurer}: ${money(i.claim.amt)}\n`:''}${i.pays.map(x=>`${x.amt<0?'Refunded':'Paid'} ${x.date} by ${x.m}: ${money(Math.abs(x.amt))}`).join('\n')}\nBalance owing: ${money(Math.max(0,invDue(i)))}`}
 ACT.receipt=el=>{const i=INV(el.dataset.i),t=receiptText(i);drawer('Receipt '+esc(i.num),`<pre>${esc(t)}</pre><p class="hint">Insurers need the practitioner's College registration number on every receipt.</p>`,`<button class="btn p" data-act="pdfDownload" data-i="${i.id}">Download PDF</button><button class="btn" data-act="copyReceipt" data-i="${i.id}">Copy text</button><button class="btn" data-act="invoice" data-i="${i.id}">Back</button>`)};
@@ -177,7 +217,7 @@ async function invoicePDF(i,how,docIn){
   i.pays.forEach(x=>row((x.amt<0?'Refunded ':'Paid ')+fmtD(x.date,{month:'short',day:'numeric'})+' · '+x.m,(x.amt<0?'+':'-')+money(Math.abs(x.amt))));
   y+=4;doc.setDrawColor(...ink);doc.line(W-M-260,y,W-M,y);y+=6;
   row(paid?'Paid in full':'Balance owing',money(Math.max(0,invDue(i))),true,paid?[18,122,74]:[217,74,47]);
-  if(i.claim&&i.claim.status==='submitted'){doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...mute);doc.text('Claim to '+(POL(i.claim.po)||{insurer:'insurer'}).insurer+' submitted, waiting for payment.',W-M-8,y+10,{align:'right'});doc.setFontSize(10.5);y+=18}
+  if(i.claim&&(i.claim.status==='submitted'||i.claim.status==='tosubmit')){doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...mute);doc.text('Billed directly to '+(POL(i.claim.po)||{insurer:'insurer'}).insurer+', waiting for their payment.',W-M-8,y+10,{align:'right'});doc.setFontSize(10.5);y+=18}
   if(i.claim&&i.claim.status==='rejected'){doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...mute);doc.text('Insurance claim was not approved; amount is payable by the patient.',W-M-8,y+10,{align:'right'});doc.setFontSize(10.5);y+=18}
   if(i.note){y+=10;doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...mute);doc.text(doc.splitTextToSize('Note: '+i.note,W-2*M),M,y+12);y+=20}
   doc.setFontSize(9);doc.setTextColor(...mute);doc.setFont('helvetica','normal');
@@ -197,14 +237,15 @@ ACT.statement=el=>{const p=PT(el.dataset.p),l=D.invoices.filter(i=>i.pid===p.id)
 ACT.copyStmt=()=>copyText(UI.stmt);
 function invTable(list){return`<table class="stack"><thead><tr><th>Invoice</th><th>Date</th><th>Patient</th><th>Items</th><th>Status</th><th class="n">Total</th><th class="n">Owing</th></tr></thead><tbody>
   ${list.map(i=>`<tr class="click" data-act="invoice" data-i="${i.id}"><td>${esc(i.num)}</td><td>${fmtD(i.date)}</td><td>${esc(pname(PT(i.pid)))}</td><td>${esc(i.items.map(x=>x.desc.replace(/ · .*/,'')).join(', '))}</td><td>${stateTag(invState(i))}</td><td class="n">${money(i.total)}</td><td class="n" style="${invDue(i)>0?'color:var(--coral);font-weight:700':''}">${money(Math.max(0,invDue(i)))}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">Nothing here.</td></tr>'}</tbody></table>`}
-function claimTable(list){return`<table class="stack"><thead><tr><th>Claim</th><th>Date</th><th>Patient</th><th>Insurer</th><th>Status</th><th class="n">Amount</th><th></th></tr></thead><tbody>
-  ${list.sort((a,b)=>b.date.localeCompare(a.date)).map(i=>`<tr><td><button class="link" data-act="invoice" data-i="${i.id}">${esc(i.claim.ref)}</button></td><td>${fmtD(i.date)}</td><td>${esc(pname(PT(i.pid)))}</td><td>${esc(POL(i.claim.po).insurer)}</td><td><span class="tag ${i.claim.status==='paid'?'t-ok':i.claim.status==='rejected'?'t-bad':'t-blue'}">${cap(i.claim.status)}</span></td><td class="n">${money(i.claim.amt)}</td><td>${i.claim.status==='submitted'?`<button class="btn s" data-act="claimSet" data-i="${i.id}" data-s="paid">Paid</button> <button class="btn s d" data-act="claimSet" data-i="${i.id}" data-s="rejected">Rejected</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">No claims.</td></tr>'}</tbody></table>`}
+function claimTable(list){const ord={tosubmit:0,submitted:1,rejected:2,paid:3};
+  return`<table class="stack"><thead><tr><th>Date</th><th>Patient</th><th>Insurer</th><th>TELUS claim #</th><th>Status</th><th class="n">Amount</th><th></th></tr></thead><tbody>
+  ${list.sort((a,b)=>(ord[a.claim.status]??9)-(ord[b.claim.status]??9)||b.date.localeCompare(a.date)).map(i=>`<tr class="click" data-act="invoice" data-i="${i.id}"><td>${fmtD(i.date)}</td><td>${esc(pname(PT(i.pid)))}</td><td>${esc((POL(i.claim.po)||{insurer:'—'}).insurer)}</td><td>${esc(telusRef(i.claim))||'<span class="sub">—</span>'}</td><td>${claimTag(i.claim)}</td><td class="n">${money(i.claim.amt)}${i.claim.est&&i.claim.status==='tosubmit'?'<div class="hint">estimate</div>':''}</td><td>${i.claim.status==='tosubmit'?'<span class="btn s">Submit</span>':i.claim.status==='submitted'?'<span class="btn s">Mark paid</span>':''}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">No claims.</td></tr>'}</tbody></table>`}
 
 /* ---------- billing page ---------- */
 ACT.billTab=el=>{UI.btab=el.dataset.t;if(location.hash!=='#billing')location.hash='billing';else render()};
 VIEW.billing=()=>{
   if(!can('billing'))return'<h1>Billing</h1><div class="note">Your role cannot see billing.</div>';
-  const owing=D.invoices.filter(i=>invDue(i)>0),ins=D.invoices.filter(i=>i.claim&&i.claim.status==='submitted');
+  const owing=D.invoices.filter(i=>invDue(i)>0),ins=D.invoices.filter(i=>i.claim&&(i.claim.status==='submitted'||i.claim.status==='tosubmit')),toSub=ins.filter(i=>i.claim.status==='tosubmit');
   fixPays();const mo=TODAY.slice(0,7),coll=D.invoices.reduce((s,i)=>s+i.pays.filter(p=>String(p.date||'').startsWith(mo)).reduce((t,p)=>t+p.amt,0),0);
   const tabs=[['owing','Owing'],['invoices','All invoices'],['day','Day end'],['claims','Insurance claims'],['packages','Packages & memberships'],['products','Products & inventory'],['gift','Gift cards']];
   let body='';
@@ -216,7 +257,7 @@ VIEW.billing=()=>{
      <div class="kpis"><div class="kpi"><b>${money(tot)}</b><span>collected</span></div>${Object.entries(by).map(([m,v])=>`<div class="kpi"><b>${money(v)}</b><span>${esc(m)}</span></div>`).join('')}</div>
      <p class="hint">Match these totals to the card terminal and cash drawer before closing.</p>
      <table class="stack"><thead><tr><th>Invoice</th><th>Patient</th><th>Method</th><th class="n">Amount</th></tr></thead><tbody>${pays.map(({i,p})=>`<tr class="click" data-act="invoice" data-i="${i.id}"><td>${esc(i.num)}</td><td>${esc(pname(PT(i.pid)))}</td><td>${esc(p.m)}</td><td class="n">${money(p.amt)}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">No payments this day.</td></tr>'}</tbody></table>`}
-  if(UI.btab==='claims'){const all=D.invoices.filter(i=>i.claim);body=`<div class="kpis"><div class="kpi"><b>${money(ins.reduce((s,i)=>s+i.claim.amt,0))}</b><span>waiting on insurers (${ins.length})</span></div><div class="kpi"><b>${all.filter(i=>i.claim.status==='rejected').length}</b><span>rejected claims to follow up</span></div></div>${claimTable(all)}`}
+  if(UI.btab==='claims'){const all=D.invoices.filter(i=>i.claim);body=`<div class="kpis"><div class="kpi ${toSub.length?'alert':''}"><b>${toSub.length}</b><span>to submit on TELUS</span></div><div class="kpi"><b>${money(ins.filter(i=>i.claim.status==='submitted').reduce((s,i)=>s+i.claim.amt,0))}</b><span>submitted, waiting for payment</span></div><div class="kpi"><b>${all.filter(i=>i.claim.status==='rejected').length}</b><span>rejected claims to follow up</span></div></div>${claimTable(all)}`}
   if(UI.btab==='packages')body=`<div class="bar"><span class="grow sub">Sell these at checkout. Credits are used automatically for matching visits.</span><button class="btn" data-act="editPkg" data-k="">New package or membership</button></div>
    <table class="stack"><thead><tr><th>Name</th><th>Type</th><th>Covers</th><th>Visits</th><th class="n">Price</th><th>Valid</th><th></th></tr></thead><tbody>${D.packages.map(k=>`<tr><td><b>${esc(k.name)}</b></td><td>${k.type==='membership'?'Membership (monthly)':'Package'}</td><td>${k.svc.map(s=>esc(SV(s).name)).join(', ')}</td><td>${k.count}${k.type==='membership'?' / month':''}</td><td class="n">${money(k.price)}</td><td>${k.days} days</td><td><button class="btn s" data-act="editPkg" data-k="${k.id}">Edit</button></td></tr>`).join('')}</tbody></table>
    <h2>Sold to patients</h2><table class="stack"><thead><tr><th>Patient</th><th>Package</th><th>Bought</th><th>Left</th><th>Expires</th></tr></thead><tbody>${D.ppk.map(x=>`<tr><td><button class="link" data-act="patient" data-p="${x.pid}">${esc(pname(PT(x.pid)))}</button></td><td>${esc(PKG(x.kid).name)}</td><td>${fmtD(x.bought)}</td><td>${x.left}</td><td>${x.exp<TODAY?'<span class="tag t-bad">Expired</span>':fmtD(x.exp)}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">None sold yet.</td></tr>'}</tbody></table>`;

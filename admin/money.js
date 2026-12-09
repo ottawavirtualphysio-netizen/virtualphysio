@@ -1,6 +1,13 @@
 /* money: checkout, invoices, insurance claims, packages, products, gift cards, reports */
 UI.btab='owing';UI.rrange='month';UI.payDay=TODAY;
 var METHODS=['Card','Debit','Cash','E-transfer','Card on file','Gift card'];
+/* gift cards: long random codes, checked against the balance (including anything already used in this checkout), refunds go back on the card */
+const GC_ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function newGiftCode(){let c;do{const r=crypto.getRandomValues(new Uint8Array(8));c='GIFT-'+[...r].map((x,i)=>(i===4?'-':'')+GC_ABC[x%GC_ABC.length]).join('')}while(D.gift.some(g=>g.code===c));return c}
+const gcKey=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/^GIFT/,'');
+const findGift=c=>{const k=gcKey(c);return k.length>=4?D.gift.find(g=>gcKey(g.code)===k):null};
+function giftCheck(code,amt,already){const g=findGift(code);if(!g)return{err:'Gift card not found. Check the code.'};const left=+(g.bal-(already||0)).toFixed(2);
+  if(left<=0)return{err:'This gift card has no balance left.'};if(amt>left+0.004)return{err:'This gift card only has '+money(left)+' left.'};return{g}}
 
 /* ---------- checkout ---------- */
 function polLeft(po){return Math.max(0,po.max-D.invoices.filter(i=>i.claim&&i.claim.po===po.id&&i.claim.status!=='rejected'&&i.date.slice(0,4)===TODAY.slice(0,4)).reduce((s,i)=>s+i.claim.amt,0))}
@@ -81,7 +88,7 @@ ACT.coCopyClaim=()=>{const C=UI.co,k=coCalc(),po=POL(C.po);copyText(claimDetails
 ACT.coMethod=el=>{UI.coM=el.value.replace(/ \(.*$/,'');drawCheckout()};
 ACT.coNote=el=>{UI.co.note=el.value};
 ACT.coPay=()=>{const m=($('#coM').value||'Card').replace(/ \(.*$/,''),amt=+(+$('#coAmt').value).toFixed(2);if(!(amt>0))return toast('Enter an amount');
-  let code='';if(m==='Gift card'){code=($('#coCode').value||'').trim().toUpperCase();const g=D.gift.find(x=>x.code===code);if(!g)return toast('Gift card not found');if(g.bal<amt)return toast('Gift card only has '+money(g.bal))}
+  let code='';if(m==='Gift card'){const g0=findGift($('#coCode').value);const used=g0?UI.co.pays.filter(x=>x.code===g0.code).reduce((t,x)=>t+x.amt,0):0;const r=giftCheck($('#coCode').value,amt,used);if(r.err)return toast(r.err);code=r.g.code}
   UI.co.pays.push({m,amt,code,date:TODAY});drawCheckout()};
 ACT.coUnpay=el=>{UI.co.pays.splice(+el.dataset.i,1);drawCheckout()};
 ACT.coDone=async el=>{if(el)el.disabled=true;
@@ -96,8 +103,8 @@ ACT.coDone=async el=>{if(el)el.disabled=true;
     if(x.kind==='product'){const pr=D.products.find(p=>p.id===x.ref);if(pr)pr.stock=Math.max(0,pr.stock-x.qty)}
     if(x.pkg){const pp=D.ppk.find(p=>p.id===x.pkg);if(pp)pp.left--}
     if(x.kind==='package'&&C.pid){const pk=PKG(x.ref);D.ppk.push({id:uid(),kid:pk.id,pid:C.pid,left:pk.count,bought:TODAY,exp:addDays(TODAY,pk.days)})}
-    if(x.kind==='gift'){const code='GIFT-'+Math.random().toString(36).slice(2,6).toUpperCase();D.gift.push({code,orig:x.price,bal:x.price,to:C.pid?pname(PT(C.pid)):'',issued:TODAY});x.desc='Gift card '+code;made.push(code)}});
-  inv.pays.forEach(x=>{if(x.code){const g=D.gift.find(z=>z.code===x.code);if(g)g.bal=+(g.bal-x.amt).toFixed(2)}});
+    if(x.kind==='gift'){const code=newGiftCode();D.gift.push({code,orig:x.price,bal:x.price,to:C.pid?pname(PT(C.pid)):'',pid:C.pid||'',issued:TODAY,inv:inv.num,log:[{d:TODAY,amt:x.price,what:'Issued '+inv.num}]});x.desc='Gift card '+code;made.push(code)}});
+  inv.pays.forEach(x=>{if(x.code){const g=D.gift.find(z=>z.code===x.code);if(g){g.bal=+Math.max(0,g.bal-x.amt).toFixed(2);(g.log=g.log||[]).push({d:TODAY,amt:-x.amt,what:'Used on '+inv.num})}}});
   D.invoices.push(inv);if(a){a.inv=inv.id;if(a.status==='booked')a.status='arrived'}
   if(C.pid){send('Receipt','Email',C.pid,'Receipt '+inv.num+' for '+money(k.total)+' from '+D.clinic.name,inv.aid||'');
     if(a&&D.notif.review.on&&!D.outbox.some(o=>o.to===C.pid&&o.kind==='Review request'))send('Review request','Email',C.pid,fillTpl(D.notif.tpl.review,a,{link:D.notif.review.link}))}
@@ -118,13 +125,21 @@ function invoiceDrawer(id){
    ${i.pays.map(x=>`<tr><td colspan="2">${x.amt<0?'Refund':'Payment'} · ${esc(x.m)} · ${fmtD(x.date)}</td><td class="n">${x.amt<0?'+'+money(-x.amt):'-'+money(x.amt)}</td></tr>`).join('')}
    <tr><td colspan="2"><b>Patient owes</b></td><td class="n" style="font-weight:800;color:${due>0?'var(--coral)':'var(--ok)'}">${money(Math.max(0,due))}</td></tr></tbody></table>
    ${i.note?`<p class="hint">Note: ${esc(i.note)}</p>`:''}
-   ${due>0?`<h3>Take payment</h3><div class="row"><select id="ipM">${METHODS.filter(m=>m!=='Card on file'||(p&&p.card)).map(m=>`<option>${m}</option>`).join('')}</select><input type="number" id="ipA" step="0.01" value="${due}"><button class="btn p" data-act="invPay" data-i="${i.id}">Record payment</button></div>`:''}
+   ${due>0?`<h3>Take payment</h3><div class="row"><select id="ipM" data-act="ipM">${METHODS.filter(m=>m!=='Card on file'||(p&&p.card)).map(m=>`<option>${m}</option>`).join('')}</select><input id="ipCode" placeholder="Gift card code" style="display:none"><input type="number" id="ipA" step="0.01" value="${due}"><button class="btn p" data-act="invPay" data-i="${i.id}">Record payment</button></div>`:''}
    ${i.claim?claimActions(i):''}`,
    `<button class="btn p" data-act="pdfDownload" data-i="${i.id}">Download PDF</button><button class="btn" data-act="pdfPrint" data-i="${i.id}">Print</button>${p?`<button class="btn" data-act="emailReceipt" data-i="${i.id}">Email to patient</button>`:''}<button class="btn" data-act="receipt" data-i="${i.id}">Receipt text</button>${invPaid(i)>0?`<button class="btn d" data-act="refund" data-i="${i.id}">Refund</button>`:''}${a?`<button class="btn" data-act="appt" data-a="${a.id}">Appointment</button>`:''}`);
 }
-ACT.invPay=el=>{const i=INV(el.dataset.i),amt=+(+$('#ipA').value).toFixed(2);if(!(amt>0))return toast('Enter an amount');i.pays.push({m:$('#ipM').value,amt,date:TODAY});audit('Recorded payment on '+i.num,i.pid);save();render();invoiceDrawer(i.id);toast('Payment recorded')};
-ACT.refund=el=>{const i=INV(el.dataset.i);drawer('Refund '+esc(i.num),`<label for="rfA">Amount</label><input type="number" id="rfA" step="0.01" value="${invPaid(i)}"><label for="rfM">Refund to</label><select id="rfM">${METHODS.map(m=>`<option>${m}</option>`).join('')}</select>`,`<button class="btn p" data-act="doRefund" data-i="${i.id}">Record refund</button><button class="btn" data-act="invoice" data-i="${i.id}">Back</button>`)};
-ACT.doRefund=el=>{const i=INV(el.dataset.i),amt=Math.min(invPaid(i),+$('#rfA').value||0);if(!(amt>0))return toast('Enter an amount');i.pays.push({m:$('#rfM').value,amt:-amt,date:TODAY});audit('Refunded '+money(amt)+' on '+i.num,i.pid);save();render();invoiceDrawer(i.id);toast('Refund recorded')};
+ACT.ipM=el=>{const c=$('#ipCode');if(c){c.style.display=el.value==='Gift card'?'':'none';if(el.value==='Gift card')c.focus()}};
+ACT.invPay=el=>{const i=INV(el.dataset.i),amt=+(+$('#ipA').value).toFixed(2),m=$('#ipM').value;if(!(amt>0))return toast('Enter an amount');
+  let code='';if(m==='Gift card'){const r=giftCheck($('#ipCode').value,amt,0);if(r.err)return toast(r.err);code=r.g.code;r.g.bal=+(r.g.bal-amt).toFixed(2);(r.g.log=r.g.log||[]).push({d:TODAY,amt:-amt,what:'Used on '+i.num})}
+  i.pays.push({m,amt,date:TODAY,...(code?{code}:{})});audit('Recorded payment on '+i.num,i.pid);save();render();invoiceDrawer(i.id);toast('Payment recorded')};
+ACT.refund=el=>{const i=INV(el.dataset.i);drawer('Refund '+esc(i.num),`<label for="rfA">Amount</label><input type="number" id="rfA" step="0.01" value="${invPaid(i)}"><label for="rfM">Refund to</label><select id="rfM" data-act="rfM">${METHODS.filter(m=>m!=='Card on file').map(m=>`<option>${m}</option>`).join('')}</select><input id="rfCode" placeholder="Gift card code" value="${esc((i.pays.find(x=>x.code)||{}).code||'')}" style="display:none;margin-top:8px"><p class="hint" id="rfHint" style="display:none">The amount goes back on this gift card. Leave empty to issue a new gift card for it.</p>`,`<button class="btn p" data-act="doRefund" data-i="${i.id}">Record refund</button><button class="btn" data-act="invoice" data-i="${i.id}">Back</button>`)};
+ACT.rfM=el=>{const on=el.value==='Gift card';$('#rfCode').style.display=on?'':'none';$('#rfHint').style.display=on?'':'none'};
+ACT.doRefund=el=>{const i=INV(el.dataset.i),amt=Math.min(invPaid(i),+$('#rfA').value||0),m=$('#rfM').value;if(!(amt>0))return toast('Enter an amount');
+  let code='';if(m==='Gift card'){const typed=($('#rfCode').value||'').trim();let g=typed?findGift(typed):null;if(typed&&!g)return toast('Gift card not found. Check the code.');
+    if(!g){g={code:newGiftCode(),orig:amt,bal:0,to:i.pid?pname(PT(i.pid)):'',pid:i.pid||'',issued:TODAY,inv:i.num,log:[]};D.gift.push(g)}
+    g.bal=+(g.bal+amt).toFixed(2);(g.log=g.log||[]).push({d:TODAY,amt,what:'Refund from '+i.num});code=g.code}
+  i.pays.push({m,amt:-amt,date:TODAY,...(code?{code}:{})});if(code)toast('Refunded '+money(amt)+' to gift card '+code);audit('Refunded '+money(amt)+' on '+i.num,i.pid);save();render();invoiceDrawer(i.id);toast('Refund recorded')};
 // claim steps: To submit (send on TELUS) -> Submitted (waiting for the deposit) -> Paid or Rejected
 var telusRef=c=>c&&c.ref&&!/^CLM-\d+$/.test(c.ref)?c.ref:'';
 var CLAIM_L={tosubmit:['To submit','t-warn'],submitted:['Submitted','t-blue'],paid:['Paid','t-ok'],rejected:['Rejected','t-bad']};
@@ -263,8 +278,11 @@ VIEW.billing=()=>{
    <h2>Sold to patients</h2><table class="stack"><thead><tr><th>Patient</th><th>Package</th><th>Bought</th><th>Left</th><th>Expires</th></tr></thead><tbody>${D.ppk.map(x=>`<tr><td><button class="link" data-act="patient" data-p="${x.pid}">${esc(pname(PT(x.pid)))}</button></td><td>${esc(PKG(x.kid).name)}</td><td>${fmtD(x.bought)}</td><td>${x.left}</td><td>${x.exp<TODAY?'<span class="tag t-bad">Expired</span>':fmtD(x.exp)}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">None sold yet.</td></tr>'}</tbody></table>`;
   if(UI.btab==='products')body=`<div class="bar"><span class="grow sub">Stock goes down automatically when you sell at checkout.</span><button class="btn" data-act="addProduct">Add product</button></div>
    <table class="stack"><thead><tr><th>Product</th><th>SKU</th><th>Price</th><th>In stock</th><th>Reorder at</th><th></th></tr></thead><tbody>${D.products.map(x=>`<tr><td><input value="${esc(x.name)}" data-edit="products|${x.id}|name"></td><td><input value="${esc(x.sku)}" data-edit="products|${x.id}|sku" style="max-width:110px"></td><td><input type="number" min="0" step="0.01" value="${x.price}" data-edit="products|${x.id}|price|n" style="max-width:100px"></td><td><input type="number" min="0" value="${x.stock}" data-edit="products|${x.id}|stock|n" style="max-width:90px"></td><td><input type="number" min="0" value="${x.low}" data-edit="products|${x.id}|low|n" style="max-width:90px"></td><td>${x.stock<=x.low?'<span class="tag t-bad">Reorder</span>':''}</td></tr>`).join('')}</tbody></table>`;
-  if(UI.btab==='gift')body=`<div class="bar"><span class="grow sub">Sell a gift card from New sale. Patients redeem it as a payment method.</span><button class="btn" data-act="sale" data-p="">Sell gift card</button></div>
-   <table class="stack"><thead><tr><th>Code</th><th>For</th><th>Issued</th><th class="n">Original</th><th class="n">Balance</th></tr></thead><tbody>${D.gift.map(g=>`<tr><td><b>${esc(g.code)}</b></td><td>${esc(g.to)||'—'}</td><td>${fmtD(g.issued)}</td><td class="n">${money(g.orig)}</td><td class="n">${money(g.bal)}</td></tr>`).join('')}</tbody></table>`;
+  if(UI.btab==='gift'){const live=D.gift.filter(g=>g.bal>0.004),q=UI.gcQ||'',hit=q?findGift(q):null;
+    body=`<div class="kpis"><div class="kpi"><b>${money(live.reduce((t,g)=>t+g.bal,0))}</b><span>unused gift card balance (${live.length} card${live.length===1?'':'s'})</span></div></div>
+   <div class="card" style="margin-bottom:14px"><div class="bar" style="margin:0;flex-wrap:wrap"><label for="gcQ" style="margin:0">Check a gift card</label><input id="gcQ" data-live="gcQ" value="${esc(q)}" placeholder="Type or scan the code" style="max-width:260px"><span class="grow">${q?(hit?`<b>${esc(hit.code)}</b>: <b style="color:var(--ok)">${money(hit.bal)}</b> left of ${money(hit.orig)}`:'<span style="color:var(--coral)">No gift card with that code</span>'):''}</span><button class="btn" data-act="sale" data-p="">Sell gift card</button></div>
+   <p class="hint" style="margin:8px 0 0">Gift cards in Ontario can't expire. Patients use them at checkout by choosing Gift card and typing the code.</p></div>
+   <table class="stack"><thead><tr><th>Code</th><th>Bought by</th><th>Issued</th><th class="n">Original</th><th class="n">Balance</th><th></th></tr></thead><tbody>${D.gift.slice().sort((a,b)=>String(b.issued).localeCompare(String(a.issued))).map(g=>`<tr><td><b>${esc(g.code)}</b>${(g.log||[]).length>1?`<div class="hint">${(g.log||[]).slice(-3).map(l=>esc(fmtD(l.d)+' '+l.what+' '+(l.amt>0?'+':'')+money(l.amt))).join('<br>')}</div>`:''}</td><td>${esc(g.to)||'—'}</td><td>${fmtD(g.issued)}</td><td class="n">${money(g.orig)}</td><td class="n"><b>${money(g.bal)}</b></td><td><button class="btn s" data-act="gcPrint" data-c="${esc(g.code)}">Print</button></td></tr>`).join('')||'<tr><td colspan="6" class="empty">No gift cards yet.</td></tr>'}</tbody></table>`}
   return`<div class="bar" style="margin-top:0"><div class="grow"><h1>Billing</h1><p class="sub">Invoices, payments, insurance and sales</p></div><button class="btn p" data-act="sale" data-p="">New sale</button></div>
    <div class="kpis"><div class="kpi ${owing.length?'alert':''}"><b>${money(owing.reduce((s,i)=>s+invDue(i),0))}</b><span>owed by patients</span></div><div class="kpi"><b>${money(ins.reduce((s,i)=>s+i.claim.amt,0))}</b><span>owed by insurers</span></div><div class="kpi"><b>${money(coll)}</b><span>collected this month</span></div></div>
    <div class="tabs">${tabs.map(([k,l])=>`<button class="${UI.btab===k?'on':''}" data-act="billTab" data-t="${k}">${l}</button>`).join('')}</div>${body}`;
@@ -362,3 +380,9 @@ async function insPDF(p,l,f,t){
   for(const i of l){doc.addPage();await invoicePDF(i,'stmt',doc)}
   doc.save('Insurance-receipts-'+(pname(p)||'patient').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'-')+'-'+f.slice(0,4)+(t.slice(0,4)!==f.slice(0,4)?'-'+t.slice(0,4):'')+'.pdf');
   audit('Downloaded insurance receipts ('+l.length+')',p.id);save();toast('PDF saved to your Downloads')}
+
+ACT.gcPrint=el=>{const g=D.gift.find(x=>x.code===el.dataset.c);if(!g)return;const c=D.clinic,w=window.open('','_blank');if(!w)return toast('Allow pop-ups to print');
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Gift card ${esc(g.code)}</title><style>body{font:16px/1.5 system-ui,sans-serif;margin:40px;color:#141a22}.card{max-width:520px;border:2px solid ${esc(c.color||'#1f47c8')};border-radius:18px;padding:30px}.amt{font-size:44px;font-weight:800;color:${esc(c.color||'#1f47c8')};margin:10px 0}.code{font:700 22px ui-monospace,monospace;letter-spacing:2px;background:#f4f6fa;border-radius:10px;padding:10px 14px;display:inline-block}small{color:#5b6676}</style></head>
+   <body><div class="card"><b style="font-size:20px">${esc(c.name||'Virtual Physio')}</b><div><small>Gift card</small></div><div class="amt">${money(g.bal)}</div><div class="code">${esc(g.code)}</div>
+   <p><small>Use this code to pay for any service or product${c.phone?'. Questions? '+esc(c.phone):''}. No expiry date. Keep this card safe; anyone with the code can use the balance.</small></p></div></body></html>`);
+  w.document.close();setTimeout(()=>{w.focus();w.print()},300);audit('Printed gift card '+g.code,g.pid||'');save()};

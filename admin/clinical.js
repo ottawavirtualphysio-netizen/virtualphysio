@@ -2,7 +2,7 @@
 UI.pq='';UI.pf='all';UI.ptab='overview';UI.ctab='unsigned';
 
 var age=dob=>{if(!dob)return'';const d=new Date(dob+'T12:00'),n=new Date();let a=n.getFullYear()-d.getFullYear();if(n<new Date(n.getFullYear(),d.getMonth(),d.getDate()))a--;return a};
-var nextVisit=pid=>D.appts.filter(a=>a.pid===pid&&a.status==='booked'&&a.date>=TODAY).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start))[0];
+var nextVisit=pid=>D.appts.filter(a=>a.pid===pid&&a.status==='booked'&&(a.date>TODAY||(a.date===TODAY&&String(a.start)>=nowHM()))).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start))[0];
 var lastVisit=pid=>D.appts.filter(a=>a.pid===pid&&(a.status==='arrived')&&a.date<=TODAY).sort((a,b)=>(b.date+b.start).localeCompare(a.date+a.start))[0];
 
 VIEW.patients=()=>{
@@ -70,7 +70,7 @@ function ptChartsHTML(pid){const waiting=unCharted().filter(a=>a.pid===pid),cs=D
   const one=c=>{const a=AP(c.aid),t=TPL(c.tpl),first=t.fields.find(f=>f.t==='text');
     return`<div class="item click" tabindex="0" data-act="chartOpen" data-c="${c.id}"><div class="m"><b>${dt(chDate(c))}${a?' '+fmtT(a.start):''} · ${esc(a?SV(a.sid).name:t.name)}</b> ${c.signed?'<span class="tag t-ok">Signed</span>':'<span class="tag t-warn">Draft</span>'}${c.add.length?' <span class="tag">Addendum</span>':''}<small>${esc(stName(c.by))}${first&&c.f[first.k]?' · '+esc(String(c.f[first.k]).slice(0,110)):''}</small></div><button class="btn s ${c.signed?'':'p'}" data-act="chartOpen" data-c="${c.id}">${c.signed?'View':'Finish and sign'}</button></div>`};
   const h=(t,n)=>`<h3 style="margin:16px 0 8px">${t} <span class="sub" style="font-weight:500">(${n})</span></h3>`;
-  return(waiting.length?h('Waiting for a note',waiting.length)+`<div class="list">${waiting.map(a=>`<div class="item click" tabindex="0" data-act="chart" data-a="${a.id}"><div class="m"><b>${dt(a.date)} ${fmtT(a.start)} · ${esc(SV(a.sid).name)}</b> <span class="tag t-warn">No note</span><small>${esc(stName(a.stid))}${a.inv?' · checked out':' · checked in'}</small></div><button class="btn s p" data-act="chart" data-a="${a.id}">Start chart</button></div>`).join('')}</div>`:'')
+  return(waiting.length?h('Waiting for a note',waiting.length)+`<div class="list">${waiting.map(a=>`<div class="item click" tabindex="0" data-act="chart" data-a="${a.id}"><div class="m"><b>${dt(a.date)} ${fmtT(a.start)} · ${esc(SV(a.sid).name)}</b> <span class="tag t-warn">No note</span><small>${esc(stName(a.stid))}${' · '+visitState(a)}</small></div><button class="btn s p" data-act="chart" data-a="${a.id}">Start chart</button></div>`).join('')}</div>`:'')
    +(drafts.length?h('Drafts to finish',drafts.length)+`<div class="list">${drafts.map(one).join('')}</div>`:'')
    +h('Signed notes',signed.length)+(signed.length?`<div class="list">${signed.map(one).join('')}</div>`:'<div class="empty">No signed notes yet.</div>')}
 // from the Charts page: click a row to see that patient's charts; click the name for the patient file
@@ -261,7 +261,7 @@ VIEW.charts=()=>{
   let body='';
   if(UI.ctab==='unsigned'){const l=D.charts.filter(c=>!c.signed);body=chartList(l,'No drafts waiting. Nice work.')}
   if(UI.ctab==='todo'){const l=unCharted().filter(a=>D.role!=='practitioner'||a.stid===D.me);
-    body=`<div class="list">${l.map(a=>`<div class="item click" tabindex="0" data-act="ptCharts" data-p="${a.pid}"><div class="m"><b><button class="link" data-act="patient" data-p="${a.pid}">${esc(pname(PT(a.pid)))}</button></b><small>${fmtD(a.date)} ${fmtT(a.start)} · ${esc(SV(a.sid).name)} · ${esc(stName(a.stid))}${a.inv?' · checked out':' · checked in'}</small></div><button class="btn s p" data-act="chart" data-a="${a.id}">Start chart</button></div>`).join('')||'<div class="empty">Every visit has a note.</div>'}</div>`}
+    body=`<div class="list">${l.map(a=>`<div class="item click" tabindex="0" data-act="ptCharts" data-p="${a.pid}"><div class="m"><b><button class="link" data-act="patient" data-p="${a.pid}">${esc(pname(PT(a.pid)))}</button></b><small>${fmtD(a.date)} ${fmtT(a.start)} · ${esc(SV(a.sid).name)} · ${esc(stName(a.stid))}${' · '+visitState(a)}</small></div><button class="btn s p" data-act="chart" data-a="${a.id}">Start chart</button></div>`).join('')||'<div class="empty">Every visit has a note.</div>'}</div>`}
   if(UI.ctab==='recent'){const l=D.charts.filter(c=>c.signed).sort((a,b)=>b.signedAt.localeCompare(a.signedAt)).slice(0,30);body=chartList(l,'Nothing signed yet.')}
   if(UI.ctab==='forms'){const l=D.responses.slice().sort((a,b)=>(a.status===b.status?b.sent.localeCompare(a.sent):a.status==='sent'?-1:1));
     body=`<table class="stack"><thead><tr><th>Patient</th><th>Form</th><th>Status</th><th>Next visit</th><th></th></tr></thead><tbody>${l.map(r=>{const nx=nextVisit(r.pid);return`<tr><td><button class="link" data-act="patient" data-p="${r.pid}" data-tab="forms">${esc(pname(PT(r.pid)))}</button></td><td>${esc(D.forms.find(f=>f.id===r.fid).name)}</td><td>${r.status==='complete'?'<span class="tag t-ok">Complete</span>':'<span class="tag t-warn">Waiting</span>'}</td><td>${nx?fmtD(nx.date):'—'}</td><td>${r.status!=='complete'?`<button class="btn s" data-act="resendIntake" data-p="${r.pid}">Remind</button>`:''}</td></tr>`}).join('')}</tbody></table>`}

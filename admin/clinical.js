@@ -146,26 +146,35 @@ function growBox(t){const cs=getComputedStyle(t),lh=parseFloat(cs.lineHeight)||2
 const hasVal=v=>Array.isArray(v)?v.length>0:String(v??'').trim()!=='';
 const chartFilled=f=>Object.values(f||{}).some(hasVal);
 function chartTools(c,prev){
-  const pre=D.presets.filter(x=>x.tpl===c.tpl).sort((a,b)=>a.name.localeCompare(b.name)),cur=D.presets.find(x=>x.id===UI.chartPre);
+  // prefills: "Just me" ones show only to the person who saved them; "Whole team" ones to everyone who charts
+  const mineP=x=>x.by===D.me,seeP=x=>x.shared!==false||mineP(x),canDel=x=>mineP(x)||D.role==='admin';
+  const pre=D.presets.filter(x=>x.tpl===c.tpl&&seeP(x)).sort((a,b)=>a.name.localeCompare(b.name)),cur=D.presets.find(x=>x.id===UI.chartPre);
+  const opt=x=>`<option value="${x.id}">${esc(x.name)}${mineP(x)?(x.shared===false?' (just me)':''):' ('+esc(stName(x.by)||'team')+')'}</option>`;
+  const own=pre.filter(mineP),team=pre.filter(x=>!mineP(x));
+  const sh=UI.presetShared!==undefined?UI.presetShared:(cur&&mineP(cur)?cur.shared!==false:false);
   return`<div class="bar chtools">${!chartFilled(c.f)?`<label for="chTpl" style="margin:0">Template</label><select id="chTpl" data-act="chartTpl" style="width:auto">${D.templates.map(x=>`<option value="${x.id}" ${x.id===c.tpl?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:''}
-    ${pre.length?`<label for="chPre" style="margin:0">Prefill</label><select id="chPre" data-act="prefill" style="width:auto"><option value="">Choose a saved prefill…</option>${pre.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>`:''}
+    ${pre.length?`<label for="chPre" style="margin:0">Prefill</label><select id="chPre" data-act="prefill" style="width:auto"><option value="">Choose a saved prefill…</option>${own.length&&team.length?`<optgroup label="My prefills">${own.map(opt).join('')}</optgroup><optgroup label="Team prefills">${team.map(opt).join('')}</optgroup>`:pre.map(opt).join('')}</select>`:''}
     <button class="btn s" data-act="presetAsk">Save as prefill</button>
     ${prev&&prev.tpl===c.tpl?`<button class="btn s" data-act="chartCopy" data-c="${prev.id}">Copy forward from ${fmtD((AP(prev.aid)||{date:prev.signedAt}).date)}</button>`:''}</div>
-   ${UI.chartUndo&&cur?`<div class="note bar" style="margin:0 0 8px">Filled from "${esc(cur.name)}". <button class="link" data-act="prefillUndo">Undo</button><span class="grow"></span><button class="link" data-act="presetDel" data-id="${cur.id}" style="color:var(--coral)">Delete this prefill</button></div>`:''}
-   ${UI.presetAsk?`<div class="note" style="margin:0 0 8px"><label for="psName" style="margin-top:0">Save what's filled in now as a prefill for "${esc(TPL(c.tpl).name)}"</label><div class="bar" style="margin:6px 0 0"><input id="psName" class="grow" style="width:auto;flex:1" placeholder="e.g. Low back pain, lifting injury" maxlength="60" value="${esc(cur?cur.name:'')}"><button class="btn p" data-act="presetSave">Save</button><button class="btn" data-act="presetCancel">Cancel</button></div><p class="hint" style="margin:6px 0 0">Everyone on the team can use it. Saving with the same name replaces the old one.</p></div>`:''}`}
+   ${UI.chartUndo&&cur?`<div class="note bar" style="margin:0 0 8px">Filled from "${esc(cur.name)}"${mineP(cur)?'':' by '+esc(stName(cur.by))}. <button class="link" data-act="prefillUndo">Undo</button><span class="grow"></span>${canDel(cur)?`<button class="link" data-act="presetDel" data-id="${cur.id}" style="color:var(--coral)">Delete this prefill</button>`:''}</div>`:''}
+   ${UI.presetAsk?`<div class="note" style="margin:0 0 8px"><label for="psName" style="margin-top:0">Save what's filled in now as a prefill for "${esc(TPL(c.tpl).name)}"</label><div class="bar" style="margin:6px 0 0"><input id="psName" class="grow" style="width:auto;flex:1" placeholder="e.g. Low back pain, lifting injury" maxlength="60" value="${esc(cur&&mineP(cur)?cur.name:'')}"><button class="btn p" data-act="presetSave">Save</button><button class="btn" data-act="presetCancel">Cancel</button></div>
+     <div class="seg" role="radiogroup" aria-label="Who can use it" style="margin-top:8px"><button type="button" role="radio" aria-checked="${!sh}" class="${sh?'':'on'}" data-act="presetWho" data-v="0">Just me</button><button type="button" role="radio" aria-checked="${sh}" class="${sh?'on':''}" data-act="presetWho" data-v="1">Whole team</button></div>
+     <p class="hint" style="margin:6px 0 0">${sh?'Everyone who writes charts can use it.':'Only you will see it in your Prefill menu.'} Saving with the same name as one of yours replaces it.</p></div>`:''}`}
+ACT.presetWho=el=>{readChart();UI.presetShared=el.dataset.v==='1';const n=$('#psName')&&$('#psName').value;chartEditor(UI.chartC);if(n!=null&&$('#psName'))$('#psName').value=n};
 ACT.prefill=el=>{const pr=D.presets.find(x=>x.id===el.value);if(!pr)return;const c=UI.chartC;readChart();
   UI.chartUndo=JSON.parse(JSON.stringify(c.f));UI.chartPre=pr.id;UI.presetAsk=false;
   Object.entries(pr.f).forEach(([k,v])=>{if(hasVal(v))c.f[k]=JSON.parse(JSON.stringify(v))});
   chartEditor(c);toast('Filled from "'+pr.name+'". Edit anything that is different today.')};
 ACT.prefillUndo=()=>{const c=UI.chartC;if(!UI.chartUndo)return;c.f=UI.chartUndo;UI.chartUndo=null;chartEditor(c)};
-ACT.presetAsk=()=>{readChart();if(!chartFilled(UI.chartC.f))return toast('Fill in the entries you want to save first');UI.presetAsk=true;chartEditor(UI.chartC);const i=$('#psName');if(i)i.focus()};
+ACT.presetAsk=()=>{readChart();if(!chartFilled(UI.chartC.f))return toast('Fill in the entries you want to save first');UI.presetAsk=true;UI.presetShared=undefined;chartEditor(UI.chartC);const i=$('#psName');if(i)i.focus()};
 ACT.presetCancel=()=>{readChart();UI.presetAsk=false;chartEditor(UI.chartC)};
 ACT.presetSave=()=>{const name=($('#psName').value||'').trim();if(!name)return toast('Give the prefill a name');const c=UI.chartC;readChart();
   const f={};Object.entries(c.f).forEach(([k,v])=>{if(hasVal(v))f[k]=v});
-  let x=D.presets.find(p=>p.tpl===c.tpl&&p.name.toLowerCase()===name.toLowerCase());
-  if(x)Object.assign(x,{name,f,by:D.me,at:nowStamp()});else{x={id:uid(),tpl:c.tpl,name,f,by:D.me,at:nowStamp()};D.presets.push(x)}
-  UI.presetAsk=false;UI.chartPre=x.id;save();chartEditor(c);toast('Prefill "'+name+'" saved')};
-ACT.presetDel=el=>{const x=D.presets.find(p=>p.id===el.dataset.id);if(!x)return;readChart();D.presets=D.presets.filter(p=>p!==x);UI.chartPre=null;UI.chartUndo=null;save();chartEditor(UI.chartC);toast('Prefill "'+x.name+'" deleted')};
+  const cur=D.presets.find(x=>x.id===UI.chartPre),shared=UI.presetShared!==undefined?UI.presetShared:(cur&&cur.by===D.me?cur.shared!==false:false);
+  let x=D.presets.find(p=>p.tpl===c.tpl&&p.by===D.me&&p.name.toLowerCase()===name.toLowerCase());
+  if(x)Object.assign(x,{name,f,shared,at:nowStamp()});else{x={id:uid(),tpl:c.tpl,name,f,by:D.me,shared,at:nowStamp()};D.presets.push(x)}
+  UI.presetAsk=false;UI.presetShared=undefined;UI.chartPre=x.id;save();chartEditor(c);toast('Prefill "'+name+'" saved'+(shared?' for the whole team':' for you only'))};
+ACT.presetDel=el=>{const x=D.presets.find(p=>p.id===el.dataset.id);if(!x)return;if(x.by!==D.me&&D.role!=='admin')return toast('Only '+stName(x.by)+' can delete this prefill');readChart();D.presets=D.presets.filter(p=>p!==x);UI.chartPre=null;UI.chartUndo=null;save();chartEditor(UI.chartC);toast('Prefill "'+x.name+'" deleted')};
 function chartEditor(c){
   if(!can('chart'))return toast('Your role cannot open chart notes');
   if(!UI.chartC||UI.chartC.id!==c.id){UI.chartUndo=null;UI.chartPre=null;UI.presetAsk=false}

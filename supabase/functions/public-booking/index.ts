@@ -102,7 +102,10 @@ async function accountFor(email: string, cfg: Any, n: Any) {
       mode: a ? a.mode : '', provider: s ? { name: s.name, title: s.title || '', reg: s.reg || '' } : null };
   }).sort((x: Any, y: Any) => String(y.date).localeCompare(String(x.date)));
   const done = await intakeDone(ids);
-  return { email, patients: pts.map((p) => ({ id: p.id, first: p.first, last: p.last, dob: p.dob || '', address: p.address || '', intake: done.has(p.id) })), visits, invoices };
+  const { data: po } = await db.from('records').select('data').eq('coll', 'policies').in('data->>pid', ids);
+  const mask = (m: string) => { m = String(m || ''); return m.length > 4 ? '•••• ' + m.slice(-4) : m; };
+  const ins = (pid: string) => (po || []).map((r) => r.data as Any).filter((x) => x.pid === pid && !x.removed).map((x) => ({ id: x.id, insurer: x.insurer, member: mask(x.member), direct: !!x.direct }));
+  return { email, patients: pts.map((p) => ({ id: p.id, first: p.first, last: p.last, dob: p.dob || '', address: p.address || '', intake: done.has(p.id), ins: ins(p.id) })), visits, invoices };
 }
 // returning-patient facts for the booking rules: earlier visits, last attended visit
 async function history(pid: string) {
@@ -281,6 +284,22 @@ Deno.serve(async (req) => {
       }
       return out({ ok: true });
     }
+    if (b.action === 'insurance') {
+      if (cfg.pol.accounts !== true) return out({ error: 'Patient sign-in is not available.' }, 403);
+      const em = await sessionEmail(clip(b.s, 100)), pts = em ? await patientsByEmail(em) : [];
+      const p = pts.find((x) => x.id === clip(b.pid, 40));
+      if (!p) return out({ error: 'Please sign in again.' }, 401);
+      const insurer = clip(b.insurer, 80), member = clip(b.member, 60);
+      if (!insurer) return out({ error: 'Pick your insurance company.' }, 400);
+      const { data: cur } = await db.from('records').select('data').eq('coll', 'policies').eq('data->>pid', p.id);
+      const mine = (cur || []).map((r) => r.data as Any);
+      let po = b.po ? mine.find((x) => x.id === clip(b.po, 40)) : mine.find((x) => String(x.insurer).toLowerCase() === insurer.toLowerCase());
+      if (po) { po = { ...po, insurer, member: member || po.member }; }
+      else po = { id: 'w' + uid(), pid: p.id, insurer, plan: '', member, holder: 'Self', coverage: 80, max: 500, direct: false };
+      await db.from('records').upsert({ coll: 'policies', id: po.id, data: po });
+      await db.from('audit_log').insert({ who: 'Patient (online)', what: 'Updated insurance online: ' + insurer, pid: p.id });
+      return out({ ok: true, me: await accountFor(em, cfg, n) });
+    }
     if (b.action === 'reschedule' || b.action === 'cancel') {
       if (cfg.pol.selfManage !== true) return out({ error: 'Online changes are turned off. Please call or email us to change your appointment.' }, 403);
       return await changeOnline(b, cfg, staff, services, n, last);
@@ -365,7 +384,10 @@ Deno.serve(async (req) => {
     const needling = cfg.forms.find((f: Any) => f.when === 'service:' + v.id);
     if (needling) { const r = { id: 'w' + uid(), pid: p.id, fid: needling.id, status: 'sent', sent: n.date, done: '', a: {} }; rows.push({ coll: 'responses', id: r.id, data: r }); }
     const insurer = clip(b.insurer, 80);
-    if (insurer) { const po = { id: 'w' + uid(), pid: p.id, insurer, plan: '', member: clip(b.member, 60), holder: 'Self', coverage: 80, max: 500, direct: false }; rows.push({ coll: 'policies', id: po.id, data: po }); }
+    if (insurer) {
+      const { data: cur } = isNew ? { data: [] } : await db.from('records').select('data').eq('coll', 'policies').eq('data->>pid', p.id);
+      if (!(cur || []).some((r: Any) => String(r.data.insurer).toLowerCase() === insurer.toLowerCase())) { const po = { id: 'w' + uid(), pid: p.id, insurer, plan: '', member: clip(b.member, 60), holder: 'Self', coverage: 80, max: 500, direct: false }; rows.push({ coll: 'policies', id: po.id, data: po }); }
+    }
     const task = { id: 'w' + uid(), text: `New online booking: ${first} ${lastName}, ${v.name} on ${date} at ${start}${isNew ? ' (new patient)' : ''}`, due: n.date, who: s.id, done: false, pid: p.id };
     rows.push({ coll: 'tasks', id: task.id, data: task });
     const notif = cfg.notif || {};

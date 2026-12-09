@@ -186,7 +186,9 @@ function ident(){const m=me();if(m&&m.patients.length){const p=m.patients.find(x
 /* which treatments fit this patient: new patients get assessments, returning patients get follow-ups (unless it's been too long) */
 // intake on a signed-in booking: 'missing' (none on file for this person) or 'new' (booking a new assessment)
 function intakeNeed(){const id=ident();if(!id||!C.form||B.manage)return'';const m=me(),pid=($('#fWho')&&$('#fWho').value)||id.pid;
-  const has=m?!!(m.patients.find(x=>x.id===pid)||{}).intake:!!(C.again&&C.again.intake);if(!has)return'missing';return(svc()||{}).who==='new'?'new':''}
+  const has=m?!!(m.patients.find(x=>x.id===pid)||{}).intake:!!(C.again&&C.again.intake);if(!has)return'missing';const v=svc()||{};if(v.who==='new')return'new';
+  // first visit for this kind of care (e.g. pelvic floor after physio) counts as a new concern
+  if(m){const cat=v.cat||'',seen=m.visits.some(x=>x.pid===pid&&x.status!=='cancelled'&&((C.services.find(y=>y.id===x.sid)||{}).cat||'')===cat);if(!seen)return'new'}return''}
 function fits(v){const id=ident();if(!id||B.manage)return true;const w=v.who||'any';if(w==='any')return true;
   const n=+(C.policy.reassessMonths??6),stale=id.returning&&n>0&&id.last&&id.last<addDays(C.now.date,-Math.round(n*30.4))&&!(id.lastAny>id.last);
   if(w==='returning')return id.returning&&!stale;return !id.returning||stale||V.newIssue}
@@ -260,11 +262,18 @@ function account(){const m=me(),c=C.clinic||{};
     <button class="btn p big" data-a="home" style="margin:10px 0 6px">Book ${id.returning&&!stale()?'my next visit':'a visit'}</button>
     <h3 class="ah">Upcoming visits</h3>${up.length?up.map(vrow).join(''):'<p class="desc">Nothing booked yet.</p>'}
     <h3 class="ah">Receipts and invoices</h3>${(()=>{const yrs=[...new Set(inv.filter(i=>i.due<=0.004).map(i=>i.date.slice(0,4)))].sort().reverse();return yrs.length?`<div class="note" style="text-align:left;margin:0 0 10px"><b style="color:var(--ink)">Claiming from insurance?</b> Download all your receipts for a year in one PDF.<div class="chips" style="margin-top:8px">${yrs.map(y=>`<button class="btn s" data-a="insAll" data-v="${y}">${y} receipts (PDF)</button>`).join(' ')}</div></div>`:''})()}${inv.length?inv.map(i=>`<div class="vrow"><div class="vd"><b>${fmtD(i.date,{month:'short',day:'numeric',year:'numeric'})}</b><span>${esc(i.num)}</span></div><div class="vm"><b>${money(i.total)}</b><small>${i.due>0?`<span class="cx">${money(i.due)} owing</span>`:'Paid in full'}${i.items[0]?' · '+esc(i.items[0].desc):''}</small></div><div class="va"><button class="btn s" data-a="receipt" data-v="${esc(i.id)}">Download PDF</button></div></div>`).join(''):'<p class="desc">No receipts yet. They appear here after each visit.</p>'}
+    <h3 class="ah">Insurance</h3>${(()=>{const pp=pts.find(x=>x.id===id.pid)||{},l=pp.ins||[],ed=A.insEdit;
+      const form=po=>`<form id="insF" class="note" style="text-align:left;margin:6px 0 10px" novalidate><label for="fIs" style="margin-top:0">Insurance company</label>${insSelect(po?po.insurer:'')}
+        <label for="fM">Member or certificate number${po&&po.member?' (leave empty to keep '+esc(po.member)+')':''}</label><input id="fM" maxlength="60" autocomplete="off" placeholder="On your insurance card">
+        ${A.insErr?`<div class="err" role="alert">${esc(A.insErr)}</div>`:''}<div style="margin-top:10px;display:flex;gap:8px"><button class="btn p s" type="submit" data-po="${po?esc(po.id):''}">Save</button><button type="button" class="btn s" data-a="insCancel">Cancel</button></div></form>`;
+      return(l.length?l.map(x=>ed===x.id?form(x):`<div class="vrow"><div class="vm"><b>${esc(x.insurer)}</b><small>${x.member?'Member '+esc(x.member):'No member number yet'}${x.direct?' · we bill them directly':''}</small></div><div class="va"><button class="btn s" data-a="insEdit" data-v="${esc(x.id)}">Update</button></div></div>`).join(''):'<p class="desc">No insurance on file.</p>')
+       +(ed==='new'?form(null):`<button class="btn s" data-a="insEdit" data-v="new" style="margin-top:6px">${l.length?'Add another plan':'Add insurance'}</button>`)})()}
     <h3 class="ah">Past visits</h3>${past.length?past.map(vrow).join(''):'<p class="desc">No past visits yet.</p>'}`)}
 // insurance picker on the details form: popular Canadian plans, or type another
 const INSURERS=['Sun Life','Manulife','Canada Life','Green Shield Canada','Blue Cross','Desjardins Insurance','iA Financial Group (Industrial Alliance)','Beneva','Equitable Life','Empire Life','RBC Insurance','Claim Secure','Chambers Plan','GroupHEALTH','Johnson Insurance','Veterans Affairs Canada','WSIB (work injury)','Auto insurance (car accident)'];
 document.addEventListener('change',e=>{if(e.target&&e.target.id==='fIs')insPick(true);if(e.target&&e.target.id==='fWho'){A.pid=e.target.value;const k={};document.querySelectorAll('#f input,#f select,#f textarea').forEach(x=>k[x.id]=x.type==='checkbox'?x.checked:x.value);render();restore(k)}});
-function insPick(focus){const v=$('#fIs').value;$('#fI').style.display=v==='other'?'':'none';if(v==='other'&&focus)$('#fI').focus();$('#fMrow').style.display=v?'':'none'}
+function insSelect(cur){const other=cur&&!INSURERS.includes(cur);return`<select id="fIs"><option value="">No insurance / I'll pay myself</option>${INSURERS.map(x=>`<option ${cur===x?'selected':''}>${esc(x)}</option>`).join('')}<option value="other" ${other?'selected':''}>Other…</option></select><input id="fI" placeholder="Name of your insurance company" style="margin-top:8px;${other?'':'display:none'}" value="${esc(other?cur:'')}" maxlength="80">`}
+function insPick(focus){const v=$('#fIs').value;$('#fI').style.display=v==='other'?'':'none';if(v==='other'&&focus)$('#fI').focus();if($('#fMrow'))$('#fMrow').style.display=v?'':'none'}
 function insVal(){const e=$('#fIs');if(!e)return'';return e.value==='other'?($('#fI').value||'').trim():e.value}
 /* receipt PDF in the patient's browser, from their own invoice */
 function loadScript(src){return new Promise((ok,no)=>{if(window.jspdf)return ok();const t=document.createElement('script');t.src=src;t.onload=ok;t.onerror=()=>no(new Error('Could not load the PDF maker'));document.head.appendChild(t)})}
@@ -390,6 +399,8 @@ function flow(){
     h+=`<form id="f" novalidate><input class="hp" name="hp_company" id="hp_company" tabindex="-1" autocomplete="new-password" aria-hidden="true">
     <h2>Confirm your booking</h2>${m&&m.patients.length>1?`<label for="fWho">Who is this visit for?</label><select id="fWho">${m.patients.map(p=>`<option value="${esc(p.id)}" ${p.id===id.pid?'selected':''}>${esc(p.first+' '+p.last)}</option>`).join('')}</select>`:`<p class="desc" style="margin:0">Booking for <b style="color:var(--ink)">${esc(id.name)}</b>. We already have your details.</p>`}
     ${B.mode==='in-home'?`<label for="fA">Address for your home visit</label><input id="fA" autocomplete="street-address" value="${esc(id.address||'')}" placeholder="Street, unit, city, postal code">`:''}
+    ${(()=>{const m=me(),pid=($('#fWho')&&$('#fWho').value)||id.pid,pp=m&&m.patients.find(x=>x.id===pid);if(!pp||(pp.ins||[]).length)return'';
+      return`<div class="row"><div><label for="fIs">Health insurance (optional)</label>${insSelect('')}</div></div><div class="row" id="fMrow" style="display:none"><div><label for="fM">Member or certificate number (optional)</label><input id="fM" maxlength="60" autocomplete="off" placeholder="On your insurance card"></div></div>`})()}
     ${(()=>{const f=C.form,need=intakeNeed();if(!f||!need)return`<label for="fN">Anything we should know? (optional)</label><input id="fN" maxlength="500" placeholder="e.g. new pain in my shoulder">`;
       return`<h2 style="margin-top:22px">${need==='missing'?'About your visit':'Tell us about this new concern'}</h2><p class="desc">${need==='missing'?'We don\u2019t have your intake form yet. Filling it in now saves time at your visit. If you skip it, we\u2019ll email it to you.':'A few questions so your therapist can prepare. Skip any you like.'}</p>${f.qs.map(q=>`<label for="q_${esc(q.id)}">${esc(q.q)}</label>${qInput(q)}`).join('')}
        ${need==='missing'?`<label class="chk" style="margin-top:18px"><input type="checkbox" id="fC"> <span>${esc(f.consent||'I consent to assessment and treatment.')}</span></label>`:''}`})()}
@@ -467,6 +478,8 @@ document.addEventListener('click',e=>{
   if(a==='newIssue'){V.newIssue=!V.newIssue;V.cat=catList()[0]||'';render();return}
   if(a==='forget'){store.set('vp_me',null);typed=null;render();return}
   if(a==='ruleFix'){fwd();B.ruleFix='';V.newIssue=true;swapService(v);render();scrollTo(0,0);return}
+  if(a==='insEdit'){A.insEdit=v;A.insErr='';render();const f=$('#fIs');if(f)f.focus();return}
+  if(a==='insCancel'){A.insEdit=null;A.insErr='';render();return}
   if(a==='insAll'){el.disabled=true;insAllPDF(v,ident().pid).catch(x=>alertNote(x.message)).finally(()=>{el.disabled=false});return}
   if(a==='receipt'){const i=me()&&me().invoices.find(x=>x.id===v);if(i){el.disabled=true;receiptPDF(i).catch(x=>alertNote(x.message)).finally(()=>{el.disabled=false})}return}
   if(a==='acctAgain2'){const x=me().visits.find(y=>y.aid===v);if(x){const v0=C.services.find(y=>y.id===x.sid)||{},nx=v0.next&&C.services.some(y=>y.id===v0.next)?v0.next:x.sid;V={cat:'',staff:''};A.pid=x.pid;if(C.services.some(y=>y.id===nx)&&fits(C.services.find(y=>y.id===nx))){fwd();pick(nx,C.staff.some(y=>y.id===x.stid)?x.stid:undefined);B.autoWho=true;const sv=svc();if(sv&&sv.modes.includes(x.mode))B.mode=x.mode}else V.cat=catList()[0]||'';render();scrollTo(0,0)}return}
@@ -522,6 +535,10 @@ document.addEventListener('submit',async e=>{
 // after a booking or a rule refusal from the server
 function bookFail(j,r,keep){err=j.error||'Something went wrong. Please try again.';B.ruleFix=j.rule?(assessFor(B.sid)||{}).id||'':'';if(r.status===409){delete B.time;load(true);return}render();if(keep)restore(keep)}
 document.addEventListener('submit',async e=>{
+  if(e.target.id==='insF'){e.preventDefault();const ins=insVal(),mem=($('#fM').value||'').trim(),po=e.submitter&&e.submitter.dataset.po||'';
+    if(!ins){A.insErr='Pick your insurance company.';render();return}const id=ident();
+    try{const{r,j}=await post({action:'insurance',s:S,pid:id.pid,insurer:ins,member:mem,po});if(!r.ok||!j.ok){A.insErr=j.error||'Could not save. Please try again.';render();return}
+      C.me=j.me;A.insEdit=null;A.insErr='';A.note='';render()}catch(x){A.insErr='We couldn\u2019t reach us. Check your connection and try again.';render()}return}
   if(e.target.id!=='f')return;e.preventDefault();
   const g=id=>{const x=$('#'+id);return x?x.value.trim():''};
   const id=ident(),direct=!!(B.who&&B.who!=='any'&&!B.autoWho);
@@ -529,7 +546,7 @@ document.addEventListener('submit',async e=>{
     const keep={};document.querySelectorAll('#f input,#f select,#f textarea').forEach(x=>keep[x.id]=x.type==='checkbox'?x.checked:x.value);
     const answers={};if(intakeNeed())(C.form?C.form.qs:[]).forEach(q=>answers[q.id]=g('q_'+q.id));
     const anyAns=Object.values(answers).some(x=>x);if(anyAns&&$('#fC')&&!$('#fC').checked){err='Please tick the consent box, or leave the questions empty and we\u2019ll email the form.';render();return restore(keep)}
-    const body={sid:B.sid,stid:B.stid,mode:B.mode,date:B.date,start:B.time,address:g('fA'),note:g('fN'),answers,consent:!!($('#fC')&&$('#fC').checked),direct,hp_company:g('hp_company'),...(id.kind==='me'?{s:S,pid}:{again:AG})};
+    const body={sid:B.sid,stid:B.stid,mode:B.mode,date:B.date,start:B.time,address:g('fA'),note:g('fN'),answers,insurer:insVal(),member:g('fM'),consent:!!($('#fC')&&$('#fC').checked),direct,hp_company:g('hp_company'),...(id.kind==='me'?{s:S,pid}:{again:AG})};
     busyNow=true;render();
     try{const{r,j}=await post(body);busyNow=false;if(!r.ok||!j.ok||!j.booking)return bookFail(j,r,keep);
       AG=null;if(C.again)C.again=null;B={sid:B.sid,done:j.booking};A.pid=pid;render();window.scrollTo({top:0,behavior:'smooth'});if(S)fresh().catch(()=>{})}

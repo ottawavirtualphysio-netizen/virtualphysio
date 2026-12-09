@@ -91,19 +91,52 @@ function btnCard(clinic: Any, href: string, label: string, note = '') {
   return `<div style="margin:18px 0 6px"><a href="${esc(href)}" style="display:inline-block;background:${color};color:#ffffff;text-decoration:none;font-weight:bold;font-size:15px;padding:12px 20px;border-radius:8px">${esc(label)}</a></div>${note ? `<div style="font-size:13px;color:#5b6b85">${esc(note)}</div>` : ''}`;
 }
 // staff email card: what changed, when, what, with whom, which patient (first name + last initial) and who did it
-function staffCard(clinic: Any, sc: Any, site: string) {
+function staffCard(clinic: Any, sc: Any, site: string, today: string, invite = true) {
   const color = clinic.color || '#1f47c8';
-  const head = ({ book: 'You have a new booking.', resched: 'An appointment was moved.', cancel: 'An appointment was cancelled.' } as Any)[sc.kind] || 'Appointment update';
-  const day = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const head = ({ book: 'New booking', resched: 'Appointment moved', cancel: 'Appointment cancelled' } as Any)[sc.kind] || 'Appointment update';
+  const D = (d: string, o: Any) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-CA', { timeZone: 'UTC', ...o });
   const t = (x: string) => { let [h, m] = String(x).split(':').map(Number); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + ':' + String(m).padStart(2, '0') + ' ' + ap; };
+  const end = (x: string, mins: number) => { const [h, m] = String(x).split(':').map(Number), e = h * 60 + m + (Number(mins) || 0); return t(String(Math.floor(e / 60)).padStart(2, '0') + ':' + String(e % 60).padStart(2, '0')); };
+  const days = Math.round((Date.parse(sc.date + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / 864e5);
+  const rel = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days > 1 && days < 14 ? 'In ' + days + ' days' : days < 0 ? '' : D(sc.date, { year: 'numeric' });
   const mode = ({ virtual: 'Video visit', 'in-home': 'Home visit', 'in-person': 'In clinic' } as Any)[sc.mode] || sc.mode || '';
-  const cut = sc.kind === 'cancel' ? 'text-decoration:line-through;opacity:.75;' : '';
-  return `<div style="background:${esc(color)};color:#fff;border-radius:12px;padding:26px 26px 22px;margin:4px 0 16px">
-    <div style="font-family:Georgia,'Times New Roman',serif;font-size:30px;line-height:1.15;font-weight:bold;margin:0 0 18px">${esc(head)}</div>
-    <div style="font-size:20px;line-height:1.35;${cut}">${esc(day(sc.date))}<br><b>${esc(t(sc.start))}</b>${sc.count > 1 ? ` <span style="font-size:14px;opacity:.85">(${sc.count} visits)</span>` : ''}</div>
-    ${sc.was ? `<div style="font-size:14px;opacity:.85;margin-top:6px">Was ${esc(day(sc.was.date))} at ${esc(t(sc.was.start))}${sc.was.with ? ' with ' + esc(sc.was.with) : ''}</div>` : ''}
-    <div style="font-size:16px;line-height:1.5;margin-top:16px;font-style:italic">${esc(sc.service)}${sc.mins ? ' (' + esc(String(sc.mins)) + ' min)' : ''} with <b>${esc(sc.with)}</b>${sc.patient ? `<br>Patient: <b>${esc(sc.patient)}</b>` : ''}<br>${esc(mode)}<br>${sc.kind === 'cancel' ? 'Cancelled' : sc.kind === 'resched' ? 'Moved' : 'Booked'} by ${esc(sc.by || 'the clinic')}</div></div>
-    <p style="margin:0"><a href="https://${esc(site)}/admin/" style="display:inline-block;background:${esc(color)};color:#fff;text-decoration:none;font-weight:bold;padding:11px 18px;border-radius:8px">Open the schedule</a></p>`;
+  const cut = sc.kind === 'cancel' ? 'text-decoration:line-through;' : '';
+  return `<div style="background:${esc(color)};color:#fff;border-radius:12px;padding:20px 22px;margin:4px 0 16px">
+    <div style="font-size:13px;font-weight:bold;letter-spacing:.8px;text-transform:uppercase;opacity:.9;margin:0 0 12px">${esc(head)}${sc.count > 1 ? ' · ' + esc(String(sc.count)) + ' visits' : ''}</div>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>
+      <td style="vertical-align:top;padding:0 16px 0 0"><table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:86px;background:#fff;border-radius:10px;text-align:center;color:#1d2433;${sc.kind === 'cancel' ? 'opacity:.6;' : ''}">
+        <tr><td style="background:#e8eeff;color:${esc(color)};font-size:13px;font-weight:bold;letter-spacing:1px;padding:5px 0;border-radius:10px 10px 0 0">${esc(D(sc.date, { month: 'short' }).toUpperCase().replace('.', ''))}</td></tr>
+        <tr><td style="font-size:38px;font-weight:bold;line-height:1;padding:8px 0 2px;${cut}">${esc(D(sc.date, { day: 'numeric' }))}</td></tr>
+        <tr><td style="font-size:13px;color:#5b6676;padding:0 0 8px">${esc(D(sc.date, { weekday: 'short' }))}</td></tr></table></td>
+      <td style="vertical-align:top;color:#fff">
+        <div style="font-size:30px;font-weight:bold;line-height:1.1;color:#fff;${cut}">${esc(t(sc.start))}</div>
+        <div style="font-size:15px;opacity:.9;margin-top:4px;color:#fff">to ${esc(end(sc.start, sc.mins))}${sc.mins ? ' · ' + esc(String(sc.mins)) + ' min' : ''}</div>
+        ${rel ? `<div style="display:inline-block;margin-top:8px;background:#ffffff;color:${esc(color)};border-radius:20px;padding:3px 10px;font-size:13px;font-weight:bold">${esc(rel)}</div>` : ''}
+        <div style="font-size:14px;opacity:.9;margin-top:8px;color:#fff">${esc(D(sc.date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }))}</div></td></tr></table>
+    ${sc.was ? `<div style="font-size:14px;margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.3)">Was <s>${esc(D(sc.was.date, { weekday: 'short', month: 'short', day: 'numeric' }))} at ${esc(t(sc.was.start))}</s>${sc.was.with ? ' with ' + esc(sc.was.with) : ''}</div>` : ''}
+    <div style="font-size:16px;line-height:1.55;margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.3)"><b>${esc(sc.patient || 'Patient')}</b> · ${esc(sc.service)}<br>with ${esc(sc.with)} · ${esc(mode)}<br><span style="opacity:.85;font-size:14px">${sc.kind === 'cancel' ? 'Cancelled' : sc.kind === 'resched' ? 'Moved' : 'Booked'} by ${esc(sc.by || 'the clinic')}</span></div></div>
+    <p style="margin:0 0 6px"><a href="https://${esc(site)}/admin/" style="display:inline-block;background:${esc(color)};color:#fff;text-decoration:none;font-weight:bold;padding:11px 18px;border-radius:8px">Open the schedule</a></p>
+    ${invite ? `<p style="margin:0;font-size:13px;color:#7a8396">${sc.kind === 'cancel' ? 'Your calendar entry is removed if you added it.' : 'Tap the invite to add it to your calendar.'}</p>` : ''}`;
+}
+// calendar invite so the visit shows in the therapist's own calendar (moves update it, cancellations remove it)
+function staffIcs(clinic: Any, sc: Any, site: string, org: string) {
+  if (!sc.aid) return null;
+  const p2 = (x: number) => String(x).padStart(2, '0');
+  const local = (d: string, hm: string, add = 0) => { const [h, m] = hm.split(':').map(Number), e = h * 60 + m + add; return d.replace(/-/g, '') + 'T' + p2(Math.floor(e / 60)) + p2(e % 60) + '00'; };
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+  const txt = (x: string) => String(x || '').replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+  const mode = ({ virtual: 'Video visit', 'in-home': 'Home visit', 'in-person': 'In clinic' } as Any)[sc.mode] || '';
+  const method = sc.kind === 'cancel' ? 'CANCEL' : 'REQUEST';
+  const content = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//' + txt(clinic.name || 'Virtual Physio') + '//Clinic//EN', 'METHOD:' + method,
+    'BEGIN:VTIMEZONE', 'TZID:America/Toronto', 'BEGIN:DAYLIGHT', 'TZOFFSETFROM:-0500', 'TZOFFSETTO:-0400', 'TZNAME:EDT', 'DTSTART:19700308T020000', 'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU', 'END:DAYLIGHT',
+    'BEGIN:STANDARD', 'TZOFFSETFROM:-0400', 'TZOFFSETTO:-0500', 'TZNAME:EST', 'DTSTART:19701101T020000', 'RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU', 'END:STANDARD', 'END:VTIMEZONE',
+    'BEGIN:VEVENT', ...(org ? ['ORGANIZER;CN=' + txt(clinic.name || 'Clinic') + ':mailto:' + org] : []),
+    'UID:' + sc.aid + '@' + site, 'SEQUENCE:' + Math.floor(Date.now() / 1000), 'DTSTAMP:' + stamp,
+    'DTSTART;TZID=America/Toronto:' + local(sc.date, sc.start), 'DTEND;TZID=America/Toronto:' + local(sc.date, sc.start, Number(sc.mins) || 30),
+    'SUMMARY:' + txt((sc.patient ? sc.patient + ' · ' : '') + sc.service), 'LOCATION:' + txt(mode + (clinic.name ? ' · ' + clinic.name : '')),
+    'DESCRIPTION:' + txt(`${sc.service} with ${sc.with}. ${sc.kind === 'cancel' ? 'Cancelled' : 'Booked'} by ${sc.by}. Details: https://${site}/admin/`),
+    'STATUS:' + (sc.kind === 'cancel' ? 'CANCELLED' : 'CONFIRMED'), 'TRANSP:OPAQUE', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  return { method, content };
 }
 function htmlMail(clinic: Any, text: string, forStaff = false, card = '') {
   const color = clinic.color || '#1f47c8';
@@ -227,7 +260,8 @@ Deno.serve(async (req) => {
       if (m.kind === 'Sign-in link' && m.link) { card = btnCard(clinic, m.link, 'Sign in', 'This link works once and expires in 15 minutes.'); extra = '\n\nSign in: ' + m.link; }
       if (m.toStaff && m.sc && m.sc.date) {
         const first = String(m.sc.to || '').split(' ')[0];
-        card = staffCard(clinic, m.sc, site);
+        card = staffCard(clinic, m.sc, site, n.date, m.toStaff !== 'clinic');
+        m._ics = m.toStaff !== 'clinic' ? staffIcs(clinic, m.sc, site, GMAIL_USER) : null;
         m.body = String(m.body || '').replace(/\n\nOpen the admin to see the details:[^\n]*$/, '') + `\n\nOpen the schedule: https://${site}/admin/`;
         m._html = (first && first !== 'team' ? `Hello ${first},` : 'Hello team,');
       }
@@ -256,14 +290,15 @@ Deno.serve(async (req) => {
           extra += '\n\nBook your next visit: ' + href;
         }
       }
-      await mailer.sendMail({ from, to: toEmail, replyTo: GMAIL_USER, subject: m.subject || SUBJECT[m.kind] || `${m.kind} from ${clinic.name || 'Virtual Physio'}`, text: (m.body ? (m._html ? String(m.body) : body) : '') + extra, html: htmlMail(clinic, m._html || body, !!m.toStaff, card), attachments: att });
-      m.status = 'sent'; m.sentAt = now().stamp; m.toEmail = toEmail; delete m.note; delete m._html;
+      await mailer.sendMail({ from, to: toEmail, replyTo: GMAIL_USER, subject: m.subject || SUBJECT[m.kind] || `${m.kind} from ${clinic.name || 'Virtual Physio'}`, text: (m.body ? (m._html ? String(m.body) : body) : '') + extra, html: htmlMail(clinic, m._html || body, !!m.toStaff, card), attachments: att, ...(m._ics ? { icalEvent: { method: m._ics.method, filename: 'appointment.ics', content: m._ics.content } } : {}) });
+      m.status = 'sent'; m.sentAt = now().stamp; m.toEmail = toEmail; delete m.note; delete m._html; delete m._ics;
       if (m.att) m.att = { name: m.att.name }; // keep the record small once sent
       sent++;
     } catch (e) {
       m.status = 'failed'; m.note = String((e as Error).message || e).slice(0, 200); failed++;
       if (/Invalid login|Username and Password not accepted|535/i.test(m.note)) { m.status = 'queued'; mail.error = 'Gmail rejected the app password. Create a new one and enter it in Setup > Reminders & notifications.'; await put('settings', 'mail', mail); return json({ ok: false, error: mail.error }); }
     }
+    delete m._html; delete m._ics;
     await put('outbox', o.id, m);
   }
   delete mail.error;

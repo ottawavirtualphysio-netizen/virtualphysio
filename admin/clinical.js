@@ -102,13 +102,18 @@ ACT.editPatient=el=>{
    <label>Reminders</label><label class="chk"><input type="checkbox" id="eRE" ${p.remind.email?'checked':''}> Email</label><label class="chk"><input type="checkbox" id="eRS" ${p.remind.sms?'checked':''}> Text message</label>`,
    `<button class="btn p" data-act="savePatient" data-p="${p.id}">${p.id?'Save':'Add patient'}</button>`);
 };
-ACT.savePatient=el=>{
+ACT.savePatient=async el=>{
   const f=$('#eF').value.trim(),l=$('#eL').value.trim();if(!f||!l)return toast('First and last name are needed');
   let p=PT(el.dataset.p);const isNew=!p;
+  // new file: stop if this phone or email already belongs to a patient
+  if(isNew&&!el.dataset.dupok){let d=null;try{d=await findDup($('#eE').value,$('#eP').value)}catch(e){return toast(e.message)}
+    if(d){let n=$('#ptDup');if(!n){n=document.createElement('div');n.id='ptDup';n.className='note warn';n.style.margin='10px 0';el.closest('.foot,.drawer-foot,div').before(n)}
+      n.innerHTML=`<b>${esc(pname(d))} is already on file</b> with this phone or email. <div class="bar" style="margin:8px 0 0"><button class="btn p s" data-act="dupOpen" data-p="${d.id}">Open ${esc(d.first||'their')} file</button><button class="btn s" data-act="savePatient" data-dupok="1">Different person, create a new file</button></div>`;n.scrollIntoView({block:'nearest'});return}}
   if(!p){p={id:uid(),created:TODAY,plan:null,files:[],card:'',tags:[],remind:{}};D.patients.push(p)}
   Object.assign(p,{first:f,last:l,pref:$('#eN').value.trim(),dob:$('#eD').value,sex:$('#eS').value,email:$('#eE').value.trim(),phone:$('#eP').value.trim(),address:$('#eA').value,emerg:$('#eM').value,family:$('#eY').value,alert:$('#eX').value.trim(),tags:$('#eT').value.split(',').map(s=>s.trim()).filter(Boolean),remind:{email:$('#eRE').checked,sms:$('#eRS').checked}});
   audit(isNew?'Created patient':'Edited patient details',p.id);save();ACT.closeDrawer();openPatient(p.id);toast(isNew?'Patient added':'Saved');
 };
+ACT.dupOpen=el=>{ACT.closeDrawer();openPatient(el.dataset.p)};
 ACT.editPlan=el=>{const p=PT(el.dataset.p),pl=p.plan||{dx:'',goals:'',visits:6,freq:'Weekly',start:TODAY};
   drawer('Treatment plan',`<label for="plD">Diagnosis / problem</label><input id="plD" value="${esc(pl.dx)}"><label for="plG">Goals</label><textarea id="plG">${esc(pl.goals)}</textarea>
    <div class="row"><div><label for="plV">Visits planned</label><input type="number" min="1" id="plV" value="${pl.visits}"></div><div><label for="plF">Frequency</label><select id="plF">${['Twice weekly','Weekly','Every 2 weeks','Monthly'].map(x=>`<option ${x===pl.freq?'selected':''}>${x}</option>`).join('')}</select></div><div><label for="plS">Start</label><input type="date" id="plS" value="${pl.start}"></div></div>`,

@@ -272,7 +272,7 @@ function drawBook(){
    ${a?`<p class="sub">${esc(pname(PT(a.pid)))} · currently ${fmtD(a.date)} ${fmtT(a.start)}</p>`:`
    <div class="bar" style="margin-top:0"><label style="margin:0" class="grow">Patient</label><button class="link" data-act="bkNewPt">${B.newPt?'Choose an existing patient':'+ New patient'}</button></div>
    ${B.newPt?`<div class="row"><div><label for="nF">First name</label><input id="nF"></div><div><label for="nL">Last name</label><input id="nL"></div></div><div class="row"><div><label for="nE">Email</label><input id="nE" type="email"></div><div><label for="nP">Mobile</label><input id="nP" type="tel"></div></div>`
-    :`<select id="bkPt" data-act="bkSet" data-k="pid"><option value="">Choose a patient…</option>${ptOptions(B.pid)}</select>`}`}
+    :`<select id="bkPt" data-act="bkSet" data-k="pid"><option value="">Choose a patient…</option>${ptOptions(B.pid)}</select>${can('all')?'':`<div class="bar" style="margin:8px 0 0"><input id="bkFind" style="flex:1;width:auto" placeholder="Existing patient? Exact phone or email" autocomplete="off"><button class="btn s" data-act="bkFind">Find</button></div><p class="hint" style="margin:4px 0 0">You only see your own patients. Type their full phone number or email to book someone already on file.</p>`}`}`}
    <div class="row"><div><label for="bkSt">Practitioner</label><select id="bkSt" data-act="bkSet" data-k="stid">${stOptions(B.stid,true)}</select></div>
    <div><label for="bkSv">Service</label><select id="bkSv" data-act="bkSet" data-k="sid" ${a&&a.inv?'disabled title="Already checked out"':''}>${svOptions(B.sid,D.services.some(x=>x.staff.includes(B.stid))?B.stid:'')}</select></div></div>
    ${a&&a.inv?'<p class="hint">This visit is already checked out, so its treatment can only be changed on the invoice.</p>':''}
@@ -290,7 +290,21 @@ function drawBook(){
    ${a?`<label class="chk" style="margin-top:14px"><input type="checkbox" id="bkC" checked> Tell the patient about the new time</label>`:''}`,
    `<button class="btn p big" data-act="bkSave">${a?'Save changes':'Book appointment'}</button>`);
 }
-ACT.bkNewPt=()=>{UI.bk.newPt=!UI.bk.newPt;drawBook()};
+ACT.bkNewPt=()=>{UI.bk.newPt=!UI.bk.newPt;UI.bk.dupOk=false;drawBook()};
+// one existing patient by exact phone or email: the visible list first, then (for staff limited to their own patients) the clinic's records
+const digits10=v=>String(v||'').replace(/\D/g,'').slice(-10);
+function localMatch(email,phone){const e=String(email||'').trim().toLowerCase(),ph=digits10(phone);
+  return D.patients.find(p=>(e&&String(p.email||'').trim().toLowerCase()===e)||(ph.length===10&&digits10(p.phone)===ph))}
+async function findDup(email,phone){const m=localMatch(email,phone);if(m||can('all'))return m||null;
+  for(const q of [String(email||'').trim(),String(phone||'').trim()]){if(!q||(q.indexOf('@')<0&&digits10(q).length<10))continue;const r=await SYNC.findPatient(q);if(r)return r}return null}
+function dupNote(p){let n=$('#dupNote');if(!n){n=document.createElement('div');n.id='dupNote';n.className='note warn';n.style.marginTop='10px';const at=$('#nP');(at?at.closest('.row'):$('#drawer .body')||$('#drawer')).after(n)}
+  n.innerHTML=`<b>${esc(pname(p))} is already on file</b> with this ${digits10($('#nP').value).length===10&&digits10(p.phone)===digits10($('#nP').value)?'phone number':'email'}${p.dob?' (born '+fmtD(p.dob,{year:'numeric',month:'short',day:'numeric'})+')':''}. Book them instead of making a second file?<div class="bar" style="margin:8px 0 0"><button class="btn p s" data-act="bkUseDup" data-p="${p.id}">Book ${esc(p.first||pname(p))}</button><button class="btn s" data-act="bkDupOk">It's a different person, create a new file</button></div>`;n.scrollIntoView({block:'nearest'})}
+ACT.bkUseDup=el=>{UI.bk.newPt=false;UI.bk.pid=el.dataset.p;UI.bk.dupOk=false;drawBook();toast('Booking '+pname(PT(el.dataset.p)))};
+ACT.bkDupOk=()=>{UI.bk.dupOk=true;ACT.bkSave()};
+ACT.bkFind=async()=>{const q=($('#bkFind').value||'').trim();if(!q)return toast('Type their full phone number or email');
+  if(q.indexOf('@')<0&&digits10(q).length<10)return toast('Type the full 10-digit phone number');
+  const m=localMatch(q.indexOf('@')>=0?q:'',q.indexOf('@')<0?q:'');if(m){UI.bk.pid=m.id;drawBook();return}
+  try{const p=await SYNC.findPatient(q);if(!p)return toast('No patient on file with that exact '+(q.indexOf('@')>=0?'email':'phone number'));UI.bk.pid=p.id||UI.bk.pid;drawBook();toast('Found '+pname(p))}catch(e){toast(e.message)}};
 ACT.bkSet=el=>{const B=UI.bk,k=el.dataset.k;B[k]=el.value;
   if(k==='stid'&&!SV(B.sid).staff.includes(B.stid))B.sid=(D.services.find(v=>v.staff.includes(B.stid))||SV(B.sid)||D.services[0]).id;
   if(k==='sid'||k==='stid'){if(!SV(B.sid).modes.includes(B.mode))B.mode=SV(B.sid).modes[0]}
@@ -298,7 +312,7 @@ ACT.bkSet=el=>{const B=UI.bk,k=el.dataset.k;B[k]=el.value;
   if(k!=='pid')drawBook()};
 ACT.bkMode=el=>{UI.bk.mode=el.dataset.v;drawBook()};
 ACT.bkTime=el=>{UI.bk.start=el.dataset.v;drawBook()};
-ACT.bkSave=()=>{
+ACT.bkSave=async()=>{
   const B=UI.bk,v=SV(B.sid);
   if(!B.start)return toast('Pick a time');
   if(B.resched){const a=AP(B.resched);const old=fmtD(a.date)+' '+fmtT(a.start),was={date:a.date,start:a.start,stid:a.stid,sid:a.sid,mode:a.mode};
@@ -310,6 +324,7 @@ ACT.bkSave=()=>{
     audit((moved?'Rescheduled appointment from '+old:'')+(moved&&svcChanged?'; ':'')+(svcChanged?'Changed visit to '+SV(a.sid).name+' ('+modeLabel(a.mode)+')':''),a.pid);save();UI.sched.date=a.date;UI.schedScrolled=false;render();openAppt(a.id);return toast(moved?'Appointment moved':svcChanged?'Appointment updated':'No changes')}
   let pid=B.pid;
   if(B.newPt){const f=$('#nF').value.trim(),l=$('#nL').value.trim();if(!f||!l)return toast('Enter the patient’s first and last name');
+    if(!B.dupOk){let dup=null;try{dup=await findDup($('#nE').value,$('#nP').value)}catch(e){return toast(e.message)}if(dup)return dupNote(dup)}
     const p={id:uid(),first:f,last:l,pref:'',dob:'',sex:'',email:$('#nE').value.trim(),phone:$('#nP').value.trim(),address:'',emerg:'',alert:'',tags:[],remind:{email:true,sms:true},card:'',created:TODAY,plan:null,files:[],family:''};D.patients.push(p);pid=p.id;audit('Created patient',pid)}
   if(!pid)return toast('Choose a patient');
   const n=B.rep==='none'?1:+B.repN,gap=B.rep==='none'?0:+B.rep,grp=n>1?uid():'',made=[],skipped=[];

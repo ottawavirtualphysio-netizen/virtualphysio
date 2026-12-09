@@ -173,5 +173,8 @@ var SYNC=(()=>{
     /* signed out elsewhere (another tab, idle timer, or the session ended): go straight to sign-in instead of failing quietly */
     sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&$('.shell').style.display!=='none'){location.href=location.pathname+'?out=1'}});
   }
-  return{boot,queue,flush,audit:auditRemote,nextInv,signOut,staffUsers,access,status:()=>status,sb};
+  // exact phone/email lookup of one patient (for staff limited to their own patients, and to catch duplicates)
+  async function findPatient(q){const{data,error}=await sb.rpc('find_patient',{q});if(error)throw new Error(error.message);if(!data)return null;
+    const k='patients|'+data.id;if(!snap.has(k))snap.set(k,stable(data.data));put('patients',data.id,data.data);return data.data}
+  return{boot,queue,flush,audit:auditRemote,nextInv,findPatient,signOut,staffUsers,access,status:()=>status,sb};
 })();

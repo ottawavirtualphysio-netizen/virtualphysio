@@ -27,7 +27,7 @@ function openPatient(pid,tab){UI.pid=pid;UI.ptab=tab||'overview';if(drawerOpen()
 
 VIEW.patient=()=>{
   const p=PT(UI.pid);if(!p){location.hash='patients';return''}
-  const tabs=[['overview','Overview'],['appts','Appointments'],can('chart')?['charts','Chart']:null,['billing','Billing'],['insurance','Insurance'],['forms','Forms'],can('chart')?['reports','Reports']:null,['messages','Messages'],['files','Files']].filter(Boolean);
+  const tabs=[['overview','Overview'],['appts','Appointments'],can('chart')?['charts','Chart']:null,['billing','Billing'],['insurance','Insurance'],['forms','Forms'],can('chart')?['reports','Reports']:null,['messages','Messages'],['files','Files'+((n=>n?' ('+n+' new)':'')(UPS(p.id).filter(u=>!u.seen).length))]].filter(Boolean);
   const bal=ptBalance(p.id),nx=nextVisit(p.id);
   return`${UI.hist.length?`<button class="btn s" data-act="navBack">‹ ${esc(backLabel())}</button> `:''}<button class="btn s" data-act="go" data-r="patients">${UI.hist.length?'All patients':'‹ Patients'}</button>
   <div class="bar" style="margin-top:14px;align-items:flex-start">${av(pname(p),'#1f47c8')}<div class="grow"><h1>${esc(pname(p))}</h1>
@@ -105,9 +105,14 @@ PTAB.messages=p=>`<div class="card" style="padding:0;overflow:hidden">${convo(p.
 // patient files: stored privately; opened with a short-lived link; only admins delete
 const FILE_OK=/\.(pdf|jpe?g|png|heic|heif|webp|docx?|txt)$/i,FILE_MAX=20*1024*1024;
 const fileStore=()=>window.SYNC&&SYNC.sb?SYNC.sb.storage.from('patient-files'):null;
-PTAB.files=p=>{const l=(p.files||[]).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+var UPK={imaging:'X-ray or imaging report',doctor:'Doctor\u2019s note or referral',report:'Medical report',insurance:'Insurance or claim form',other:'Other document'};
+const UPS=pid=>(D.uploads||[]).filter(u=>u.pid===pid).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+PTAB.files=p=>{const l=(p.files||[]).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))),ul=UPS(p.id);
+  const fromPt=ul.length?`<h3 style="margin-top:0">From the patient</h3><table class="stack" style="margin-bottom:18px"><thead><tr><th>Document</th><th>Size</th><th>Sent</th><th></th></tr></thead><tbody>${ul.map(u=>`<tr><td><button class="link" data-act="upOpen" data-u="${u.id}">${esc(u.name)}</button> ${u.seen?'':'<span class="tag t-warn">New</span>'}<br><span class="sub">${esc(UPK[u.kind]||'Document')}${u.note?' · \u201c'+esc(u.note)+'\u201d':''}</span></td><td>${Math.max(1,Math.ceil((u.size||0)/1024))} KB</td><td>${fmtD(u.date)}</td>
+     <td style="white-space:nowrap"><button class="btn s" data-act="upOpen" data-u="${u.id}">Open</button> ${D.role==='admin'?`<button class="btn s d" data-act="upDel" data-u="${u.id}">Delete</button>`:''}</td></tr>`).join('')}</tbody></table><h3>Added by the clinic</h3>`:'';
   return`<div class="bar"><label class="btn p" style="margin:0">Upload files<input type="file" data-act="upload" data-p="${p.id}" multiple accept=".pdf,.jpg,.jpeg,.png,.heic,.heif,.webp,.doc,.docx,.txt" style="display:none"></label><span class="grow sub">Imaging reports, referral letters, photos. PDF, images or Word, up to 20 MB each. Stored privately; only staff who can see this patient can open them.</span></div>
   ${UI.uploading?`<div class="note" role="status">Uploading ${esc(UI.uploading)}…</div>`:''}
+  ${fromPt}
   <table class="stack"><thead><tr><th>File</th><th>Size</th><th>Added</th><th></th></tr></thead><tbody>${l.map(f=>`<tr><td>${f.path?`<button class="link" data-act="fileOpen" data-p="${p.id}" data-f="${esc(f.id)}">${esc(f.name)}</button>`:esc(f.name)+' <span class="tag">name only</span>'}</td><td>${Math.max(1,Math.ceil((f.size||0)/1024))} KB</td><td>${fmtD(f.date)}${f.by?' · '+esc(f.by):''}</td>
     <td>${f.path?`<button class="btn s" data-act="fileOpen" data-p="${p.id}" data-f="${esc(f.id)}">Open</button>`:''} ${D.role==='admin'?`<button class="btn s d" data-act="fileDel" data-p="${p.id}" data-f="${esc(f.id||f.name)}">Delete</button>`:''}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">No files.</td></tr>'}</tbody></table>`};
 ACT.upload=async el=>{const p=PT(el.dataset.p),files=[...el.files];el.value='';if(!files.length)return;p.files=p.files||[];
@@ -126,6 +131,16 @@ ACT.fileOpen=async el=>{const p=PT(el.dataset.p),f=(p.files||[]).find(x=>x.id===
   const w=window.open('','_blank');const{data,error}=await st.createSignedUrl(f.path,120);
   if(error||!data){if(w)w.close();return toast('Could not open: '+(error?error.message:'not found'))}
   audit('Opened file '+f.name,p.id);save();if(w)w.location=data.signedUrl;else{location.href=data.signedUrl}};
+ACT.upOpen=async el=>{const u=(D.uploads||[]).find(x=>x.id===el.dataset.u),st=fileStore();if(!u)return;
+  const mark=()=>{if(!u.seen){u.seen=true;u.seenBy=me().name;u.seenAt=nowStamp()}audit('Opened patient document '+u.name,u.pid);save();render()};
+  if(!st||!u.path){mark();return toast('Documents open in the live system')}
+  const w=window.open('','_blank');const{data,error}=await st.createSignedUrl(u.path,120);
+  if(error||!data){if(w)w.close();return toast('Could not open: '+(error?error.message:'not found'))}
+  mark();if(w)w.location=data.signedUrl;else location.href=data.signedUrl};
+ACT.upDel=el=>{const u=(D.uploads||[]).find(x=>x.id===el.dataset.u);if(!u)return;if(D.role!=='admin')return toast('Only an admin can delete documents');
+  if(!el.dataset.ok)return askYes('Delete this document?',`Permanently delete ${u.name}, sent by the patient? This can\u2019t be undone.`,'Delete',()=>ACT.upDel({dataset:{u:u.id,ok:1}}),1);
+  const st=fileStore();(async()=>{if(st&&u.path){const{error}=await st.remove([u.path]);if(error)return toast('Could not delete: '+error.message)}
+    D.uploads=D.uploads.filter(x=>x.id!==u.id);if(window.SYNC&&SYNC.remove)SYNC.remove('uploads',u.id);audit('Deleted patient document '+u.name,u.pid);save();render()})()};
 ACT.fileDel=el=>{const p=PT(el.dataset.p),f=(p.files||[]).find(x=>(x.id||x.name)===el.dataset.f);if(!f)return;
   modal('Delete file?',`<p>Permanently delete <b>${esc(f.name)}</b> from ${esc(pname(p))}'s file? This cannot be undone.</p>`,`<button class="btn d" data-act="fileDelGo" data-p="${p.id}" data-f="${esc(el.dataset.f)}">Delete</button><button class="btn" data-act="closeModal">Cancel</button>`)};
 ACT.fileDelGo=async el=>{const p=PT(el.dataset.p),f=(p.files||[]).find(x=>(x.id||x.name)===el.dataset.f),st=fileStore();if(!f)return ACT.closeModal();

@@ -38,7 +38,7 @@ var icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 /* ---------- clinic data (loaded from the database after sign-in) ---------- */
 function emptyD(){return{v:3,role:'',me:'',clinic:{schedColor:'service',name:'Virtual Physio',tagline:'',phone:'',email:'',address:'',color:'#1f47c8',policy:{cancelHrs:24,lateFee:0,noShowFee:0,leadHrs:12,maxDays:60,slotStep:15,buffer:15,cardRequired:false,showPrices:false,selfManage:false,accounts:false,reassessMonths:6,newPatientsOnline:true,text:''}},
   notif:{confirm:{on:true,email:true,sms:false},reminder:{on:true,emailHrs:24,smsHrs:2},intake:{on:true},rebook:{on:false,weeks:4},payment:{on:false,days:7},review:{on:false,link:''},waitlist:{on:true},tpl:{confirm:'',reminder:'',sms:'',intake:'',rebook:'',payment:'',review:'',waitlist:''}},
-  phrases:[],perms:{},staff:[],rooms:[],services:[],templates:[],forms:[],packages:[],products:[],patients:[],policies:[],appts:[],charts:[],invoices:[],ppk:[],gift:[],waitlist:[],messages:[],answers:[],tasks:[],outbox:[],responses:[],reviews:[],blocks:[],presets:[],reports:[],audit:[]}}
+  phrases:[],perms:{},staff:[],rooms:[],services:[],templates:[],forms:[],packages:[],products:[],patients:[],policies:[],appts:[],charts:[],invoices:[],ppk:[],gift:[],waitlist:[],messages:[],answers:[],tasks:[],outbox:[],responses:[],reviews:[],blocks:[],presets:[],reports:[],uploads:[],audit:[]}}
 var D=emptyD();
 function save(){if(window.SYNC)SYNC.queue()}
 var ST=id=>D.staff.find(x=>x.id===id), SV=id=>D.services.find(x=>x.id===id)||(id?{id,name:'Removed service',cat:'',mins:30,price:0,staff:[],modes:['in-home'],online:false,room:false,tpl:'t2',desc:''}:undefined), PT=id=>D.patients.find(x=>x.id===id),

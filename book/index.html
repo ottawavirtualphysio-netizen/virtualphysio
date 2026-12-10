@@ -392,12 +392,13 @@ function account(){const m=me(),c=C.clinic||{};
      ${err?`<div class="err" role="alert">${esc(err)}</div>`:''}<div style="margin-top:16px;max-width:360px"><button class="btn p big" type="submit" ${busyNow?'disabled':''}>${busyNow?'Sending…':'Email me a sign-in link'}</button></div></form>
      <p class="desc" style="margin-top:16px">New here? <button class="linkbtn" data-a="home">Book your first visit</button>, then you can sign in.</p>`)}
   const id=ident(),pts=m.patients;if(!pts.length)return wrap(`<h2>We couldn't find your visits</h2><p class="desc">Please contact us.</p><button class="btn" data-a="signout">Sign out</button>`);
+  if(A.docView)return wrap(`<button class="btn s" data-a="closeDocs" style="margin-bottom:4px">‹ My account</button>${pts.length>1?`<p class="desc" style="margin:8px 0 0">Documents for <b style="color:var(--ink)">${esc(id.name)}</b></p>`:''}${docBox(m,id)}`);
   if(A.msgView)return wrap(`<button class="btn s" data-a="closeMsgs" style="margin-bottom:4px">‹ My account</button>${pts.length>1?`<p class="desc" style="margin:8px 0 0">Messages for <b style="color:var(--ink)">${esc(id.name)}</b></p>`:''}${msgBox(m, id)}`);
   const ml=(m.messages||[]).filter(x=>x.pid===id.pid);let mNew=0;for(let i=ml.length-1;i>=0&&ml[i].from==='clinic';i--)mNew++;
   const mine=m.visits.filter(v=>v.pid===id.pid),up=mine.filter(v=>!v.past&&v.status==='booked'),past=mine.filter(v=>v.past||v.status!=='booked').reverse().slice(0,12),inv=m.invoices.filter(i=>i.pid===id.pid);
   const vrow=v=>`<div class="vrow"><div class="vd"><b>${fmtD(v.date,{weekday:'short',month:'short',day:'numeric',year:v.date.slice(0,4)!==C.now.date.slice(0,4)?'numeric':undefined})}</b><span>${fmtT(v.start)}</span></div><div class="vm"><b>${esc(v.service)}</b><small>${esc(v.practitioner)} · ${esc(modeName(v.mode))}${v.status==='cancelled'?' · <span class="cx">Cancelled</span>':v.status==='noshow'?' · Missed':''}</small></div>
     <div class="va">${!v.past&&v.status==='booked'?(v.canChange?`<button class="btn s" data-a="acctChange" data-v="${esc(v.aid)}">Change or cancel</button>`:`<small class="desc">To change, call us</small>`):v.status==='arrived'?`<button class="btn s" data-a="acctAgain2" data-v="${esc(v.aid)}">Book again</button>`:''}</div></div>`;
-  return wrap(`<div class="acthd"><div><h2 style="margin:0">Hi ${esc(id.first)}</h2><p class="desc" style="margin:2px 0 0">${esc(m.email)}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn s" data-a="openMsgs">Messages${mNew?`<span class="mbadge" aria-label="${mNew} new">${mNew}</span>`:''}</button><button class="btn s" data-a="signout">Sign out</button></div></div>
+  return wrap(`<div class="acthd"><div><h2 style="margin:0">Hi ${esc(id.first)}</h2><p class="desc" style="margin:2px 0 0">${esc(m.email)}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn s" data-a="openDocs">Documents</button><button class="btn s" data-a="openMsgs">Messages${mNew?`<span class="mbadge" aria-label="${mNew} new">${mNew}</span>`:''}</button><button class="btn s" data-a="signout">Sign out</button></div></div>
     ${pts.length>1?`<div class="chips" role="group" aria-label="Family member">${pts.map(p=>`<button class="chip ${p.id===id.pid?'on':''}" data-a="acctPt" data-v="${esc(p.id)}">${esc(p.first)}</button>`).join('')}</div>`:''}
     ${(()=>{const pp=pts.find(x=>x.id===id.pid)||{};return pp.forms?`<div class="note" style="text-align:left;margin:8px 0"><b style="color:var(--ink)">${pp.forms} form${pp.forms>1?'s':''} to fill in before your visit</b><br><button class="btn s p" data-a="fillForms" style="margin-top:8px">Fill in now</button></div>`:''})()}
     <button class="btn p big" data-a="home" style="margin:10px 0 6px">Book ${id.returning&&!stale()?'my next visit':'a visit'}</button>
@@ -411,6 +412,18 @@ function account(){const m=me(),c=C.clinic||{};
       return(l.length?l.map(x=>ed===x.id?form(x):`<div class="vrow"><div class="vm"><b>${esc(x.insurer)}</b><small>${x.member?'Member '+esc(x.member):'No member number yet'}${x.direct?' · we bill them directly':''}</small></div><div class="va"><button class="btn s" data-a="insEdit" data-v="${esc(x.id)}">Update</button></div></div>`).join(''):'<p class="desc">No insurance on file.</p>')
        +(ed==='new'?form(null):`<button class="btn s" data-a="insEdit" data-v="new" style="margin-top:6px">${l.length?'Add another plan':'Add insurance'}</button>`)})()}
     <h3 class="ah">Past visits</h3>${past.length?past.map(vrow).join(''):'<p class="desc">No past visits yet.</p>'}`)}
+// documents the patient sends us: X-rays, doctor's notes, reports
+const UPK=[['imaging','X-ray or imaging report'],['doctor','Doctor\u2019s note or referral'],['report','Medical report'],['insurance','Insurance or claim form'],['other','Something else']];
+function docBox(m,id){const l=(m.uploads||[]).filter(x=>x.pid===id.pid),K=Object.fromEntries(UPK);
+  return`<h2 style="margin-top:10px">Send us a document</h2><p class="desc">X-rays and scan reports, a doctor\u2019s note or referral, medical reports. Your therapist will see it in your file before your visit. PDF or a photo, up to 10 MB.</p>
+   <form id="docF" class="msgbox" novalidate>
+    <label for="dK">What is it?</label><select id="dK"><option value="">Choose one</option>${UPK.map(([v,n])=>`<option value="${v}" ${A.dK===v?'selected':''}>${n}</option>`).join('')}</select>
+    <label for="dF" style="margin-top:10px">File</label><input type="file" id="dF" accept="application/pdf,image/jpeg,image/png,image/heic,image/heif,image/webp,.pdf,.jpg,.jpeg,.png,.heic,.heif,.webp">
+    <p class="desc" style="margin:4px 0 0;font-size:13px">On a phone you can take a photo of the page. Make sure the whole page is in the picture and easy to read.</p>
+    <label for="dN" style="margin-top:10px">Note for your therapist (optional)</label><input id="dN" maxlength="300" value="${esc(A.dN||'')}" placeholder="e.g. MRI from my family doctor, March 2026">
+    ${A.dErr?`<div class="err" role="alert">${esc(A.dErr)}</div>`:''}
+    <div class="mfoot"><small class="desc">Stored privately. Only clinic staff can open it.</small><button class="btn p s" type="submit" ${A.dBusy?'disabled':''}>${A.dBusy?'Sending\u2026':'Send document'}</button></div></form>
+   ${l.length?`<h3 class="ah">Documents you\u2019ve sent</h3><div class="list">${l.map(u=>`<div class="vrow"><div class="vm"><b>${esc(u.name)}</b><small>${esc(K[u.kind]||'Document')} \u00b7 sent ${esc(fmtStamp(u.at))}</small></div></div>`).join('')}</div>`:''}`}
 // secure messages with the clinic
 function msgBox(m,id){const l=(m.messages||[]).filter(x=>x.pid===id.pid),c=C.clinic||{};
   return`<h3 class="ah" id="msgs">Messages</h3><div class="msgbox">${l.length?`<div class="bubs" id="bubs">${l.map(x=>`<div class="bub ${x.from==='patient'?'me':''}">${esc(x.text).replace(/\n/g,'<br>')}<small>${x.from==='patient'?'You':esc(x.by||c.name||'Clinic')} · ${esc(fmtStamp(x.at))}</small></div>`).join('')}</div>`:'<p class="desc" style="margin:0 0 8px">Questions about your care, visits or receipts? Send us a message and we\'ll reply here and let you know by email.</p>'}
@@ -639,11 +652,13 @@ addEventListener('popstate',()=>{if(!C||!stack.length)return;const st=JSON.parse
 document.addEventListener('click',e=>{
   const el=e.target.closest('[data-a]');if(!el)return;const a=el.dataset.a,v=el.dataset.v;err='';
   if(a==='doneSignin'){el.disabled=true;post({action:'signin',email:v}).then(()=>{V={cat:'',staff:'',acct:true};A.sent=v;B={};history.replaceState(null,'','#account');render();scrollTo(0,0)}).catch(()=>{el.disabled=false});return}
-  if(a==='acct'||a==='acctAgain'){fwd();V={cat:'',staff:'',acct:true};A.sent='';A.note='';A.msgView=false;B={};history.replaceState(null,'','#account');render();scrollTo(0,0);return}
-  if(a==='home'){FM=null;A.msgView=false;V={cat:'',staff:''};A.note='';B={};history.replaceState(null,'',location.pathname);sane();if(!V.cat)V.cat=catList()[0]||'';render();scrollTo(0,0);return}
+  if(a==='acct'||a==='acctAgain'){fwd();V={cat:'',staff:'',acct:true};A.sent='';A.note='';A.msgView=false;A.docView=false;B={};history.replaceState(null,'','#account');render();scrollTo(0,0);return}
+  if(a==='home'){FM=null;A.msgView=false;A.docView=false;V={cat:'',staff:''};A.note='';B={};history.replaceState(null,'',location.pathname);sane();if(!V.cat)V.cat=catList()[0]||'';render();scrollTo(0,0);return}
   if(a==='signout'){post({action:'signout',s:S}).catch(()=>{});S='';store.set('vp_s',null);C.me=null;A={};V={cat:catList()[0]||'',staff:''};B={};history.replaceState(null,'',location.pathname);render();return}
   if(a==='acctPt'){A.pid=v;render();return}
-  if(a==='openMsgs'){if(!V.acct){fwd();V={cat:'',staff:'',acct:true};B={};history.replaceState(null,'','#account')}A.msgView=true;A.note='';render();scrollTo(0,0);return}
+  if(a==='openDocs'){if(!V.acct){fwd();V={cat:'',staff:'',acct:true};B={};history.replaceState(null,'','#account')}A.docView=true;A.msgView=false;A.note='';A.dErr='';render();scrollTo(0,0);return}
+  if(a==='closeDocs'){A.docView=false;A.note='';render();scrollTo(0,0);return}
+  if(a==='openMsgs'){A.docView=false;if(!V.acct){fwd();V={cat:'',staff:'',acct:true};B={};history.replaceState(null,'','#account')}A.msgView=true;A.note='';render();scrollTo(0,0);return}
   if(a==='closeMsgs'){A.msgView=false;A.note='';render();scrollTo(0,0);return}
   if(a==='newIssue'){V.newIssue=!V.newIssue;V.cat=catList()[0]||'';render();return}
   if(a==='forget'){store.set('vp_me',null);typed=null;render();return}
@@ -712,6 +727,15 @@ document.addEventListener('submit',async e=>{
 // after a booking or a rule refusal from the server
 function bookFail(j,r,keep){err=j.error||'Something went wrong. Please try again.';B.ruleFix=j.rule?(assessFor(B.sid)||{}).id||'':'';if(r.status===409){delete B.time;load(true);return}render();if(keep)restore(keep)}
 document.addEventListener('submit',async e=>{
+  if(e.target.id==='docF'){e.preventDefault();const k=$('#dK').value,f=$('#dF').files[0];A.dK=k;A.dN=$('#dN').value;
+    if(!k){A.dErr='Choose what kind of document this is.';render();return}if(!f){A.dErr='Choose a file to send.';render();return}
+    if(f.size>10*1024*1024){A.dErr='That file is over 10 MB. Try a smaller photo or a PDF.';render();return}
+    const id=ident();A.dBusy=true;A.dErr='';render();
+    try{const data=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(r.error);r.readAsDataURL(f)});
+      const{r,j}=await post({action:'upload',s:S,pid:id.pid,kind:k,note:A.dN,name:f.name,data});A.dBusy=false;
+      if(!r.ok||!j.ok){A.dErr=j.error||'Could not send. Please try again.';render();return}
+      C.me=j.me;A.dK='';A.dN='';A.note='Document sent. Thank you! Your therapist will see it in your file.';render();scrollTo(0,0)}
+    catch(x){A.dBusy=false;A.dErr='We couldn\u2019t reach us. Check your connection and try again.';render()}return}
   if(e.target.id==='msgF'){e.preventDefault();const t=($('#mT').value||'').trim();A.mDraft=$('#mT').value;if(!t){A.mErr='Please write a message first.';render();return}
     const id=ident();A.mBusy=true;A.mErr='';render();
     try{const{r,j}=await post({action:'message',s:S,pid:id.pid,text:t});A.mBusy=false;if(!r.ok||!j.ok){A.mErr=j.error||'Could not send. Please try again.';render();return}

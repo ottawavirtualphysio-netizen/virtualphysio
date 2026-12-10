@@ -122,7 +122,23 @@ async function accountFor(email: string, cfg: Any, n: Any) {
   const { data: mg } = await db.from('records').select('data').eq('coll', 'messages').in('data->>pid', ids);
   const messages = (mg || []).map((r) => r.data as Any).map((m) => ({ id: m.id, pid: m.pid, from: m.from === 'clinic' ? 'clinic' : 'patient', by: m.from === 'clinic' ? String(m.by || '').split(' ')[0] : '', text: m.text, at: m.at }))
     .sort((x: Any, y: Any) => String(x.at).localeCompare(String(y.at)));
-  return { email, patients: plist, visits, invoices, messages };
+  const { data: ups } = await db.from('records').select('data').eq('coll', 'uploads').in('data->>pid', ids);
+  const uploads = (ups || []).map((r) => r.data as Any).map((u) => ({ id: u.id, pid: u.pid, name: u.name, kind: u.kind, at: u.at }))
+    .sort((x: Any, y: Any) => String(y.at).localeCompare(String(x.at)));
+  return { email, patients: plist, visits, invoices, messages, uploads };
+}
+
+// Documents a patient sends us (imaging, doctor's notes, reports). Only these file types, checked by their first bytes, not the name.
+const UP_KINDS: Record<string, string> = { imaging: 'X-ray or imaging report', doctor: 'Doctor\u2019s note or referral', report: 'Medical report', insurance: 'Insurance or claim form', other: 'Other document' };
+const UP_MAX = 10 * 1024 * 1024;
+function sniff(b: Uint8Array): { ext: string; type: string } | null {
+  const s4 = String.fromCharCode(...b.slice(0, 4)), f = String.fromCharCode(...b.slice(4, 12));
+  if (s4 === '%PDF') return { ext: 'pdf', type: 'application/pdf' };
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { ext: 'jpg', type: 'image/jpeg' };
+  if (b[0] === 0x89 && s4.slice(1) === 'PNG') return { ext: 'png', type: 'image/png' };
+  if (/^ftyp(heic|heix|hevc|heim|heis|mif1|msf1)/.test(f)) return { ext: 'heic', type: 'image/heic' };
+  if (s4 === 'RIFF' && String.fromCharCode(...b.slice(8, 12)) === 'WEBP') return { ext: 'webp', type: 'image/webp' };
+  return null;
 }
 // returning-patient facts for the booking rules: earlier visits, last attended visit
 async function history(pid: string) {
@@ -345,6 +361,34 @@ Deno.serve(async (req) => {
       else po = { id: 'w' + uid(), pid: p.id, insurer, plan: '', member, holder: 'Self', coverage: 80, max: 500, direct: false };
       await db.from('records').upsert({ coll: 'policies', id: po.id, data: po });
       await db.from('audit_log').insert({ who: 'Patient (online)', what: 'Updated insurance online: ' + insurer, pid: p.id });
+      return out({ ok: true, me: await accountFor(em, cfg, n) });
+    }
+    if (b.action === 'upload') {
+      if (cfg.pol.accounts !== true) return out({ error: 'Patient sign-in is not available.' }, 403);
+      const em = await sessionEmail(clip(b.s, 100)), pts = em ? await patientsByEmail(em) : [];
+      const p = pts.find((x) => x.id === clip(b.pid, 40));
+      if (!p) return out({ error: 'Please sign in again.' }, 401);
+      const kind = String(b.kind || '');
+      if (!UP_KINDS[kind]) return out({ error: 'Choose what kind of document this is.' }, 400);
+      const data = String(b.data || '');
+      if (!data || data.length > Math.ceil(UP_MAX / 3) * 4 + 8) return out({ error: 'That file is over 10 MB. Try a smaller photo or a PDF.' }, 413);
+      let bytes: Uint8Array;
+      try { const bin = atob(data); bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); } catch { return out({ error: 'That file could not be read. Please try again.' }, 400); }
+      if (bytes.length < 16 || bytes.length > UP_MAX) return out({ error: 'That file is empty or over 10 MB.' }, 413);
+      const ft = sniff(bytes);
+      if (!ft) return out({ error: 'Please send a PDF or a photo (JPG, PNG or HEIC).' }, 415);
+      const { data: mine } = await db.from('records').select('data').eq('coll', 'uploads').eq('data->>pid', p.id);
+      if ((mine || []).filter((r) => String((r.data as Any).at).slice(0, 10) === n.date).length >= 15) return out({ error: 'You\'ve sent a lot of documents today. Please email or call us if you need to send more.' }, 429);
+      const id = 'u' + uid(), path = `${p.id}/patient-${id}.${ft.ext}`;
+      const { error: se } = await db.storage.from('patient-files').upload(path, bytes, { contentType: ft.type, upsert: false });
+      if (se) return out({ error: 'We couldn\u2019t save that file. Please try again.' }, 500);
+      const base = clip(String(b.name || ''), 100).replace(/\.[A-Za-z0-9]{1,5}$/, '').replace(/[^\w .()\-]+/g, '_').trim() || UP_KINDS[kind];
+      const up = { id, pid: p.id, name: `${base}.${ft.ext}`, kind, note: clip(b.note, 300).trim(), size: bytes.length, type: ft.type, path, at: n.stamp, date: n.date, seen: false, from: 'patient' };
+      const ptShort = ((p.pref || p.first || '') + ' ' + (p.last ? String(p.last)[0] + '.' : '')).trim();
+      const site = String(cfg.clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '');
+      const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: '', toStaff: 'clinic', kind: 'Staff · New document', subject: `New document from ${ptShort}`, status: 'queued', via: 'online',
+        body: `${ptShort} sent a document: ${UP_KINDS[kind]}.\n\nOpen it in the admin, in the patient\u2019s Files tab: ${site}/admin/` };
+      await db.from('records').insert([{ coll: 'uploads', id, data: up }, { coll: 'outbox', id: o.id, data: o }]);
       return out({ ok: true, me: await accountFor(em, cfg, n) });
     }
     if (b.action === 'message') {

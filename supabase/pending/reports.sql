@@ -8,7 +8,7 @@ create or replace function public.can_see(c text, rid text, d jsonb) returns boo
     and (public.my_perm('all') or case
       when c = 'appts' then d->>'stid' = public.my_staff_id()
       when c = 'patients' then rid = any(public.my_pids())
-      when c in ('charts','reports','policies','invoices','responses','answers','ppk','reviews','waitlist','messages') then d->>'pid' = any(public.my_pids())
+      when c in ('charts','reports','uploads','policies','invoices','responses','answers','ppk','reviews','waitlist','messages') then d->>'pid' = any(public.my_pids())
       when c = 'tasks' then d->>'who' = public.my_staff_id() or d->>'pid' = any(public.my_pids())
       when c = 'outbox' then d->>'toStaff' = public.my_staff_id() or d->>'to' = any(public.my_pids())
       else true end)
@@ -43,3 +43,8 @@ begin
 end $function$;
 revoke all on function public.set_my_signature(text) from public, anon;
 grant execute on function public.set_my_signature(text) to authenticated;
+
+-- Documents patients send from their account ('uploads'): staff who can see the patient can see them;
+-- only admins can delete them (same as staff-uploaded files).
+drop policy if exists "staff delete records" on public.records;
+create policy "staff delete records" on public.records for delete using (can_write(coll) and (coll <> all (array['charts','invoices','patients','answers','reports'])) and (coll <> 'uploads' or public.my_role() = 'admin'));

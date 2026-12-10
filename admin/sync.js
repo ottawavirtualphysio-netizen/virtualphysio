@@ -4,7 +4,7 @@ var SYNC=(()=>{
   const START_HASH=location.hash;
   const linkType=(START_HASH.match(/type=(invite|recovery|signup|magiclink)/)||[])[1]||'';
   const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'}});
-  const COLLS=['staff','rooms','services','templates','forms','packages','products','patients','policies','appts','charts','invoices','ppk','gift','waitlist','messages','tasks','outbox','responses','answers','reviews','blocks','presets'];
+  const COLLS=['staff','rooms','services','templates','forms','packages','products','patients','policies','appts','charts','invoices','ppk','gift','waitlist','messages','tasks','outbox','responses','answers','reviews','blocks','presets','reports'];
   const CONFIG=['settings','staff','rooms','services','templates','forms','packages'];
   const idOf=(c,x)=>c==='gift'?x.code:x.id;
   const snap=new Map();

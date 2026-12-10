@@ -27,7 +27,7 @@ function openPatient(pid,tab){UI.pid=pid;UI.ptab=tab||'overview';if(drawerOpen()
 
 VIEW.patient=()=>{
   const p=PT(UI.pid);if(!p){location.hash='patients';return''}
-  const tabs=[['overview','Overview'],['appts','Appointments'],can('chart')?['charts','Chart']:null,['billing','Billing'],['insurance','Insurance'],['forms','Forms'],['messages','Messages'],['files','Files']].filter(Boolean);
+  const tabs=[['overview','Overview'],['appts','Appointments'],can('chart')?['charts','Chart']:null,['billing','Billing'],['insurance','Insurance'],['forms','Forms'],can('chart')?['reports','Reports']:null,['messages','Messages'],['files','Files']].filter(Boolean);
   const bal=ptBalance(p.id),nx=nextVisit(p.id);
   return`${UI.hist.length?`<button class="btn s" data-act="navBack">‹ ${esc(backLabel())}</button> `:''}<button class="btn s" data-act="go" data-r="patients">${UI.hist.length?'All patients':'‹ Patients'}</button>
   <div class="bar" style="margin-top:14px;align-items:flex-start">${av(pname(p),'#1f47c8')}<div class="grow"><h1>${esc(pname(p))}</h1>

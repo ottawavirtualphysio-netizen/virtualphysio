@@ -98,6 +98,11 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .note.warn{background:var(--warnBg);color:var(--warn)}
 label{display:block;font-size:13.5px;font-weight:600;margin:12px 0 4px}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.rnew{display:grid;gap:8px;margin-top:10px}.rnew .btn{justify-content:flex-start;text-align:left}
+.limgrid{display:grid;gap:6px;margin:6px 0 10px}.limrow{display:grid;grid-template-columns:minmax(0,1fr) 130px 120px;gap:8px;align-items:center}.limrow>span{font-weight:500}.limrow select,.limrow input{margin:0}
+@media(max-width:600px){.limrow{grid-template-columns:1fr 1fr}.limrow>span{grid-column:1/-1}}
+.letterprev{border:1px solid var(--line);border-radius:8px;padding:18px 20px;background:var(--card);font-size:14.5px;line-height:1.55}.letterprev p{margin:0 0 10px}.letterprev ul{margin:0 0 10px;padding-left:20px}
+.seg label{display:inline-flex;gap:6px;align-items:center;padding:0 14px;min-height:40px;cursor:pointer;font-weight:600;color:var(--mute)}.seg label:has(input:checked){background:var(--blueBg);color:var(--blue)}
 .chk{display:flex;gap:9px;align-items:center;font-weight:500;margin:6px 0;font-size:15px}
 .hint{font-size:13px;color:var(--mute);margin-top:3px}
 pre{white-space:pre-wrap;background:var(--soft);padding:14px;border-radius:10px;font:13.5px/1.5 ui-monospace,monospace}
@@ -445,15 +450,16 @@ body{font-family:var(--font,Figtree),system-ui,sans-serif}
 <div class="scrim" id="scrim" data-act="closeDrawer"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true"></aside>
 <div class="toast" id="toast" role="status"></div>
-<script src="vendor/supabase.js?v=20261210q"></script>
-<script src="core.js?v=20261210q"></script>
-<script src="schedule.js?v=20261210q"></script>
-<script src="clinical.js?v=20261210q"></script>
-<script src="money.js?v=20261210q"></script>
-<script src="comms.js?v=20261210q"></script>
-<script src="setup.js?v=20261210q"></script>
-<script src="portal.js?v=20261210q"></script>
-<script src="sync.js?v=20261210q"></script>
-<script src="app.js?v=20261210q"></script>
+<script src="vendor/supabase.js?v=20261210r"></script>
+<script src="core.js?v=20261210r"></script>
+<script src="schedule.js?v=20261210r"></script>
+<script src="clinical.js?v=20261210r"></script>
+<script src="money.js?v=20261210r"></script>
+<script src="reports.js?v=20261210r"></script>
+<script src="comms.js?v=20261210r"></script>
+<script src="setup.js?v=20261210r"></script>
+<script src="portal.js?v=20261210r"></script>
+<script src="sync.js?v=20261210r"></script>
+<script src="app.js?v=20261210r"></script>
 </body>
 </html>

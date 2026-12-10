@@ -25,6 +25,29 @@ function ppkUse(x,sid){if(x.lefts&&x.lefts[sid]>0)x.lefts[sid]--;x.left--}
 function ppkLabel(x){if(!x.lefts)return x.left+' left';const e=Object.entries(x.lefts).filter(([,n])=>n>0);const l=e.map(([s,n])=>{const w=shortSvc(s);return n+' '+(n>1&&!/s$/.test(w)?w+'s':w)});return l.length?(l.length>1?l.slice(0,-1).join(', ')+' and '+l.at(-1):l[0])+' left':'none left'}
 function shortSvc(sid){const v=SV(sid)||{};return String(v.name||'visit').replace(/^(physiotherapy|physio)\s+/i,'').toLowerCase()}
 function ppkNew(pk,pid){const x={id:uid(),kid:pk.id,pid,left:pk.count,bought:TODAY,exp:addDays(TODAY,pk.days)};if(pk.per){x.lefts={};pkCovers(pk).forEach(s=>x.lefts[s]=+pk.per[s]);x.left=Object.values(x.lefts).reduce((a,b)=>a+b,0)}return x}
+// a sold package: credits left per treatment and every visit that used one
+function ppkHist(x){const out=[];D.invoices.forEach(i=>(i.items||[]).forEach(it=>{if(it.pkg===x.id){const a=AP(i.aid);out.push({date:i.date,sid:it.ref||(a&&a.sid),stid:a?a.stid:'',inv:i})}}));return out.sort((a,b)=>a.date.localeCompare(b.date))}
+function ppkDrawer(id){const x=D.ppk.find(z=>z.id===id);if(!x)return;const k=PKG(x.kid)||{},p=PT(x.pid),h=ppkHist(x),ed=UI.ppkEdit===id;UI.drawer=['ppk',id];
+  const rows=x.lefts?Object.entries(x.lefts).map(([sid,n])=>({sid,name:(SV(sid)||{}).name||'Visit',left:+n||0,of:+((k.per||{})[sid])||0})):[{sid:'',name:'Visits',left:+x.left||0,of:+k.count||0}];
+  const exp=x.exp<TODAY;
+  drawer(esc(k.name||'Package')+' · '+esc(pname(p)),`
+   <p class="sub">Bought ${fmtD(x.bought)}${x.inv?' on '+esc(x.inv):''} · ${exp?'<span class="tag t-bad">Expired '+fmtD(x.exp)+'</span>':'Expires '+fmtD(x.exp)}</p>
+   <h3>What's left</h3><table><thead><tr><th>Treatment</th><th class="n">Included</th><th class="n">Used</th><th class="n">Left</th></tr></thead><tbody>
+   ${rows.map(r=>{const used=h.filter(u=>!r.sid||u.sid===r.sid).length;return`<tr><td>${esc(r.name)}</td><td class="n">${r.of||'—'}</td><td class="n">${used}</td><td class="n">${ed?`<input type="number" min="0" style="width:70px" class="ppkN" data-s="${r.sid}" value="${r.left}">`:`<b>${r.left}</b>`}</td></tr>`}).join('')}</tbody></table>
+   ${ed?`<div class="row"><div><label for="ppkExp">Expires</label><input type="date" id="ppkExp" value="${x.exp}"></div><div><label for="ppkWhy">Reason for the change</label><input id="ppkWhy" placeholder="e.g. visit taken before the package was sold"></div></div>`:''}
+   <h3>Visits used (${h.length})</h3>${h.length?`<table><thead><tr><th>Date</th><th>Treatment</th><th>Therapist</th><th>Invoice</th></tr></thead><tbody>${h.map(u=>`<tr><td>${fmtD(u.date)}</td><td>${esc((SV(u.sid)||{}).name||'Visit')}</td><td>${esc(u.stid?stName(u.stid):'')}</td><td><button class="link" data-act="invoice" data-i="${u.inv.id}">${esc(u.inv.num)}</button></td></tr>`).join('')}</tbody></table>`:'<p class="sub">No visits used yet.</p>'}
+   ${(x.adj||[]).length?`<h3>Changes</h3>${x.adj.map(a=>`<p class="sub" style="margin:4px 0">${esc(a.at)} · ${esc(a.by)}: ${esc(a.what)}${a.why?' — '+esc(a.why):''}</p>`).join('')}`:''}
+   <p class="sub" style="margin-top:14px">${esc(p?p.first:'The patient')} can see what's left and the visits used in their online account.</p>`,
+   ed?`<button class="btn p" data-act="ppkSave" data-k="${id}">Save</button><button class="btn" data-act="ppkEdit" data-k="">Cancel</button>`
+     :(can('billing')?`<button class="btn" data-act="ppkEdit" data-k="${id}">Correct credits or expiry</button>`:''))}
+ACT.ppkOpen=el=>{UI.ppkEdit='';ppkDrawer(el.dataset.k)};
+ACT.ppkEdit=el=>{const id=el.dataset.k||UI.drawer[1];UI.ppkEdit=el.dataset.k||'';ppkDrawer(id)};
+ACT.ppkSave=el=>{const x=D.ppk.find(z=>z.id===el.dataset.k);if(!x)return;const why=$('#ppkWhy').value.trim();if(!why)return toast('Add a reason for the change');
+  const ch=[];$$('.ppkN').forEach(i=>{const n=Math.max(0,parseInt(i.value)||0),s=i.dataset.s;if(s&&x.lefts){if(+x.lefts[s]!==n){ch.push(((SV(s)||{}).name||'Visit')+' '+x.lefts[s]+' → '+n);x.lefts[s]=n}}else if(!s&&+x.left!==n){ch.push('Visits '+x.left+' → '+n);x.left=n}});
+  if(x.lefts)x.left=Object.values(x.lefts).reduce((a,b)=>a+(+b||0),0);
+  const e=$('#ppkExp').value;if(e&&e!==x.exp){ch.push('Expiry '+fmtD(x.exp)+' → '+fmtD(e));x.exp=e}
+  if(!ch.length){UI.ppkEdit='';return ppkDrawer(x.id)}
+  (x.adj=x.adj||[]).push({at:TODAY,by:me().name,what:ch.join(', '),why});audit('Package corrected for '+pname(PT(x.pid))+': '+ch.join(', '),x.pid);UI.ppkEdit='';save();render();ppkDrawer(x.id);toast('Package updated')};
 ACT.sale=el=>{UI.co={aid:'',pid:el.dataset.p||'',items:[],disc:0,po:'',pays:[],note:''};drawCheckout()};
 function checkoutDrawer(aid){
   const a=AP(aid),v=SV(a.sid),p=PT(a.pid);
@@ -113,7 +136,7 @@ ACT.coDone=async el=>{if(el)el.disabled=true;
   inv.items.forEach(x=>{
     if(x.kind==='product'){const pr=D.products.find(p=>p.id===x.ref);if(pr)pr.stock=Math.max(0,pr.stock-x.qty)}
     if(x.pkg){const pp=D.ppk.find(p=>p.id===x.pkg);if(pp)ppkUse(pp,x.ref)}
-    if(x.kind==='package'&&C.pid){const pk=PKG(x.ref);D.ppk.push(ppkNew(pk,C.pid))}
+    if(x.kind==='package'&&C.pid){const pk=PKG(x.ref);D.ppk.push({...ppkNew(pk,C.pid),inv:inv.num})}
     if(x.kind==='gift'){const code=newGiftCode();D.gift.push({code,orig:x.price,bal:x.price,to:C.pid?pname(PT(C.pid)):'',pid:C.pid||'',issued:TODAY,inv:inv.num,log:[{d:TODAY,amt:x.price,what:'Issued '+inv.num}]});x.desc='Gift card '+code;made.push(code)}});
   inv.pays.forEach(x=>{if(x.code){const g=D.gift.find(z=>z.code===x.code);if(g){g.bal=+Math.max(0,g.bal-x.amt).toFixed(2);(g.log=g.log||[]).push({d:TODAY,amt:-x.amt,what:'Used on '+inv.num})}}});
   D.invoices.push(inv);if(a){a.inv=inv.id;if(a.status==='booked')a.status='arrived'}
@@ -288,7 +311,7 @@ VIEW.billing=()=>{
   if(UI.btab==='claims'){const all=D.invoices.filter(i=>i.claim);body=`<div class="kpis"><div class="kpi ${toSub.length?'alert':''}"><b>${toSub.length}</b><span>to submit on TELUS</span></div><div class="kpi"><b>${money(ins.filter(i=>i.claim.status==='submitted').reduce((s,i)=>s+i.claim.amt,0))}</b><span>submitted, waiting for payment</span></div><div class="kpi"><b>${all.filter(i=>i.claim.status==='rejected').length}</b><span>rejected claims to follow up</span></div></div>${claimTable(all)}`}
   if(UI.btab==='packages')body=`<div class="bar"><span class="grow sub">Sell these at checkout. Credits are used automatically for matching visits.</span><button class="btn" data-act="editPkg" data-k="">New package or membership</button></div>
    <table class="stack"><thead><tr><th>Name</th><th>Type</th><th>Covers</th><th>Visits</th><th class="n">Price</th><th>Valid</th><th></th></tr></thead><tbody>${D.packages.map(k=>`<tr><td><b>${esc(k.name)}</b></td><td>${k.type==='membership'?'Membership (monthly)':'Package'}</td><td>${pkCovers(k).map(s=>esc((SV(s)||{name:'(deleted)'}).name)+(k.per?' <b>×'+k.per[s]+'</b>':'')).join('<br>')}</td><td>${k.count}${k.type==='membership'?' / month':''}</td><td class="n">${money(k.price)}</td><td>${k.days} days</td><td><button class="btn s" data-act="editPkg" data-k="${k.id}">Edit</button></td></tr>`).join('')}</tbody></table>
-   <h2>Sold to patients</h2><table class="stack"><thead><tr><th>Patient</th><th>Package</th><th>Bought</th><th>Left</th><th>Expires</th></tr></thead><tbody>${D.ppk.map(x=>`<tr><td><button class="link" data-act="patient" data-p="${x.pid}">${esc(pname(PT(x.pid)))}</button></td><td>${esc(PKG(x.kid).name)}</td><td>${fmtD(x.bought)}</td><td>${esc(ppkLabel(x).replace(/ left$/,''))}</td><td>${x.exp<TODAY?'<span class="tag t-bad">Expired</span>':fmtD(x.exp)}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">None sold yet.</td></tr>'}</tbody></table>`;
+   <h2>Sold to patients</h2><table class="stack"><thead><tr><th>Patient</th><th>Package</th><th>Bought</th><th>Left</th><th>Expires</th></tr></thead><tbody>${D.ppk.map(x=>`<tr><td><button class="link" data-act="patient" data-p="${x.pid}">${esc(pname(PT(x.pid)))}</button></td><td><button class="link" data-act="ppkOpen" data-k="${x.id}">${esc(PKG(x.kid).name)}</button></td><td>${fmtD(x.bought)}</td><td>${esc(ppkLabel(x).replace(/ left$/,''))}</td><td>${x.exp<TODAY?'<span class="tag t-bad">Expired</span>':fmtD(x.exp)}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">None sold yet.</td></tr>'}</tbody></table>`;
   if(UI.btab==='products')body=`<div class="bar"><span class="grow sub">Stock goes down automatically when you sell at checkout.</span><button class="btn" data-act="addProduct">Add product</button></div>
    <table class="stack"><thead><tr><th>Product</th><th>SKU</th><th>Price</th><th>In stock</th><th>Reorder at</th><th></th></tr></thead><tbody>${D.products.map(x=>`<tr><td><input value="${esc(x.name)}" data-edit="products|${x.id}|name"></td><td><input value="${esc(x.sku)}" data-edit="products|${x.id}|sku" style="max-width:110px"></td><td><input type="number" min="0" step="0.01" value="${x.price}" data-edit="products|${x.id}|price|n" style="max-width:100px"></td><td><input type="number" min="0" value="${x.stock}" data-edit="products|${x.id}|stock|n" style="max-width:90px"></td><td><input type="number" min="0" value="${x.low}" data-edit="products|${x.id}|low|n" style="max-width:90px"></td><td style="white-space:nowrap">${x.stock<=x.low?'<span class="tag t-bad">Reorder</span> ':''}<button class="btn s d" data-act="delProduct" data-id="${x.id}" aria-label="Delete ${esc(x.name)}">Delete</button></td></tr>`).join('')}</tbody></table>`;
   if(UI.btab==='gift'){const live=D.gift.filter(g=>g.bal>0.004),q=UI.gcQ||'',hit=q?findGift(q):null;

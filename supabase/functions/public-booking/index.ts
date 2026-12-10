@@ -125,7 +125,21 @@ async function accountFor(email: string, cfg: Any, n: Any) {
   const { data: ups } = await db.from('records').select('data').eq('coll', 'uploads').in('data->>pid', ids);
   const uploads = (ups || []).map((r) => r.data as Any).map((u) => ({ id: u.id, pid: u.pid, name: u.name, kind: u.kind, at: u.at }))
     .sort((x: Any, y: Any) => String(y.at).localeCompare(String(x.at)));
-  return { email, patients: plist, visits, invoices, messages, uploads };
+  // packages: what's left per treatment, expiry, and which visits used a credit
+  const { data: pp } = await db.from('records').select('data').eq('coll', 'ppk').in('data->>pid', ids);
+  const { data: pk } = await db.from('records').select('data').eq('coll', 'packages');
+  const pkn = (id: string) => ((pk || []).map((r) => r.data as Any).find((k) => k.id === id) || {}) as Any;
+  const ivs = (iv || []).map((r) => r.data as Any).filter((i) => !i.void), aps = (ap || []).map((r) => r.data as Any);
+  const packages = (pp || []).map((r) => r.data as Any).map((x) => {
+    const k = pkn(x.kid);
+    const left = x.lefts ? Object.entries(x.lefts).map(([sid, n]) => ({ service: sv(sid).name || 'Visit', left: Number(n) || 0, of: Number((k.per || {})[sid]) || 0 }))
+      : [{ service: 'Visits', left: Number(x.left) || 0, of: Number(k.count) || 0 }];
+    const used: Any[] = [];
+    ivs.forEach((i) => (i.items || []).forEach((it: Any) => { if (it.pkg === x.id) { const a = aps.find((y) => y.id === i.aid); used.push({ date: i.date, service: sv(it.ref || (a && a.sid)).name || String(it.desc || '').split(' · ')[0], practitioner: a ? st(a.stid).name || '' : '' }); } }));
+    used.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    return { id: x.id, pid: x.pid, name: k.name || 'Package', bought: x.bought, exp: x.exp, expired: String(x.exp) < n.date, total: Number(x.left) || 0, left, used };
+  }).sort((a: Any, b: Any) => String(b.bought).localeCompare(String(a.bought)));
+  return { email, patients: plist, visits, invoices, messages, uploads, packages };
 }
 
 // Documents a patient sends us (imaging, doctor's notes, reports). Only these file types, checked by their first bytes, not the name.

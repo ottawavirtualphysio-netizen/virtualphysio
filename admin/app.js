@@ -97,7 +97,7 @@ function backLabel(){const cur=placeKey(place());const p=[...UI.hist].reverse().
 // a Back button in the open panel when the step before it was another panel
 function backBtn(){const vb=$('#view [data-act="navBack"]');if(vb&&UI.hist.length)vb.textContent='‹ '+backLabel();const h=$('#drawer.on .dh');if(!h)return;const old=h.querySelector('[data-act="navBack"]');if(old)old.remove();
   const p=UI.hist[UI.hist.length-1];if(p&&p.dr)h.insertAdjacentHTML('afterbegin',`<button class="btn s" data-act="navBack" style="margin-right:8px">‹ ${esc(backLabel())}</button>`)}
-function reopenDrawer(d){if(!d)return;if(d[0]==='chart'){const c=D.charts.find(x=>x.id===d[1]);if(c)chartEditor(c)}else if(d[0]==='appt'&&AP(d[1]))openAppt(d[1]);else if(d[0]==='ptc')ACT.ptCharts({dataset:{p:d[1]}});else if(d[0]==='report'&&RPT(d[1]))openReport(RPT(d[1]));backBtn()}
+function reopenDrawer(d){if(!d)return;if(d[0]==='chart'){const c=D.charts.find(x=>x.id===d[1]);if(c)chartEditor(c)}else if(d[0]==='appt'&&AP(d[1]))openAppt(d[1]);else if(d[0]==='ptc')ACT.ptCharts({dataset:{p:d[1]}});else if(d[0]==='report'&&RPT(d[1]))openReport(RPT(d[1]));else if(d[0]==='ppk')ppkDrawer(d[1]);backBtn()}
 ACT.navBack=()=>{const cur=placeKey(place());let p=UI.hist.pop();while(p&&placeKey(p)===cur)p=UI.hist.pop();if(!p)return ACT.go({dataset:{r:'patients'}});
   if(UI.chartC&&UI.drawer&&UI.drawer[0]==='chart'&&!UI.chartC.signed&&$('#chartForm')){readChart();const c=UI.chartC;if(chartFilled(c.f)){if(c._new){delete c._new;D.charts.push(c)}save();toast('Draft saved')}}
   UI.pid=p.pid;UI.ptab=p.ptab;UI.ctab=p.ctab;

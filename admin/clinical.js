@@ -54,7 +54,7 @@ PTAB.overview=p=>{
      <div class="barrow" style="grid-template-columns:minmax(0,1fr) 70px"><div class="tr"><i style="width:${Math.min(100,done/p.plan.visits*100)}%"></i></div><div class="v">${done} / ${p.plan.visits}</div></div><p class="hint">Visits completed in this plan</p>`:'<p class="sub">No plan yet.</p>'}
     <h3>Pain over time (0–10)</h3>${pains.length>1?`<div class="spark" title="Pain scores from chart notes">${pains.map(x=>`<i style="height:${Math.max(4,x.v*10)}%" title="${fmtD(x.d)}: ${x.v}/10"></i>`).join('')}</div><p class="hint">${pains[0].v} → ${pains[pains.length-1].v} over ${pains.length} visits</p>`:'<p class="sub">Shows once two charted pain scores exist.</p>'}</div>
    <div class="card"><h3>Upcoming</h3>${up.slice(0,4).map(a=>`<p style="margin:4px 0"><button class="link" data-act="appt" data-a="${a.id}">${fmtD(a.date)} ${fmtT(a.start)}</button><br><span class="sub">${esc(SV(a.sid).name)} · ${esc(stName(a.stid))}</span></p>`).join('')||'<p class="sub">Nothing booked.</p>'}
-    <h3>Packages and memberships</h3>${pk.map(x=>`<p style="margin:4px 0">${esc(PKG(x.kid).name)}<br><span class="sub">${x.left} left · expires ${fmtD(x.exp)}</span></p>`).join('')||'<p class="sub">None.</p>'}
+    <h3>Packages and memberships</h3>${pk.map(x=>`<p style="margin:4px 0">${esc(PKG(x.kid).name)}<br><span class="sub">${esc(ppkLabel(x))} · expires ${fmtD(x.exp)}</span></p>`).join('')||'<p class="sub">None.</p>'}
     <h3>Balance</h3><p style="margin:0;font-size:20px;font-weight:700;${ptBalance(p.id)>0?'color:var(--coral)':''}">${money(ptBalance(p.id))}</p></div>
   </div>`;
 };

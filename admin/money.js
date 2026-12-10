@@ -18,10 +18,17 @@ function fixPays(){D.invoices.forEach(i=>{
   if(!Array.isArray(i.items))i.items=Array.isArray(i.lines)?i.lines.map(l=>({kind:'service',desc:l.desc||l.d||'',qty:+(l.qty??l.q??1)||1,price:+(l.price??l.p??0)||0})):[];
   if(i.total==null)i.total=i.items.reduce((s,x)=>s+(+x.qty||1)*(+x.price||0),0);if(i.disc==null)i.disc=0;
   (i.pays||(i.pays=[])).forEach(p=>{if(!p.date)p.date=p.d||i.date||TODAY;if(p.amt==null&&p.a!=null)p.amt=+p.a;if(!p.m&&p.method)p.m=p.method})})}
+// Package credits can be per treatment (e.g. 1 initial + 4 follow-ups): package.per = {serviceId: visits}; a sold package keeps lefts = {serviceId: left}.
+const pkCovers=k=>k.per?Object.keys(k.per).filter(s=>+k.per[s]>0):(k.svc||[]);
+function ppkLeftFor(x,sid){const k=PKG(x.kid)||{};if(x.lefts)return +x.lefts[sid]||0;return (k.svc||[]).includes(sid)?x.left:0}
+function ppkUse(x,sid){if(x.lefts&&x.lefts[sid]>0)x.lefts[sid]--;x.left--}
+function ppkLabel(x){if(!x.lefts)return x.left+' left';const e=Object.entries(x.lefts).filter(([,n])=>n>0);const l=e.map(([s,n])=>{const w=shortSvc(s);return n+' '+(n>1&&!/s$/.test(w)?w+'s':w)});return l.length?(l.length>1?l.slice(0,-1).join(', ')+' and '+l.at(-1):l[0])+' left':'none left'}
+function shortSvc(sid){const v=SV(sid)||{};return String(v.name||'visit').replace(/^(physiotherapy|physio)\s+/i,'').toLowerCase()}
+function ppkNew(pk,pid){const x={id:uid(),kid:pk.id,pid,left:pk.count,bought:TODAY,exp:addDays(TODAY,pk.days)};if(pk.per){x.lefts={};pkCovers(pk).forEach(s=>x.lefts[s]=+pk.per[s]);x.left=Object.values(x.lefts).reduce((a,b)=>a+b,0)}return x}
 ACT.sale=el=>{UI.co={aid:'',pid:el.dataset.p||'',items:[],disc:0,po:'',pays:[],note:''};drawCheckout()};
 function checkoutDrawer(aid){
   const a=AP(aid),v=SV(a.sid),p=PT(a.pid);
-  const pp=D.ppk.find(x=>x.pid===a.pid&&x.left>0&&x.exp>=TODAY&&PKG(x.kid).svc.includes(v.id));
+  const pp=D.ppk.find(x=>x.pid===a.pid&&x.exp>=TODAY&&ppkLeftFor(x,v.id)>0);
   const po=D.policies.find(x=>x.pid===a.pid&&x.direct);
   UI.co={aid,pid:a.pid,items:[{kind:'service',ref:v.id,desc:v.name+' · '+stName(a.stid),qty:1,price:pp?0:v.price,pkg:pp?pp.id:'',base:v.price}],disc:0,po:po&&!pp?po.id:'',pays:[],note:''};
   drawCheckout();
@@ -41,12 +48,12 @@ function drawCheckout(){
   const pols=C.pid?D.policies.filter(x=>x.pid===C.pid):[];
   const pkAvail=C.pid?D.ppk.filter(x=>x.pid===C.pid&&x.left>0&&x.exp>=TODAY):[];
   const svcItem=C.items.find(x=>x.kind==='service');
-  const usable=svcItem?pkAvail.filter(x=>PKG(x.kid).svc.includes(svcItem.ref)):[];
+  const usable=svcItem?pkAvail.filter(x=>ppkLeftFor(x,svcItem.ref)>0):[];
   drawer(a?'Check out · '+esc(pname(p)):'New sale',`
    ${a?`<p class="sub">${fmtD(a.date)} ${fmtT(a.start)} · ${esc(stName(a.stid))}</p>`:`<label for="coPt">Patient</label><select id="coPt" data-act="coPt"><option value="">Walk-in / no patient</option>${ptOptions(C.pid)}</select>`}
    <table style="margin-top:10px"><thead><tr><th>Item</th><th style="width:70px">Qty</th><th style="width:110px" class="n">Price</th><th style="width:40px"></th></tr></thead><tbody>
    ${C.items.map((x,i)=>`<tr><td>${esc(x.desc)}${x.pkg?`<br><span class="tag t-ok">Paid with package credit</span>`:''}</td><td><input type="number" min="1" value="${x.qty}" data-act="coQty" data-i="${i}" ${x.kind!=='product'?'disabled':''}></td><td><input type="number" min="0" step="0.01" value="${x.price}" data-act="coPrice" data-i="${i}" style="text-align:right" ${x.pkg?'disabled':''}></td><td><button class="btn s" data-act="coDel" data-i="${i}" aria-label="Remove">✕</button></td></tr>`).join('')||'<tr><td colspan="4" class="sub">Add something below.</td></tr>'}</tbody></table>
-   ${usable.length&&svcItem?`<label class="chk" style="margin-top:10px"><input type="checkbox" data-act="coPkg" ${svcItem.pkg?'checked':''}> Use package credit: ${esc(PKG(usable[0].kid).name)} (${usable[0].left} left)</label>`:''}
+   ${usable.length&&svcItem?`<label class="chk" style="margin-top:10px"><input type="checkbox" data-act="coPkg" ${svcItem.pkg?'checked':''}> Use package credit: ${esc(PKG(usable[0].kid).name)} (${ppkLabel(usable[0])})</label>`:''}
    <div class="row" style="margin-top:8px">
     <div><label for="coProd">Add product</label><select id="coProd" data-act="coAddProd"><option value="">Choose…</option>${D.products.map(x=>`<option value="${x.id}" ${x.stock<1?'disabled':''}>${esc(x.name)} · ${money(x.price)} · ${x.stock} in stock</option>`).join('')}</select></div>
     <div><label for="coPk">Sell package / membership</label><select id="coPk" data-act="coAddPkg"><option value="">Choose…</option>${D.packages.map(x=>`<option value="${x.id}">${esc(x.name)} · ${money(x.price)}</option>`).join('')}</select></div>
@@ -69,7 +76,7 @@ ACT.coPt=el=>{UI.co.pid=el.value;drawCheckout()};
 ACT.coQty=el=>{UI.co.items[+el.dataset.i].qty=Math.max(1,+el.value||1);drawCheckout()};
 ACT.coPrice=el=>{UI.co.items[+el.dataset.i].price=Math.max(0,+el.value||0);drawCheckout()};
 ACT.coDel=el=>{UI.co.items.splice(+el.dataset.i,1);drawCheckout()};
-ACT.coPkg=el=>{const C=UI.co,it=C.items.find(x=>x.kind==='service');const pp=D.ppk.find(x=>x.pid===C.pid&&x.left>0&&x.exp>=TODAY&&PKG(x.kid).svc.includes(it.ref));
+ACT.coPkg=el=>{const C=UI.co,it=C.items.find(x=>x.kind==='service');const pp=D.ppk.find(x=>x.pid===C.pid&&x.exp>=TODAY&&ppkLeftFor(x,it.ref)>0);
   if(el.checked&&pp){it.pkg=pp.id;it.price=0;C.po=''}else{it.pkg='';it.price=it.base}drawCheckout()};
 ACT.coAddProd=el=>{const x=D.products.find(p=>p.id===el.value);if(x){const ex=UI.co.items.find(i=>i.ref===x.id);if(ex)ex.qty++;else UI.co.items.push({kind:'product',ref:x.id,desc:x.name,qty:1,price:x.price})}drawCheckout()};
 ACT.coAddPkg=el=>{const x=PKG(el.value);if(x)UI.co.items.push({kind:'package',ref:x.id,desc:x.name+(x.type==='membership'?' (first month)':''),qty:1,price:x.price});drawCheckout()};
@@ -105,8 +112,8 @@ ACT.coDone=async el=>{if(el)el.disabled=true;
   const made=[];
   inv.items.forEach(x=>{
     if(x.kind==='product'){const pr=D.products.find(p=>p.id===x.ref);if(pr)pr.stock=Math.max(0,pr.stock-x.qty)}
-    if(x.pkg){const pp=D.ppk.find(p=>p.id===x.pkg);if(pp)pp.left--}
-    if(x.kind==='package'&&C.pid){const pk=PKG(x.ref);D.ppk.push({id:uid(),kid:pk.id,pid:C.pid,left:pk.count,bought:TODAY,exp:addDays(TODAY,pk.days)})}
+    if(x.pkg){const pp=D.ppk.find(p=>p.id===x.pkg);if(pp)ppkUse(pp,x.ref)}
+    if(x.kind==='package'&&C.pid){const pk=PKG(x.ref);D.ppk.push(ppkNew(pk,C.pid))}
     if(x.kind==='gift'){const code=newGiftCode();D.gift.push({code,orig:x.price,bal:x.price,to:C.pid?pname(PT(C.pid)):'',pid:C.pid||'',issued:TODAY,inv:inv.num,log:[{d:TODAY,amt:x.price,what:'Issued '+inv.num}]});x.desc='Gift card '+code;made.push(code)}});
   inv.pays.forEach(x=>{if(x.code){const g=D.gift.find(z=>z.code===x.code);if(g){g.bal=+Math.max(0,g.bal-x.amt).toFixed(2);(g.log=g.log||[]).push({d:TODAY,amt:-x.amt,what:'Used on '+inv.num})}}});
   D.invoices.push(inv);if(a){a.inv=inv.id;if(a.status==='booked')a.status='arrived'}
@@ -280,8 +287,8 @@ VIEW.billing=()=>{
      <table class="stack"><thead><tr><th>Invoice</th><th>Patient</th><th>Method</th><th class="n">Amount</th></tr></thead><tbody>${pays.map(({i,p})=>`<tr class="click" data-act="invoice" data-i="${i.id}"><td>${esc(i.num)}</td><td>${esc(pname(PT(i.pid)))}</td><td>${esc(p.m)}</td><td class="n">${money(p.amt)}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">No payments this day.</td></tr>'}</tbody></table>`}
   if(UI.btab==='claims'){const all=D.invoices.filter(i=>i.claim);body=`<div class="kpis"><div class="kpi ${toSub.length?'alert':''}"><b>${toSub.length}</b><span>to submit on TELUS</span></div><div class="kpi"><b>${money(ins.filter(i=>i.claim.status==='submitted').reduce((s,i)=>s+i.claim.amt,0))}</b><span>submitted, waiting for payment</span></div><div class="kpi"><b>${all.filter(i=>i.claim.status==='rejected').length}</b><span>rejected claims to follow up</span></div></div>${claimTable(all)}`}
   if(UI.btab==='packages')body=`<div class="bar"><span class="grow sub">Sell these at checkout. Credits are used automatically for matching visits.</span><button class="btn" data-act="editPkg" data-k="">New package or membership</button></div>
-   <table class="stack"><thead><tr><th>Name</th><th>Type</th><th>Covers</th><th>Visits</th><th class="n">Price</th><th>Valid</th><th></th></tr></thead><tbody>${D.packages.map(k=>`<tr><td><b>${esc(k.name)}</b></td><td>${k.type==='membership'?'Membership (monthly)':'Package'}</td><td>${k.svc.map(s=>esc(SV(s).name)).join(', ')}</td><td>${k.count}${k.type==='membership'?' / month':''}</td><td class="n">${money(k.price)}</td><td>${k.days} days</td><td><button class="btn s" data-act="editPkg" data-k="${k.id}">Edit</button></td></tr>`).join('')}</tbody></table>
-   <h2>Sold to patients</h2><table class="stack"><thead><tr><th>Patient</th><th>Package</th><th>Bought</th><th>Left</th><th>Expires</th></tr></thead><tbody>${D.ppk.map(x=>`<tr><td><button class="link" data-act="patient" data-p="${x.pid}">${esc(pname(PT(x.pid)))}</button></td><td>${esc(PKG(x.kid).name)}</td><td>${fmtD(x.bought)}</td><td>${x.left}</td><td>${x.exp<TODAY?'<span class="tag t-bad">Expired</span>':fmtD(x.exp)}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">None sold yet.</td></tr>'}</tbody></table>`;
+   <table class="stack"><thead><tr><th>Name</th><th>Type</th><th>Covers</th><th>Visits</th><th class="n">Price</th><th>Valid</th><th></th></tr></thead><tbody>${D.packages.map(k=>`<tr><td><b>${esc(k.name)}</b></td><td>${k.type==='membership'?'Membership (monthly)':'Package'}</td><td>${pkCovers(k).map(s=>esc((SV(s)||{name:'(deleted)'}).name)+(k.per?' <b>×'+k.per[s]+'</b>':'')).join('<br>')}</td><td>${k.count}${k.type==='membership'?' / month':''}</td><td class="n">${money(k.price)}</td><td>${k.days} days</td><td><button class="btn s" data-act="editPkg" data-k="${k.id}">Edit</button></td></tr>`).join('')}</tbody></table>
+   <h2>Sold to patients</h2><table class="stack"><thead><tr><th>Patient</th><th>Package</th><th>Bought</th><th>Left</th><th>Expires</th></tr></thead><tbody>${D.ppk.map(x=>`<tr><td><button class="link" data-act="patient" data-p="${x.pid}">${esc(pname(PT(x.pid)))}</button></td><td>${esc(PKG(x.kid).name)}</td><td>${fmtD(x.bought)}</td><td>${esc(ppkLabel(x).replace(/ left$/,''))}</td><td>${x.exp<TODAY?'<span class="tag t-bad">Expired</span>':fmtD(x.exp)}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">None sold yet.</td></tr>'}</tbody></table>`;
   if(UI.btab==='products')body=`<div class="bar"><span class="grow sub">Stock goes down automatically when you sell at checkout.</span><button class="btn" data-act="addProduct">Add product</button></div>
    <table class="stack"><thead><tr><th>Product</th><th>SKU</th><th>Price</th><th>In stock</th><th>Reorder at</th><th></th></tr></thead><tbody>${D.products.map(x=>`<tr><td><input value="${esc(x.name)}" data-edit="products|${x.id}|name"></td><td><input value="${esc(x.sku)}" data-edit="products|${x.id}|sku" style="max-width:110px"></td><td><input type="number" min="0" step="0.01" value="${x.price}" data-edit="products|${x.id}|price|n" style="max-width:100px"></td><td><input type="number" min="0" value="${x.stock}" data-edit="products|${x.id}|stock|n" style="max-width:90px"></td><td><input type="number" min="0" value="${x.low}" data-edit="products|${x.id}|low|n" style="max-width:90px"></td><td style="white-space:nowrap">${x.stock<=x.low?'<span class="tag t-bad">Reorder</span> ':''}<button class="btn s d" data-act="delProduct" data-id="${x.id}" aria-label="Delete ${esc(x.name)}">Delete</button></td></tr>`).join('')}</tbody></table>`;
   if(UI.btab==='gift'){const live=D.gift.filter(g=>g.bal>0.004),q=UI.gcQ||'',hit=q?findGift(q):null;
@@ -303,11 +310,19 @@ ACT.addProduct=()=>{D.products.push({id:uid(),name:'New product',sku:'',price:0,
 ACT.editPkg=el=>{const k=PKG(el.dataset.k)||{name:'',type:'package',svc:[],count:5,price:0,days:180};
   drawer(k.id?'Edit package':'New package or membership',`<label for="pkN">Name</label><input id="pkN" value="${esc(k.name)}">
    <label>Type</label><div class="seg"><button class="${k.type==='package'?'on':''}" data-act="pkType" data-v="package">Package (prepaid visits)</button><button class="${k.type==='membership'?'on':''}" data-act="pkType" data-v="membership">Membership (monthly)</button></div><input type="hidden" id="pkT" value="${k.type}">
-   <label>Covers these services</label>${D.services.map(v=>`<label class="chk"><input type="checkbox" class="pkS" value="${v.id}" ${k.svc.includes(v.id)?'checked':''}> ${esc(v.name)} (${money(v.price)})</label>`).join('')}
-   <div class="row"><div><label for="pkC">Visits ${k.type==='membership'?'per month':'included'}</label><input type="number" min="1" id="pkC" value="${k.count}"></div><div><label for="pkP">Price ($)</label><input type="number" min="0" id="pkP" value="${k.price}"></div><div><label for="pkD">Valid for (days)</label><input type="number" min="1" id="pkD" value="${k.days}"></div></div>`,
-   `<button class="btn p" data-act="savePkg" data-k="${k.id||''}">Save</button>`)};
+   <label>Visits of each treatment</label><p class="hint" style="margin-top:-4px">Enter how many visits of each treatment are included, e.g. 1 initial assessment and 4 follow-ups. Leave 0 for treatments it doesn\u2019t cover.</p>
+   <div class="pkgrid">${D.services.map(v=>{const n=k.per?(+k.per[v.id]||0):((k.svc||[]).includes(v.id)?'':0);return`<label class="pkrow"><span>${esc(v.name)} <span class="sub">${money(v.price)}</span></span><input type="number" min="0" max="99" class="pkS" data-v="${v.id}" value="${n}" placeholder="0" aria-label="Visits of ${esc(v.name)}"></label>`}).join('')}</div>
+   <p class="sub" id="pkSum" style="margin:6px 0 0"></p>
+   <div class="row"><div><label for="pkP">Price ($)</label><input type="number" min="0" id="pkP" value="${k.price}"></div><div><label for="pkD">Valid for (days)</label><input type="number" min="1" id="pkD" value="${k.days}"></div></div>
+   ${!k.per&&k.id&&(k.svc||[]).length?`<p class="hint">This package used to share ${k.count} visits across its treatments. Enter the visits for each treatment above, then save.</p>`:''}`,
+   `<button class="btn p" data-act="savePkg" data-k="${k.id||''}">Save</button>`);const dr=$('#drawer');if(dr)dr.oninput=ACT.pkSum;ACT.pkSum()};
 ACT.pkType=el=>{$('#pkT').value=el.dataset.v;el.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el))};
-ACT.savePkg=el=>{let k=PKG(el.dataset.k);if(!k){k={id:uid()};D.packages.push(k)}Object.assign(k,{name:$('#pkN').value.trim()||'Package',type:$('#pkT').value,svc:$$('.pkS:checked').map(x=>x.value),count:Math.max(1,+$('#pkC').value||1),price:Math.max(0,+$('#pkP').value||0),days:Math.max(1,+$('#pkD').value||30)});save();ACT.closeDrawer();render();toast('Saved')};
+ACT.savePkg=el=>{const per={};$$('.pkS').forEach(x=>{const n=Math.max(0,Math.min(99,Math.round(+x.value||0)));if(n)per[x.dataset.v]=n});
+  const count=Object.values(per).reduce((a,b)=>a+b,0);if(!count)return toast('Enter at least one visit for one treatment');
+  let k=PKG(el.dataset.k);if(!k){k={id:uid()};D.packages.push(k)}
+  Object.assign(k,{name:$('#pkN').value.trim()||'Package',type:$('#pkT').value,per,svc:Object.keys(per),count,price:Math.max(0,+$('#pkP').value||0),days:Math.max(1,+$('#pkD').value||30)});
+  audit('Saved package '+k.name);save();ACT.closeDrawer();render();toast('Saved')};
+ACT.pkSum=()=>{const t=$$('.pkS').reduce((a,x)=>a+Math.max(0,+x.value||0),0),e=$('#pkSum');if(e)e.textContent=t?t+' visit'+(t>1?'s':'')+' in total'+($('#pkT').value==='membership'?' each month':''):''};
 
 /* ---------- reports ---------- */
 function rangeOf(r){const d=new Date();const y=d.getFullYear(),m=d.getMonth();

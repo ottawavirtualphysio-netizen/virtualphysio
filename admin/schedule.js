@@ -204,7 +204,7 @@ function openAppt(id){
      <p><button class="link" data-act="patient" data-p="${p.id}">Open patient file</button></p></div>
     <div><h3>Before the visit</h3><p style="margin:0">Intake form: ${resp?(resp.status==='complete'?'<span class="tag t-ok">Complete</span>':'<span class="tag t-warn">Not done yet</span>'):'<span class="tag t-bad">Not sent</span>'}${can('intake')&&D.responses.some(r=>r.pid===a.pid)?` <button class="btn s" data-act="viewForms" data-p="${a.pid}">View forms</button>`:''}<br>
      Insurance: ${pol.length?pol.map(x=>esc(x.insurer)+(x.direct?' (direct bill)':'')).join(', '):'None on file'}<br>
-     ${pk.length?'Package credits: '+pk.map(x=>esc(PKG(x.kid).name)+' ('+x.left+' left)').join(', '):''}</p>
+     ${pk.length?'Package credits: '+pk.map(x=>esc(PKG(x.kid).name)+' ('+esc(ppkLabel(x))+')').join(', '):''}</p>
      ${resp&&resp.status!=='complete'?`<button class="btn s" data-act="resendIntake" data-p="${p.id}">Resend intake form</button>`:''}</div>
    </div>
    <label for="apNotes">Appointment notes (front desk, not part of the chart)</label><textarea id="apNotes" data-act="apNotes" data-a="${a.id}" placeholder="e.g. Parking validated, bring MRI report">${esc(a.notes)}</textarea>

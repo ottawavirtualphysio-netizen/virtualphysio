@@ -6,7 +6,7 @@
 var PAYK=[['iReg','Initial','Initial assessment, regular'],['iDir','Initial (direct)','Initial assessment, direct request'],['fu','Follow-up','Follow-up visits'],['pI','Pelvic initial','Pelvic floor initial, regular'],['pDir','Pelvic initial (direct)','Pelvic floor initial, direct request'],['pF','Pelvic follow-up','Pelvic floor follow-up'],['form','Forms','Forms and letters']];
 const PR=id=>{const r=(D.payrates||(D.payrates=[])).find(x=>x.id===id)||{id};
   // older settings had only regular and direct: use them as the starting point
-  const o={id};PAYK.forEach(([k])=>{o[k]=r[k]!==undefined?r[k]:(k==='iDir'||k==='pDir')?(r.dir??''):k==='form'?(r.form??''):(r.reg??'')});return o};
+  const o={id,sent:r.sent||{}};PAYK.forEach(([k])=>{o[k]=r[k]!==undefined?r[k]:(k==='iDir'||k==='pDir')?(r.dir??''):k==='form'?(r.form??''):(r.reg??'')});return o};
 const isPelvic=v=>/pelvic/i.test((v.cat||'')+' '+(v.name||''));
 const isInitial=v=>v.who==='new';
 function payKind(a){const v=SV(a.sid)||{};if(isPelvic(v))return !isInitial(v)?'pF':isDirect(a)?'pDir':'pI';if(!isInitial(v))return'fu';return isDirect(a)?'iDir':'iReg'}
@@ -33,14 +33,14 @@ function payView(){if(!can('pay'))return'<div class="note">Only admins and bookk
   const nVis=L.reduce((t,o)=>t+PAYK.filter(([k])=>k!=='form').reduce((u,[k])=>u+o.r.c[k].n,0),0),nForm=L.reduce((t,o)=>t+o.r.c.form.n,0);
   const cell=(o,k)=>{const x=o.r.c[k];return x.n?`<td class="n"><b>${o.pay[k]==null?'<span class="tag t-warn">set %</span>':money(o.pay[k])}</b><br><span class="sub">${x.n} · ${money(x.amt)}</span></td>`:'<td class="n sub">—</td>'};
   let h=`<div class="bar"><button class="btn s" data-act="payNav" data-v="-1" aria-label="Previous pay period">‹</button><b style="min-width:220px;text-align:center">${fd(P.from)} – ${fd(P.to)}</b><button class="btn s" data-act="payNav" data-v="1" aria-label="Next pay period">›</button>
-    <span class="grow"></span><button class="btn" data-act="payRates">Pay split %</button><button class="btn p" data-act="payCSV">Download for accountant (CSV)</button></div>
+    <span class="grow"></span><button class="btn" data-act="payRates">Pay split %</button><button class="btn" data-act="payEmailAll">Email all statements</button><button class="btn p" data-act="payCSV">Download for accountant (CSV)</button></div>
    <p class="sub" style="margin:4px 0 12px">Each cell: pay, then number of visits · amount billed. Click a therapist for the detailed report. Direct requests count once, on the initial assessment; follow-ups are paid at the follow-up rate.</p>
    <div class="kpis" style="margin-bottom:14px"><div class="kpi"><small>Total to pay</small><b>${money(tot)}</b></div><div class="kpi"><small>Visits billed</small><b>${nVis}</b></div><div class="kpi"><small>Forms signed</small><b>${nForm}</b></div></div>
    <div style="overflow-x:auto"><table class="paytab"><thead><tr><th>Therapist</th>${PAYK.map(([,n])=>`<th class="n">${n}</th>`).join('')}<th class="n">Total pay</th></tr></thead><tbody>
-    ${L.map(o=>`<tr class="click${open===o.s.id?' on':''}" data-act="payOpen" data-s="${o.s.id}" tabindex="0" aria-expanded="${open===o.s.id}"><td><b>${esc(o.s.name)}</b> <span class="sub">${open===o.s.id?'▾':'▸'}</span>${o.missing.length?`<br><span class="tag t-warn">No % for ${o.missing.join(', ')}</span>`:''}${o.r.unbilled.length?`<br><span class="tag t-bad">${o.r.unbilled.length} visit${o.r.unbilled.length>1?'s':''} not billed</span>`:''}</td>${PAYK.map(([k])=>cell(o,k)).join('')}<td class="n"><b>${money(o.total)}</b></td></tr>`).join('')||'<tr><td colspan="9" class="empty">No therapists.</td></tr>'}
+    ${L.map(o=>`<tr class="click${open===o.s.id?' on':''}" data-act="payOpen" data-s="${o.s.id}" tabindex="0" aria-expanded="${open===o.s.id}"><td><b>${esc(o.s.name)}</b> <span class="sub">${open===o.s.id?'▾':'▸'}</span>${o.missing.length?`<br><span class="tag t-warn">No % for ${o.missing.join(', ')}</span>`:''}${o.r.unbilled.length?`<br><span class="tag t-bad">${o.r.unbilled.length} visit${o.r.unbilled.length>1?'s':''} not billed</span>`:''}${(o.R.sent||{})[P.from]?`<br><span class="tag t-ok">Statement emailed ${fmtD(o.R.sent[P.from])}</span>`:''}</td>${PAYK.map(([k])=>cell(o,k)).join('')}<td class="n"><b>${money(o.total)}</b></td></tr>`).join('')||'<tr><td colspan="9" class="empty">No therapists.</td></tr>'}
     ${L.length>1?`<tr class="tot"><td><b>All therapists</b></td>${PAYK.map(([k])=>{const t=L.reduce((u,o)=>u+(o.pay[k]||0),0),n=L.reduce((u,o)=>u+o.r.c[k].n,0);return n?`<td class="n"><b>${money(t)}</b><br><span class="sub">${n}</span></td>`:'<td class="n sub">—</td>'}).join('')}<td class="n"><b>${money(tot)}</b></td></tr>`:''}</tbody></table></div>`;
   const o=L.find(x=>x.s.id===open);
-  if(o){h+=`<div class="card" style="margin-top:14px"><div class="bar" style="margin:0 0 6px"><h3 class="grow" style="margin:0">${esc(o.s.name)}: detailed report</h3><button class="btn s" data-act="payOpen" data-s="${o.s.id}">Close</button></div>
+  if(o){h+=`<div class="card" style="margin-top:14px"><div class="bar" style="margin:0 0 6px"><h3 class="grow" style="margin:0">${esc(o.s.name)}: detailed report</h3>${(o.R.sent||{})[P.from]?`<span class="tag t-ok">Emailed ${fmtD(o.R.sent[P.from])}</span>`:''}<button class="btn s" data-act="payStmt" data-s="${o.s.id}">Download PDF</button><button class="btn s p" data-act="payEmail" data-s="${o.s.id}">${(o.R.sent||{})[P.from]?'Email again':'Email to '+esc(o.s.name.split(' ')[0])}</button><button class="btn s" data-act="payOpen" data-s="${o.s.id}">Close</button></div>
      <table class="stack"><thead><tr><th>Type</th><th class="n">Visits</th><th class="n">Billed</th><th class="n">%</th><th class="n">Pay</th></tr></thead><tbody>
      ${PAYK.map(([k,,long])=>{const x=o.r.c[k],p=pct(o.R[k]);return`<tr><td>${long}</td><td class="n">${x.n}</td><td class="n">${money(x.amt)}</td><td class="n">${p==null?'<span class="tag t-warn">not set</span>':p+'%'}</td><td class="n"><b>${o.pay[k]==null?'—':money(o.pay[k])}</b></td></tr>`}).join('')}
      <tr class="tot"><td><b>Total</b></td><td class="n">${PAYK.reduce((t,[k])=>t+o.r.c[k].n,0)}</td><td class="n">${money(PAYK.reduce((t,[k])=>t+o.r.c[k].amt,0))}</td><td></td><td class="n"><b>${money(o.total)}</b></td></tr></tbody></table>
@@ -72,3 +72,51 @@ ACT.payCSV=()=>{const P=UI.payP,L=payRun(P),q=v=>'"'+String(v??'').replace(/"/g,
   L.forEach(o=>PAYK.forEach(([k,,l])=>o.r.c[k].l.forEach(x=>{const p=pct(o.R[k]);rows.push([o.s.name,x.date,pname(PT(x.pid)),x.what,l+(x.why?' ('+x.why+')':''),x.inv||'',x.amt.toFixed(2),p??'',p==null?'':(x.amt*p/100).toFixed(2)])})));
   const csv=rows.map(r=>r.map(q).join(',')).join('\r\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download=`Therapist pay ${P.from} to ${P.to}.csv`;document.body.appendChild(a);a.click();a.remove();
   audit('Downloaded therapist pay '+P.from+' to '+P.to)};
+
+// ---- pay statements: a PDF per therapist per period, downloaded or emailed to them
+const shortName=p=>p?((p.pref||p.first||'')+' '+(p.last?p.last[0]+'.':'')).trim():'';
+async function payPDF(o,P,mode){try{await loadScript('vendor/jspdf.umd.min.js?v=2.5.2')}catch(e){toast(e.message);return null}
+  const{jsPDF}=window.jspdf,doc=new jsPDF({unit:'pt',format:'letter'}),W=612,M=54,ink=[20,26,34],mute=[91,102,118],c=D.clinic||{},fd=d=>fmtD(d,{year:'numeric',month:'long',day:'numeric'});
+  const clean=s=>String(s).replace(/[·•]/g,'-').replace(/[–—]/g,'-').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').normalize('NFC');
+  let y=50;const logo=await logoData();if(logo){const h=38,w=Math.min(130,h*(UI.logoR||1));doc.addImage(logo,'JPEG',M,y,w,h)}
+  doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(...ink);doc.text(clean(c.name||'Virtual Physio'),W-M,y+12,{align:'right'});
+  doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...mute);doc.text([c.address,c.phone,c.email].filter(Boolean).map(clean),W-M,y+26,{align:'right'});
+  y+=64;doc.setFont('helvetica','bold');doc.setFontSize(18);doc.setTextColor(...ink);doc.text('Pay statement',M,y);
+  y+=20;doc.setFont('helvetica','normal');doc.setFontSize(11);doc.text(clean(`${o.s.name}  -  ${fd(P.from)} to ${fd(P.to)}`),M,y);
+  y+=14;doc.setFontSize(9);doc.setTextColor(...mute);doc.text(clean('Your share of what was billed for your visits in this period, and of the fee for forms you signed.'),M,y);
+  // summary
+  y+=22;const cols=[M,M+250,M+320,M+410,M+460,W-M];
+  const hdr=(l,yy)=>{doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...mute);l.forEach((t,i)=>doc.text(t,i?cols[i+1]:cols[0],yy,i?{align:'right'}:{}));doc.setDrawColor(220,224,230);doc.line(M,yy+5,W-M,yy+5)};
+  hdr(['Type','Visits','Billed','%','Pay'],y);y+=20;doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...ink);
+  PAYK.forEach(([k,,long])=>{const x=o.r.c[k],p=pct(o.R[k]);if(!x.n)return;doc.text(clean(long),M,y);doc.text(String(x.n),cols[2],y,{align:'right'});doc.text(money(x.amt),cols[3],y,{align:'right'});doc.text(p==null?'-':p+'%',cols[4],y,{align:'right'});doc.text(o.pay[k]==null?'-':money(o.pay[k]),cols[5],y,{align:'right'});y+=16});
+  if(!PAYK.some(([k])=>o.r.c[k].n)){doc.setTextColor(...mute);doc.text('Nothing billed in this period.',M,y);y+=16}
+  doc.setDrawColor(150,156,166);doc.line(M,y-6,W-M,y-6);y+=8;doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(...ink);doc.text('Total pay',M,y);doc.text(money(o.total),cols[5],y,{align:'right'});
+  // detail
+  y+=30;doc.setFontSize(11);doc.text('Detail',M,y);y+=16;
+  const dcx=[M,M+48,M+112,M+296,W-M-56,W-M];
+  const dh2=()=>{doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(...mute);[['Date',0],['Patient',1],['Treatment or form',2],['Type',3]].forEach(([t,i])=>doc.text(t,dcx[i],y));doc.text('Billed',dcx[4],y,{align:'right'});doc.text('Pay',dcx[5],y,{align:'right'});doc.setDrawColor(220,224,230);doc.line(M,y+4,W-M,y+4);y+=16};
+  dh2();doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...ink);
+  const lines=PAYK.flatMap(([k,short])=>o.r.c[k].l.map(x=>({...x,k:short,p:pct(o.R[k])}))).sort((a,b)=>a.date.localeCompare(b.date));
+  lines.forEach(x=>{if(y>735){doc.addPage();y=60;dh2();doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...ink)}
+    doc.text(fmtD(x.date,{month:'short',day:'numeric'}),dcx[0],y);doc.text(clean(shortName(PT(x.pid))),dcx[1],y);doc.text(doc.splitTextToSize(clean(x.what),178)[0],dcx[2],y);doc.text(doc.splitTextToSize(clean(x.k),104)[0],dcx[3],y);
+    doc.text(money(x.amt),dcx[4],y,{align:'right'});doc.text(x.p==null?'-':money(x.amt*x.p/100),dcx[5],y,{align:'right'});y+=14});
+  if(o.r.unbilled.length){y+=8;doc.setFontSize(8.5);doc.setTextColor(...mute);doc.text(doc.splitTextToSize(clean(`${o.r.unbilled.length} visit${o.r.unbilled.length>1?'s':''} checked in but not billed yet will be included in the period they are billed.`),W-2*M),M,y)}
+  doc.setFontSize(8);doc.setTextColor(...mute);doc.text(clean(`Prepared ${fd(TODAY)}. Questions? Contact ${c.email||'the clinic'}.`),M,770);
+  const fn=`Pay statement - ${o.s.name} - ${P.from} to ${P.to}.pdf`.replace(/[^\w .()-]+/g,'');
+  if(mode==='b64')return{fn,b64:doc.output('datauristring').split(',')[1]};doc.save(fn);return true}
+const payRow=id=>payRun(UI.payP).find(o=>o.s.id===id);
+ACT.payStmt=async el=>{if(!can('pay'))return;const o=payRow(el.dataset.s);if(o){await payPDF(o,UI.payP);audit('Downloaded pay statement for '+o.s.name)}};
+async function payEmailOne(o){const P=UI.payP;if(!o.s.email)return o.s.name+' has no email address in Setup';if(o.missing.length)return o.s.name+' has no % set for '+o.missing.join(', ');
+  const f=await payPDF(o,P,'b64');if(!f)return'Could not make the PDF';const fd=d=>fmtD(d,{month:'short',day:'numeric'});
+  D.outbox.unshift({id:uid(),at:nowStamp(),ch:'Email',to:'',toStaff:o.s.id,kind:'Pay statement',subject:`Your pay statement: ${fd(P.from)} to ${fd(P.to)}`,
+    body:`Hi ${o.s.name.split(' ')[0]},\n\nYour pay statement for ${fd(P.from)} to ${fd(P.to)} is attached.\n\nIf anything looks wrong, reply to this email.\n\nThank you,\n${D.clinic.name}`,status:'queued',att:{name:f.fn,b64:f.b64}});
+  let R=(D.payrates||(D.payrates=[])).find(r=>r.id===o.s.id);if(!R){R=Object.assign({},PR(o.s.id));D.payrates.push(R)}(R.sent||(R.sent={}))[P.from]=TODAY;
+  audit('Emailed pay statement to '+o.s.name+' ('+P.from+' to '+P.to+')');return''}
+ACT.payEmail=async el=>{if(!can('pay'))return;const o=payRow(el.dataset.s);if(!o)return;
+  if(!el.dataset.ok)return askYes('Email pay statement?',`Send ${o.s.name} their pay statement (${money(o.total)}) for this period, as a PDF attachment${o.s.email?' to '+o.s.email:''}?`,'Send',()=>ACT.payEmail({dataset:{s:o.s.id,ok:1}}));
+  const err=await payEmailOne(o);if(err)return toast(err,5000);save();render();toast(mailOn()?'Pay statement emailed to '+o.s.name:'Added to the email list. It sends once email is switched on.',4500)};
+ACT.payEmailAll=async el=>{if(!can('pay'))return;const P=UI.payP,all=payRun(P).filter(o=>o.total>0||PAYK.some(([k])=>o.r.c[k].n)),done=all.filter(o=>(o.R.sent||{})[P.from]),L=all.filter(o=>!(o.R.sent||{})[P.from]);
+  if(!all.length)return toast('Nothing to send for this period');if(!L.length)return toast('All statements for this period were already emailed. Use Email again on a therapist to resend.',5000);
+  if(!el.dataset.ok)return askYes('Email all pay statements?',`Send ${L.length} pay statement${L.length>1?'s':''} for this period: ${L.map(o=>o.s.name+' '+money(o.total)).join(', ')}.${done.length?' Already emailed, not sent again: '+done.map(o=>o.s.name).join(', ')+'.':''}`,'Send all',()=>ACT.payEmailAll({dataset:{ok:1}}));
+  const errs=[];let n=0;for(const o of L){const e=await payEmailOne(o);if(e)errs.push(e);else n++}save();render();
+  toast((n?`${n} pay statement${n>1?'s':''} emailed.`:'')+(errs.length?' Not sent: '+errs.join('; '):''),7000)};

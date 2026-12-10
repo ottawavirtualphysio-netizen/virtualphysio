@@ -5,6 +5,7 @@ create or replace function public.can_see(c text, rid text, d jsonb) returns boo
     and (c not in ('charts','reports') or public.my_perm('chart'))
     and (c <> 'answers' or public.my_perm('intake'))
     and (c <> 'payrates' or public.my_perm('pay'))
+    and (c <> 'outbox' or coalesce(d->>'kind','') <> 'Pay statement' or public.my_perm('pay') or d->>'toStaff' = public.my_staff_id())
     and (c <> 'presets' or (public.my_perm('chart') and (coalesce(d->>'shared','true') <> 'false' or d->>'by' = public.my_staff_id())))
     and (public.my_perm('all') or case
       when c = 'appts' then d->>'stid' = public.my_staff_id()

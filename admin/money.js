@@ -263,8 +263,9 @@ VIEW.billing=()=>{
   if(!can('billing'))return'<h1>Billing</h1><div class="note">Your role cannot see billing.</div>';
   const owing=D.invoices.filter(i=>invDue(i)>0),ins=D.invoices.filter(i=>i.claim&&(i.claim.status==='submitted'||i.claim.status==='tosubmit')),toSub=ins.filter(i=>i.claim.status==='tosubmit');
   fixPays();const mo=TODAY.slice(0,7),coll=D.invoices.reduce((s,i)=>s+i.pays.filter(p=>String(p.date||'').startsWith(mo)).reduce((t,p)=>t+p.amt,0),0);
-  const tabs=[['owing','Owing'],['invoices','All invoices'],['day','Day end'],['claims','Insurance claims'],['packages','Packages & memberships'],['products','Products & inventory'],['gift','Gift cards']];
+  const tabs=[['owing','Owing'],['invoices','All invoices'],['day','Day end'],['claims','Insurance claims'],['packages','Packages & memberships'],['products','Products & inventory'],['gift','Gift cards'],...(can('pay')?[['pay','Therapist pay']]:[])];
   let body='';
+  if(UI.btab==='pay')body=payView();
   if(UI.btab==='owing')body=`<div class="bar"><span class="grow sub">${owing.length} invoices with a patient balance</span>${owing.length?`<button class="btn" data-act="bulkPayReq">Email payment requests to all</button>`:''}</div>${invTable(owing.sort((a,b)=>a.date.localeCompare(b.date)))}`;
   if(UI.btab==='invoices')body=`<div class="bar"><span class="grow sub">Latest 60 invoices</span><button class="btn" data-act="sale" data-p="">New sale</button></div>${invTable(D.invoices.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.num.localeCompare(a.num)).slice(0,60))}`;
   if(UI.btab==='day'){const pays=[];D.invoices.forEach(i=>i.pays.filter(p=>p.date===UI.payDay).forEach(p=>pays.push({i,p})));

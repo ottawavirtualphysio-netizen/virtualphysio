@@ -113,7 +113,7 @@ ACT.reportSign=el=>{const r=RPT(el.dataset.r);readLetter(r);const f=r.f;
   const bad=LIMITS.find(([k,,kind])=>(kind==='kg'||kind==='min')&&f.lim[k]&&f.lim[k].lv==='limit'&&!(+f.lim[k].v>0));if(bad)return toast('Add the '+(bad[2]==='kg'?'weight':'minutes')+' for '+bad[1].toLowerCase());
   if(f.until&&f.start&&f.until<f.start)return toast('“Until” is before the start date');
   if(r.by!==D.me&&D.role!=='admin')return toast('Only '+stName(r.by)+' can sign this letter');
-  r.status='signed';r.signedAt=TODAY;r.signedBy=D.me;audit('Signed '+RTYPES[r.type].name.toLowerCase(),r.pid);save();ACT.closeDrawer();toast('Letter signed');render();reportPDF(r)};
+  r.status='signed';r.signedAt=TODAY;r.signedBy=D.me;if(r.fee==null&&(D.clinic.formFees||{})[r.type]!=null)r.fee=D.clinic.formFees[r.type];audit('Signed '+RTYPES[r.type].name.toLowerCase(),r.pid);save();ACT.closeDrawer();toast('Letter signed');render();reportPDF(r)};
 ACT.reportGiven=el=>{const r=RPT(el.dataset.r);r.status='given';r.givenAt=TODAY;save();ACT.closeDrawer();render()};
 ACT.reportCopy=el=>{const o=RPT(el.dataset.r),r={...o,id:'r'+uid(),status:'draft',at:nowStamp(),signedAt:'',signedBy:'',givenAt:'',f:JSON.parse(JSON.stringify(o.f))};r.f.start=TODAY;r.f.consent=false;RP().push(r);save();openReport(r)};
 ACT.reportPDF=el=>reportPDF(RPT(el.dataset.r));
@@ -217,7 +217,7 @@ ACT.wsibSign=async el=>{const r=RPT(el.dataset.r),spec=await wsibSpec(r.type),s=
     if(f.t==='text'&&(/^(E\. Date|Date1|Date - \d)$/.test(f.n)))v[f.n]=dMy(TODAY);
     if(f.t==='text'&&f.n==='txthealthprofessionalsigdate')v[f.n]=dmy(TODAY);
     if(f.t!=='text'&&/submitting this form electronically/i.test(f.tip))v[f.n]=f.on});
-  r.status='signed';r.signedAt=TODAY;r.signedBy=D.me;delete r._dirty;audit('Signed '+RTYPES[r.type].name,r.pid);save();await wsibPDF(r);openWsib(r)};
+  r.status='signed';r.signedAt=TODAY;r.signedBy=D.me;if(r.fee==null&&(D.clinic.formFees||{})[r.type]!=null)r.fee=D.clinic.formFees[r.type];delete r._dirty;audit('Signed '+RTYPES[r.type].name,r.pid);save();await wsibPDF(r);openWsib(r)};
 ACT.wsibPDF=el=>wsibPDF(RPT(el.dataset.r));
 async function wsibPDF(r,mode){try{await loadScript('vendor/pdf-lib.min.js?v=1.17.1')}catch(e){return toast(e.message)}
   const{PDFDocument,PDFName,PDFTextField}=window.PDFLib;

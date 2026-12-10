@@ -25,3 +25,21 @@ create or replace function public.can_write(c text) returns boolean language sql
 $function$;
 drop policy if exists "staff delete records" on public.records;
 create policy "staff delete records" on public.records for delete using (can_write(coll) and (coll <> all (array['charts','invoices','patients','answers','reports'])));
+
+-- A clinician's own signature picture (used on letters and WSIB forms). Only they (or an admin through Setup) can change it.
+create or replace function public.set_my_signature(sig text) returns void language plpgsql security definer set search_path to '' as $function$
+declare sid text := public.my_staff_id();
+begin
+  if not public.is_staff() or sid is null then raise exception 'Not allowed'; end if;
+  if not public.my_perm('chart') then raise exception 'Only clinicians can add a signature.'; end if;
+  if sig is null or sig = '' then
+    update public.records set data = data - 'sig' where coll = 'staff' and id = sid;
+    perform private.self_audit('Removed own signature');
+    return;
+  end if;
+  if sig !~ '^data:image/png;base64,[A-Za-z0-9+/=]+$' or length(sig) > 200000 then raise exception 'The signature must be a PNG picture under 150 KB.'; end if;
+  update public.records set data = jsonb_set(data, '{sig}', to_jsonb(sig)) where coll = 'staff' and id = sid;
+  perform private.self_audit('Changed own signature');
+end $function$;
+revoke all on function public.set_my_signature(text) from public, anon;
+grant execute on function public.set_my_signature(text) to authenticated;

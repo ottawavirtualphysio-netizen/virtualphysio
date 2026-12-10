@@ -57,6 +57,7 @@ STAB.staff=()=>{if(!UI.staffUsers&&!UI.suLoading){UI.suLoading=true;SYNC.staffUs
   ${sec('st_book_'+s.id,'Booking page',s.online?'Shown online':'Not shown online',`${s.bookable?`<label class="chk"><input type="checkbox" data-edit="staff|${s.id}|online|b" ${s.online?'checked':''}> Shown on online booking</label>`:''}
   ${s.bookable&&s.online?`<label>Photo on booking page</label><div class="bar" style="margin:0">${s.photo?`<img src="${esc(s.photo)}" alt="" style="width:64px;height:70px;object-fit:cover;border-radius:10px">`:av(s.name,s.color)}<label class="btn s" style="margin:0">${s.photo?'Change photo':'Upload photo'}<input type="file" accept="image/*" data-act="staffPhoto" data-s="${s.id}" style="display:none"></label>${s.photo?`<button class="btn s d" data-act="staffPhotoDel" data-s="${s.id}">Remove</button>`:''}<span class="hint">A friendly head-and-shoulders photo works best.</span></div>
   <label>Bio on booking page</label><textarea data-edit="staff|${s.id}|bio">${esc(s.bio)}</textarea>`:''}`)}`:''}
+  ${clin(s)&&typeof sigCard==='function'?sec('st_sig_'+s.id,'Signature',s.sig?'Added':'Not added',sigCard(s,s.id===D.me).replace(/^<div class="card"><h3>Signature<\/h3>/,'<div>')):''}
 </div>`}).join('')}`};
 var clin=s=>s.access==='admin'||s.access==='practitioner';
 ACT.setAccess=async el=>{const s=ST(el.dataset.s),old=s.access;s.access=el.value;

@@ -518,7 +518,7 @@ VIEW.mysched=()=>{const s=me();
   ${sec('ms_svc','Treatments I offer',mineSvc.length+' treatment'+(mineSvc.length===1?'':'s')+(dirtyS?' · <b style="color:var(--coral)">not saved</b>':''),`<p class="sub" style="margin-top:0">Patients can book you only for what's ticked.</p>
    ${cats.map(c=>`<p class="hint" style="margin:12px 0 4px;font-weight:700;text-transform:uppercase;letter-spacing:.4px">${esc(c)}</p><div class="msgrid">${D.services.filter(v=>(v.cat||'Other')===c).map(v=>`<label class="chk"><input type="checkbox" data-act="msSvc" data-v="${v.id}" ${M.svc.includes(v.id)?'checked':''}> <span>${esc(v.name)} <small class="sub">${v.mins} min</small></span></label>`).join('')}</div>`).join('')}
    <div class="bar" style="margin-top:12px"><button class="btn p" data-act="msSaveSvc" ${dirtyS?'':'disabled'}>Save treatments</button>${dirtyS?'<span class="sub">Not saved yet</span>':''}</div>`)}
-  </div>`};
+  </div>${can('chart')&&typeof sigCard==='function'?`<div style="margin-top:16px">${sigCard(s,true)}</div>`:''}`};
 ACT.msOn=el=>{const d=el.dataset.d;if(el.checked)UI.ms.shifts[d]={s:'09:00',e:'17:00',bs:'',be:''};else delete UI.ms.shifts[d];render()};
 ACT.msSet=el=>{const h=UI.ms.shifts[el.dataset.d],k=el.dataset.k;h[k]=el.value;if(k==='bs'&&!el.value)h.be='';if(k==='bs'&&el.value&&!h.be)h.be=toT(toMin(el.value)+30);
   if(toMin(h.e)<=toMin(h.s)){toast('End must be after start');h.e=toT(toMin(h.s)+60)}if(h.bs&&h.be&&toMin(h.be)<=toMin(h.bs))h.be=toT(toMin(h.bs)+30);render()};

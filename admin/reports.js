@@ -61,7 +61,7 @@ ACT.openReport=el=>openReport(RPT(el.dataset.r));
 function openReport(r){if(!r)return;UI.drawer=['report',r.id];const p=PT(r.pid),f=r.f,lock=r.status!=='draft',t=RTYPES[r.type];
   if(lock)return drawer(esc(t.name),`<p class="sub" style="margin-top:0">Signed by ${esc(stName(r.signedBy||r.by))} on ${fmtD(r.signedAt)}. Signed reports can’t be changed; make a copy to write a new one.</p>
     <div class="letterprev">${letterHTML(r)}</div>`,
-    `<button class="btn p" data-act="reportPDF" data-r="${r.id}">Download PDF</button>${r.status==='signed'?`<button class="btn" data-act="reportGiven" data-r="${r.id}">Mark given to patient</button>`:''}<button class="btn" data-act="reportCopy" data-r="${r.id}">Copy to a new letter</button>`,true);
+    `<button class="btn p" data-act="reportPDF" data-r="${r.id}">Download PDF</button><button class="btn" data-act="reportEmail" data-r="${r.id}">${r.emailedAt?'Email again':'Email to patient'}</button>${r.status==='signed'?`<button class="btn" data-act="reportGiven" data-r="${r.id}">Mark given to patient</button>`:''}<button class="btn" data-act="reportCopy" data-r="${r.id}">Copy to a new letter</button>`,true);
   const L=(k,l,kind)=>{const x=(f.lim||{})[k]||{};return`<div class="limrow"><span>${esc(l)}</span><select data-lim="${k}" aria-label="${esc(l)}"><option value="">No limit</option><option value="limit" ${x.lv==='limit'?'selected':''}>Limited</option><option value="avoid" ${x.lv==='avoid'?'selected':''}>Avoid</option></select>
     ${kind==='kg'||kind==='min'?`<input data-limv="${k}" type="number" min="0" step="${kind==='kg'?'0.5':'5'}" value="${esc(x.v||'')}" aria-label="${esc(l)} ${kind==='kg'?'kilograms':'minutes'}" placeholder="${kind}">`:kind==='side'?`<select data-lims="${k}" aria-label="${esc(l)} side"><option value="">Which arm</option>${Object.entries(SIDES).map(([v,n])=>`<option value="${v}" ${x.side===v?'selected':''}>${n}</option>`).join('')}</select>`:'<i></i>'}</div>`};
   drawer(esc(t.name)+' <span class="tag t-warn">Draft</span>',`
@@ -91,7 +91,7 @@ function readLetter(r){const g=id=>{const x=$('#'+id);return x?(x.type==='checkb
 // the letter's words, used for both the preview and the PDF
 function letterParts(r){const p=PT(r.pid),f=r.f,s=ST(r.by)||{},c=D.clinic||{},first=p.pref||p.first,D2=d=>d?fmtD(d,{year:'numeric',month:'long',day:'numeric'}):'';
   const re=[`RE: ${pname(p)}`+(p.dob?`, date of birth ${D2(p.dob)}`:''),f.claim?`Claim number: ${f.claim}`:'',f.doi?`Date of injury: ${D2(f.doi)}`:''].filter(Boolean);
-  const care=`${first} has been under my care for physiotherapy${f.since?' since '+D2(f.since):''}${f.area?' for an injury to the '+f.area:''}${f.dxOn&&f.dx?' ('+f.dx+')':''}.`;
+  const care=`${first} has been under my care for physiotherapy${f.since?' since '+D2(f.since):''}${f.area?' for an injury to the '+f.area.replace(/^[A-Z](?=[a-z])/,c=>c.toLowerCase()):''}${f.dxOn&&f.dx?' ('+f.dx+')':''}.`;
   const span=(f.until?` until ${D2(f.until)}`:'');
   const rec=f.rec==='off'?`In my professional opinion, ${first} is not able to work at this time, from ${D2(f.start)||'today'}${span}.`
     :f.rec==='full'?`In my professional opinion, ${first} is able to return to full duties, without restrictions, starting ${D2(f.start)||'today'}.`
@@ -99,11 +99,11 @@ function letterParts(r){const p=PT(r.pid),f=r.f,s=ST(r.by)||{},c=D.clinic||{},fi
   const items=f.rec==='modified'?letterLines(f):[];
   const rev=f.review&&f.rec!=='full'?`I will review ${first}’s abilities at the next appointment on ${D2(f.review)} and update these recommendations if they change.`:'';
   const contact=`Please contact me at ${[c.phone,c.email].filter(Boolean).join(' or ')||'the clinic'} with any questions.`;
-  return{date:D2(r.signedAt||TODAY),to:f.to||'To whom it may concern',re,care,rec,items,rev,note:(f.note||'').trim(),contact,sig:[s.name||'',[s.title,s.reg?'Registration # '+s.reg:''].filter(Boolean).join(', '),c.name||''].filter(Boolean),signed:r.status!=='draft',empty:f.rec==='modified'&&!items.length}}
+  return{date:D2(r.signedAt||TODAY),to:f.to||'To whom it may concern',re,care,rec,items,rev,note:(f.note||'').trim(),contact,sig:[s.name||'',[s.title,s.reg?'Registration # '+s.reg:''].filter(Boolean).join(', '),c.name||''].filter(Boolean),signed:r.status!=='draft',img:s.sig||'',empty:f.rec==='modified'&&!items.length}}
 function letterHTML(r){const x=letterParts(r);
   return`<p class="sub" style="margin:0 0 10px">${esc(x.date)}</p><p style="margin:0 0 10px">${esc(x.to)}</p><p style="margin:0 0 12px"><b>${x.re.map(esc).join('<br>')}</b></p>
    <p>${esc(x.care)}</p><p>${esc(x.rec)}</p>${x.items.length?`<ul>${x.items.map(i=>`<li>${esc(i)}</li>`).join('')}</ul>`:x.empty?'<p class="hint">Set at least one limit above, or choose another recommendation.</p>':''}
-   ${x.rev?`<p>${esc(x.rev)}</p>`:''}${x.note?`<p>${esc(x.note)}</p>`:''}<p>${esc(x.contact)}</p><p style="margin-bottom:0">Sincerely,</p><p style="margin-top:28px">${x.signed?'':'<span class="sub">(signature)</span><br>'}${x.sig.map(esc).join('<br>')}</p>`}
+   ${x.rev?`<p>${esc(x.rev)}</p>`:''}${x.note?`<p>${esc(x.note)}</p>`:''}<p>${esc(x.contact)}</p><p style="margin-bottom:0">Sincerely,</p><p style="margin-top:18px">${x.img?`<img class="sigimg" src="${esc(x.img)}" alt="Signature"><br>`:x.signed?'':'<span class="sub">(signature)</span><br>'}${x.sig.map(esc).join('<br>')}</p>`}
 
 ACT.reportSave=el=>{const r=RPT(el.dataset.r);readLetter(r);save();ACT.closeDrawer();toast('Draft saved');render()};
 ACT.reportDel=el=>{const r=RPT(el.dataset.r);if(!r||r.status!=='draft')return;if(!el.dataset.ok)return askYes('Delete this draft?','The draft will be removed. This can\u2019t be undone.','Delete draft',()=>ACT.reportDel({dataset:{r:r.id,ok:1}}),1);const o=$('#wform');if(o&&o.classList.contains('on')){o.classList.remove('on');document.body.style.overflow='';UI.drawer=null}D.reports=RP().filter(x=>x.id!==r.id);if(window.SYNC&&SYNC.remove)SYNC.remove('reports',r.id);save();ACT.closeDrawer();render()};
@@ -118,7 +118,7 @@ ACT.reportGiven=el=>{const r=RPT(el.dataset.r);r.status='given';r.givenAt=TODAY;
 ACT.reportCopy=el=>{const o=RPT(el.dataset.r),r={...o,id:'r'+uid(),status:'draft',at:nowStamp(),signedAt:'',signedBy:'',givenAt:'',f:JSON.parse(JSON.stringify(o.f))};r.f.start=TODAY;r.f.consent=false;RP().push(r);save();openReport(r)};
 ACT.reportPDF=el=>reportPDF(RPT(el.dataset.r));
 
-async function reportPDF(r){if(!r)return;
+async function reportPDF(r,mode){if(!r)return;
   try{await loadScript('vendor/jspdf.umd.min.js?v=2.5.2')}catch(e){return toast(e.message)}
   const{jsPDF}=window.jspdf,doc=new jsPDF({unit:'pt',format:'letter'}),W=612,M=64,ink=[20,26,34],mute=[91,102,118],c=D.clinic||{},x=letterParts(r),p=PT(r.pid);
   const clean=s=>String(s).replace(/[·•]/g,'-').replace(/[–—]/g,'-').replace(/[‘’’]/g,"'").replace(/[“”]/g,'"').normalize('NFC');
@@ -132,9 +132,11 @@ async function reportPDF(r){if(!r)return;
   para(x.care);para(x.rec,{gap:x.items.length?6:10});
   x.items.forEach(i=>{doc.setFont('helvetica','normal');doc.setFontSize(11);doc.setTextColor(...ink);const L=doc.splitTextToSize(clean(i),W-2*M-18);if(y+L.length*15>740){doc.addPage();y=60}doc.text('-',M+4,y);doc.text(L,M+18,y);y+=L.length*15+3});
   if(x.items.length)y+=8;if(x.rev)para(x.rev);if(x.note)para(x.note);para(x.contact,{gap:18});para('Sincerely,',{gap:40});
+  const sg=(ST(r.signedBy&&r.by!==r.signedBy?r.by:r.by)||{}).sig;if(sg&&r.status!=='draft'){try{const pr=doc.getImageProperties(sg),h=34,w=Math.min(190,h*pr.width/pr.height);doc.addImage(sg,'PNG',M+4,y-14-h-2,w,h)}catch(e){}}
   doc.setDrawColor(150,156,166);doc.line(M,y-14,M+200,y-14);x.sig.forEach((l,i)=>para(l,{b:i===0,gap:1,m:i>0}));
   doc.setFontSize(8.5);doc.setTextColor(...mute);doc.text(clean('Shared with the patient’s consent. This letter describes work abilities only.'),M,770);
-  doc.save(clean(`${RTYPES[r.type].name} - ${pname(p)} - ${r.signedAt||TODAY}`).replace(/[^\w .-]+/g,'')+'.pdf')}
+  if(mode==='b64')return doc.output('datauristring').split(',')[1];
+  doc.save(reportFileName(r))}
 
 // ================= WSIB forms: WSIB's own PDFs, filled on screen and saved as a filled PDF =================
 var WSIB_DIR='wsib/';
@@ -195,7 +197,7 @@ async function openWsib(r){let spec;try{spec=await wsibSpec(r.type)}catch(e){ret
   let o=$('#wform');if(!o){o=document.createElement('div');o.id='wform';document.body.appendChild(o)}
   o.innerHTML=`<div class="wfbar"><div class="grow"><b>${esc(t.name)}</b> <span class="tag ${(RSTAT[r.status]||RSTAT.draft)[1]}">${(RSTAT[r.status]||RSTAT.draft)[0]}</span> <span class="sub">${esc(pname(PT(r.pid)))}</span>
      <div class="hint" style="margin:2px 0 0">${lock?`Signed by ${esc(stName(r.signedBy||r.by))} on ${fmtD(r.signedAt)}.`:'Type right on the form. <span class="wfkey">Yellow</span> boxes were filled in for you: check them.'} ${esc(W.note)}</div></div>
-    ${lock?`<button class="btn p" data-act="wsibPDF" data-r="${r.id}">Download PDF</button>${r.status==='signed'?`<button class="btn" data-act="reportMark" data-r="${r.id}" data-s="${W.after}">${W.after==='given'?'Mark given':'Mark submitted'}</button>`:''}${r.status==='submitted'?`<button class="btn" data-act="reportMark" data-r="${r.id}" data-s="paid">Mark paid</button>`:''}`
+    ${lock?`<button class="btn p" data-act="wsibPDF" data-r="${r.id}">Download PDF</button>${r.type==='faf'?`<button class="btn" data-act="reportEmail" data-r="${r.id}">${r.emailedAt?'Email again':'Email to patient'}</button>`:''}${r.status==='signed'?`<button class="btn" data-act="reportMark" data-r="${r.id}" data-s="${W.after}">${W.after==='given'?'Mark given':'Mark submitted'}</button>`:''}${r.status==='submitted'?`<button class="btn" data-act="reportMark" data-r="${r.id}" data-s="paid">Mark paid</button>`:''}`
       :`<button class="btn p" data-act="wsibSign" data-r="${r.id}">Sign and download</button><button class="btn" data-act="wsibSave" data-r="${r.id}">Save draft</button><button class="btn d" data-act="reportDel" data-r="${r.id}">Delete draft</button>`}
     <button class="btn" data-act="wsibClose">Close</button></div>
    <div class="wfpages">${W.pages.map(pg=>`<div class="wfpage"><img src="${WSIB_DIR}${r.type}-${pg}.jpg" alt="${esc(t.name)}, page ${pg}" loading="lazy">${spec.fields.filter(f=>f.p===pg-1).map(el).join('')}</div>`).join('')}</div>`;
@@ -217,7 +219,7 @@ ACT.wsibSign=async el=>{const r=RPT(el.dataset.r),spec=await wsibSpec(r.type),s=
     if(f.t!=='text'&&/submitting this form electronically/i.test(f.tip))v[f.n]=f.on});
   r.status='signed';r.signedAt=TODAY;r.signedBy=D.me;delete r._dirty;audit('Signed '+RTYPES[r.type].name,r.pid);save();await wsibPDF(r);openWsib(r)};
 ACT.wsibPDF=el=>wsibPDF(RPT(el.dataset.r));
-async function wsibPDF(r){try{await loadScript('vendor/pdf-lib.min.js?v=1.17.1')}catch(e){return toast(e.message)}
+async function wsibPDF(r,mode){try{await loadScript('vendor/pdf-lib.min.js?v=1.17.1')}catch(e){return toast(e.message)}
   const{PDFDocument,PDFName,PDFTextField}=window.PDFLib;
   const spec=await wsibSpec(r.type),big={};spec.fields.forEach(f=>{if(f.t==='text'){const h=f.h*7.92;big[f.n]={big:f.multi||f.h>3.2,h}}});
   const doc=await PDFDocument.load(await (await fetch(WSIB_DIR+r.type+'.pdf')).arrayBuffer()),form=doc.getForm();
@@ -229,5 +231,47 @@ async function wsibPDF(r){try{await loadScript('vendor/pdf-lib.min.js?v=1.17.1')
     else{try{f.defaultUpdateAppearances()}catch(e){}  // redraw ticks without the form's unembedded font
       const af=f.acroField,want=v?PDFName.of(v).toString():'';af.dict.set(PDFName.of('V'),v?PDFName.of(v):PDFName.of('Off'));
       af.getWidgets().forEach(w=>{const on=w.getOnValue();w.setAppearanceState(on&&want&&on.toString()===want?on:PDFName.of('Off'))})}}
+  if(r.status!=='draft'){try{const h=form.getTextField('SignatureA');h.setText('')}catch(e){}}  // FAF's red 'type your name and upload' hint
+  // the clinician's signature picture, on the right of each of their signature lines
+  const sg=(ST(r.by)||{}).sig;
+  if(sg&&r.status!=='draft'){try{const png=await doc.embedPng(sg),pages=doc.getPages();
+    spec.fields.filter(f=>f.t==='text'&&/signature/i.test(f.n)&&f.n!=='Signature-english').forEach(f=>{const pg=pages[f.p],W=pg.getWidth(),H=pg.getHeight(),fx=f.x/100*W,fw=f.w/100*W,fy=H-(f.y+f.h)/100*H,fh=f.h/100*H;
+      const h=Math.min(30,Math.max(fh+8,18)),w=Math.min(fw*0.45,h*png.width/png.height);pg.drawImage(png,{x:fx+fw-w-4,y:fy+1,width:w,height:h})})}catch(e){}}
+  if(mode==='b64'){const by=await doc.save();let bin='';for(let i=0;i<by.length;i+=0x8000)bin+=String.fromCharCode.apply(null,by.subarray(i,i+0x8000));return btoa(bin)}
   const bytes=await doc.save(),a=document.createElement('a'),p=PT(r.pid);
-  a.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));a.download=`${RTYPES[r.type].name.replace(/[^\w .()-]+/g,'')} - ${pname(p)} - ${r.signedAt||TODAY}.pdf`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+  a.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));a.download=reportFileName(r);document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+
+// ================= Signatures: a clinician's own picture, printed on what they sign =================
+// Upload a photo or scan; we drop the white background, trim it and keep a small PNG.
+function sigFromFile(file){return new Promise((res,rej)=>{if(!/^image\/(png|jpe?g|webp|heic|heif)$/i.test(file.type)&&!/\.(png|jpe?g|webp)$/i.test(file.name))return rej(new Error('Use a photo or scan: PNG or JPG'));
+  const url=URL.createObjectURL(file),im=new Image();im.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('That picture could not be opened'))};
+  im.onload=()=>{URL.revokeObjectURL(url);const sc=Math.min(1,900/im.width,400/im.height),w=Math.max(1,Math.round(im.width*sc)),h=Math.max(1,Math.round(im.height*sc));
+    const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(im,0,0,w,h);const d=x.getImageData(0,0,w,h),px=d.data;
+    let x0=w,y0=h,x1=-1,y1=-1;for(let y=0;y<h;y++)for(let i=0;i<w;i++){const k=(y*w+i)*4,l=(px[k]*299+px[k+1]*587+px[k+2]*114)/1000;
+      if(l>200||px[k+3]<40){px[k+3]=0}else{px[k]=Math.min(px[k],70);px[k+1]=Math.min(px[k+1],70);px[k+2]=Math.min(px[k+2],90);px[k+3]=Math.min(255,Math.round((230-l)*2));if(i<x0)x0=i;if(i>x1)x1=i;if(y<y0)y0=y;if(y>y1)y1=y}}
+    if(x1<0)return rej(new Error('No signature found in that picture. Sign in dark ink on white paper.'));
+    x.putImageData(d,0,0);const pad=6,cw=Math.min(w,x1-x0+1+pad*2),ch=Math.min(h,y1-y0+1+pad*2),o=document.createElement('canvas'),s2=Math.min(1,600/cw,160/ch);
+    o.width=Math.round(cw*s2);o.height=Math.round(ch*s2);o.getContext('2d').drawImage(c,Math.max(0,x0-pad),Math.max(0,y0-pad),cw,ch,0,0,o.width,o.height);
+    const out=o.toDataURL('image/png');if(out.length>200000)return rej(new Error('That picture is too detailed. Try a plain photo of the signature only.'));res(out)};im.src=url})}
+function sigCard(s,own){return`<div class="card"><h3>Signature</h3><p class="sub" style="margin:-4px 0 10px">${own?'Printed on letters and WSIB forms you sign.':'Printed on letters and WSIB forms '+esc(s.name)+' signs.'} Sign in dark ink on white paper, then take a photo or scan.</p>
+  ${s.sig?`<div class="sigbox"><img src="${esc(s.sig)}" alt="Signature of ${esc(s.name)}"></div>`:'<p class="sub">No signature yet. Letters and forms show the typed name only.</p>'}
+  <div class="bar" style="margin:10px 0 0"><label class="btn ${s.sig?'':'p'}" style="margin:0">${s.sig?'Replace':'Upload signature'}<input type="file" accept="image/png,image/jpeg,image/webp" data-act="sigUpload" data-s="${s.id}" data-own="${own?1:''}" style="display:none"></label>${s.sig?`<button class="btn d" data-act="sigRemove" data-s="${s.id}" data-own="${own?1:''}">Remove</button>`:''}</div></div>`}
+ACT.sigUpload=async el=>{const f=el.files&&el.files[0];el.value='';if(!f)return;const s=ST(el.dataset.s);if(!s)return;
+  if(!(el.dataset.own&&s.id===D.me)&&D.role!=='admin')return toast('Only '+s.name+' or an admin can change this signature');
+  let sig;try{sig=await sigFromFile(f)}catch(e){return toast(e.message)}
+  try{if(el.dataset.own&&s.id===D.me)await selfSave('set_my_signature',{sig},()=>{s.sig=sig});else{s.sig=sig;save()}}catch(e){return toast(e.message)}
+  audit('Updated signature of '+s.name);toast('Signature saved');render()};
+ACT.sigRemove=el=>{const s=ST(el.dataset.s);if(!s)return;if(!el.dataset.ok)return askYes('Remove this signature?','Letters and forms signed from now on will show the typed name only.','Remove',()=>ACT.sigRemove({dataset:{s:s.id,own:el.dataset.own,ok:1}}),1);
+  const done=()=>{delete s.sig};(el.dataset.own&&s.id===D.me?selfSave('set_my_signature',{sig:''},done):Promise.resolve(done())).then(()=>{audit('Removed signature of '+s.name);if(!(el.dataset.own&&s.id===D.me))save();render()}).catch(e=>toast(e.message))};
+
+// ================= Email a signed letter or FAF to the patient, PDF attached =================
+async function reportB64(r){return r.type==='letter'?reportPDF(r,'b64'):wsibPDF(r,'b64')}
+ACT.reportEmail=async el=>{const r=RPT(el.dataset.r),p=PT(r.pid);if(!p||!p.email)return toast('Add an email address to this patient first');
+  const b64=await reportB64(r);if(!b64)return;const t=RTYPES[r.type],first=p.pref||p.first,c=D.clinic||{};
+  D.outbox.unshift({id:uid(),at:nowStamp(),ch:'Email',to:p.id,kind:'Report',subject:`Your ${t.name.replace(/ \(FAF\)$/,'').toLowerCase()} from ${c.name}`,
+    body:`Hi ${first},\n\nYour ${t.name.toLowerCase()} is attached as a PDF.${r.type==='letter'?' You can forward it to your employer or print it.':' Please give it to your employer.'}\n\nIf anything needs to change, reply to this email or call us${c.phone?' at '+c.phone:''}.\n\nThank you,\n${c.name}`,
+    status:'queued',att:{name:reportFileName(r),b64}});
+  if(r.status==='signed'){r.status='given';r.givenAt=TODAY}r.emailedAt=TODAY;audit('Emailed '+t.name.toLowerCase()+' to patient',r.pid);save();
+  toast(mailOn()?'Emailed to '+p.email+' within a few minutes, with the PDF attached':'Added to the email list for '+p.email+'. It sends once email is switched on.',4500);
+  if($('#wform.on'))openWsib(r);else{ACT.closeDrawer();render()}};
+function reportFileName(r){return`${RTYPES[r.type].name} - ${pname(PT(r.pid))} - ${r.signedAt||TODAY}`.replace(/[^\w .()-]+/g,'')+'.pdf'}

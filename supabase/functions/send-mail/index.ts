@@ -257,7 +257,7 @@ Deno.serve(async (req) => {
       let card = ap ? apptCard(clinic, m.kind, ap, services.get(ap.sid) || {}, staff.get(ap.stid) || {}, patients.get(ap.pid) || {}, token) : '';
       let extra = token ? `\n\nChange or cancel: https://${String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '')}/book/?manage=${ap.id}.${token}` : '';
       const site = String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '');
-      if (!m.toStaff && m.kind === 'Portal message') { const href = `https://${String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '')}/book/#messages`; card = btnCard(clinic, href, 'Read and reply', 'Sign in with this email address to read it. For your privacy, the message itself isn\u2019t in this email.'); extra = '\n\nRead and reply: ' + href; }
+      if (!m.toStaff && m.kind === 'Portal message') { const href = `https://${String(clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '')}/book/?messages`; card = btnCard(clinic, href, 'Read and reply', 'Sign in with this email address to read it. For your privacy, the message itself isn\u2019t in this email.'); extra = '\n\nRead and reply: ' + href; }
       if (m.kind === 'Sign-in link' && m.link) { card = btnCard(clinic, m.link, 'Sign in', 'This link works once and expires in 15 minutes.'); extra = '\n\nSign in: ' + m.link; }
       if (m.toStaff && m.sc && m.sc.date) {
         const first = String(m.sc.to || '').split(' ')[0];

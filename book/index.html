@@ -281,9 +281,12 @@ const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},s
 let S=store.get('vp_s')||'';
 const apiUrl=()=>{const q=[];if(M&&M.t)q.push('manage='+encodeURIComponent(M.aid),'t='+encodeURIComponent(M.t));if(S)q.push('s='+encodeURIComponent(S));if(AG)q.push('again='+encodeURIComponent(AG.aid),'t='+encodeURIComponent(AG.t));if(FM)q.push('forms='+encodeURIComponent(FM.pid),'ft='+encodeURIComponent(FM.t));else if(S&&V.fpid)q.push('fp='+encodeURIComponent(V.fpid));return API+(q.length?'?'+q.join('&'):'')};
 // links from emails: /book?signin=… (new) or /book#signin=… (older emails); same for again= and manage=
+let msgLink=false;
 function parseLinks(){const parts=[decodeURIComponent(location.hash.slice(1))].concat(location.search.slice(1).split('&').map(x=>decodeURIComponent(x)));let hit=false;
   for(const h of parts){let m=h.match(/^manage=([^.]+)\.(.+)$/);if(m){M={aid:m[1],t:m[2],view:'home'};hit=true}
-    m=h.match(/^again=([^.]+)\.(.+)$/);if(m){AG={aid:m[1],t:m[2]};hit=true}m=h.match(/^signin=(.+)$/);if(m){SI=m[1];hit=true}m=h.match(/^forms=([^.]+)\.(.+)$/);if(m){FM={pid:m[1],t:m[2]};hit=true}if(h==='account'||h==='messages'){V={cat:'',staff:'',acct:true};if(h==='messages')A.msgView=true}}
+    m=h.match(/^again=([^.]+)\.(.+)$/);if(m){AG={aid:m[1],t:m[2]};hit=true}m=h.match(/^signin=(.+)$/);if(m){SI=m[1];hit=true}m=h.match(/^forms=([^.]+)\.(.+)$/);if(m){FM={pid:m[1],t:m[2]};hit=true}if(h==='account'||h==='messages'){V={cat:'',staff:'',acct:true};if(h==='messages'){A.msgView=true;msgLink=true}}}
+  // "Read and reply" from an email: remember it, so signing in with an emailed link still lands on Messages
+  if(msgLink){store.set('vp_after','messages');if(!hit)history.replaceState(null,'',location.pathname+'#account')}
   if(location.search&&hit)history.replaceState(null,'',location.pathname+(FM?'#forms='+FM.pid+'.'+FM.t:location.hash));return hit}
 parseLinks();
 const me=()=>C&&C.me&&!C.me.expired&&C.me.email?C.me:null;
@@ -383,7 +386,8 @@ function account(){const m=me(),c=C.clinic||{};
   const wrap=h=>`<h1>My account</h1><div class="panel mpanel acct">${A.note?`<div class="note" role="status" style="margin:0 0 14px">${esc(A.note)}</div>`:''}${h}${help()}</div>`;
   if(!C.policy.accounts)return wrap(`<h2>Sign-in isn't available</h2><p class="desc">Please contact us for your visits or receipts.</p><button class="btn" data-a="home">Book an appointment</button>`);
   if(!m){if(A.sent)return wrap(`<div class="done" style="padding:10px"><div class="tick">✉</div><h2>Check your email</h2><p class="desc" style="margin:0 auto">If <b>${esc(A.sent)}</b> is the email we have on file, we've sent a sign-in link. It works once, for 15 minutes. It can take a minute to arrive, so check spam too.</p></div><div style="text-align:center"><button class="btn" data-a="acctAgain">Use a different email</button></div>`);
-    return wrap(`<h2>Sign in</h2><p class="desc">See your visits, download receipts for insurance, and book again in a couple of taps. No password: we'll email you a sign-in link.</p>
+    const forMsg=store.get('vp_after')==='messages';
+    return wrap(`<h2>${forMsg?'Sign in to read your message':'Sign in'}</h2><p class="desc">${forMsg?'For your privacy, messages are only shown after you sign in. No password: we\u2019ll email you a sign-in link, and it brings you straight to your messages.':'See your visits, download receipts for insurance, and book again in a couple of taps. No password: we\'ll email you a sign-in link.'}</p>
      <form id="sf" novalidate><label for="sE">Email you gave us when you booked</label><input id="sE" type="email" autocomplete="email" required value="${esc(rememberMe().email||'')}">
      ${err?`<div class="err" role="alert">${esc(err)}</div>`:''}<div style="margin-top:16px;max-width:360px"><button class="btn p big" type="submit" ${busyNow?'disabled':''}>${busyNow?'Sending…':'Email me a sign-in link'}</button></div></form>
      <p class="desc" style="margin-top:16px">New here? <button class="linkbtn" data-a="home">Book your first visit</button>, then you can sign in.</p>`)}
@@ -597,7 +601,7 @@ function flow(){
 function sane(){if(!C)return;if(B.sid&&!svc()){B={};err='That treatment is no longer offered online. Please choose another.'}
   if(B.sid){const all=whoFor(svc());if(B.who&&B.who!=='any'&&!all.includes(B.who))delete B.who;if(B.stid&&!all.includes(B.stid)){delete B.stid;delete B.time}if(B.mode&&!svc().modes.includes(B.mode)){delete B.mode;delete B.time}}
   if(V.staff&&V.staff!=='all'&&!staffBy(V.staff))V={cat:catList()[0]||'',staff:''}}
-function render(){sane();$('#app').innerHTML=(FM||V.fpid)&&!B.sid?formsView():M&&!B.sid?manageView():B.sid?flow():browse();topLink();const bb=$('#bubs');if(bb)bb.scrollTop=bb.scrollHeight;if(A.goMsgs&&me()&&$('#msgs')){A.goMsgs=false;$('#msgs').scrollIntoView({block:'start'})}}
+function render(){if(C&&me()&&store.get('vp_after')==='messages'){store.set('vp_after',null);V={cat:'',staff:'',acct:true};A.msgView=true}sane();$('#app').innerHTML=(FM||V.fpid)&&!B.sid?formsView():M&&!B.sid?manageView():B.sid?flow():browse();topLink();const bb=$('#bubs');if(bb)bb.scrollTop=bb.scrollHeight;if(A.goMsgs&&me()&&$('#msgs')){A.goMsgs=false;$('#msgs').scrollIntoView({block:'start'})}}
 function topLink(){const l=$('#acctLink');if(!l||!C)return;const m=me();l.hidden=!C.policy.accounts;const n=m&&ident()?unreadFor(ident().pid):0;l.innerHTML=m?'My account'+(n?`<span class="mbadge" aria-label="${n} new">${n}</span>`:''):'Sign in'}
 /* a patient's own appointment, opened from the button in their email */
 function apptBox(m,cls){return`<div class="mbox ${cls||''}"><p class="mlab">${cls==='old'?'Current time':cls==='new'?'New time':cls==='x'?'Cancelled':'Your appointment'}</p><p class="mdate">${fmtD(m.date)}</p><p class="mtime">${fmtT(m.start)}${m.mins?` <small>(${m.mins} min)</small>`:''}</p><p class="mwhat">${esc(m.service)}${m.practitioner?` with <b>${esc(m.practitioner)}</b>`:''}<br>${esc((MODE[m.mode]||[m.mode||''])[0])}</p></div>`}

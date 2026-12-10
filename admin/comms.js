@@ -4,7 +4,7 @@ UI.mtab='inbox';
 function convo(pid){
   const p=PT(pid),ms=D.messages.filter(m=>m.pid===pid).sort((a,b)=>a.at.localeCompare(b.at));
   ms.forEach(m=>{if(m.from==='patient')m.read=true});
-  return`<div class="conv"><div class="bubbles" id="bubbles">${ms.map(m=>`<div class="bub ${m.from==='clinic'?'me':''}">${esc(m.text)}<small>${m.from==='clinic'?esc(m.by||D.clinic.name):esc(pname(p))} · ${esc(m.at)}</small></div>`).join('')||'<p class="sub">No messages yet. Messages are sent through the secure patient portal, not regular email.</p>'}</div>
+  return`<div class="conv"><div class="bubbles" id="bubbles">${ms.map(m=>`<div class="bub ${m.from==='clinic'?'me':''}">${m.up?'<span aria-hidden="true">\u{1F4CE} </span>':''}${esc(m.text)}${m.up&&(D.uploads||[]).some(u=>u.id===m.up)?`<br><button class="btn s" style="margin-top:6px" data-act="upOpen" data-u="${esc(m.up)}">Open document</button> <button class="link" data-act="patient" data-p="${m.pid}" data-tab="files">All files</button>`:''}<small>${m.from==='clinic'?esc(m.by||D.clinic.name):esc(pname(p))} · ${esc(m.at)}</small></div>`).join('')||'<p class="sub">No messages yet. Messages are sent through the secure patient portal, not regular email.</p>'}</div>
    <div class="compose"><input id="msgT" placeholder="Write a secure message to ${esc(pname(p))}" data-enter="sendMsg" data-p="${pid}"><button class="btn p" data-act="sendMsg" data-p="${pid}">Send</button></div></div>`;
 }
 ACT.sendMsg=el=>{const t=$('#msgT').value.trim();if(!t)return;D.messages.push({id:uid(),pid:el.dataset.p,from:'clinic',by:me().name,text:t,at:nowStamp(),read:true});send('Portal message','Email',el.dataset.p,'You have a new secure message from '+D.clinic.name);audit('Sent secure message',el.dataset.p);save();render()};

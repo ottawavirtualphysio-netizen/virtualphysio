@@ -132,7 +132,7 @@ ACT.fileOpen=async el=>{const p=PT(el.dataset.p),f=(p.files||[]).find(x=>x.id===
   if(error||!data){if(w)w.close();return toast('Could not open: '+(error?error.message:'not found'))}
   audit('Opened file '+f.name,p.id);save();if(w)w.location=data.signedUrl;else{location.href=data.signedUrl}};
 ACT.upOpen=async el=>{const u=(D.uploads||[]).find(x=>x.id===el.dataset.u),st=fileStore();if(!u)return;
-  const mark=()=>{if(!u.seen){u.seen=true;u.seenBy=me().name;u.seenAt=nowStamp()}audit('Opened patient document '+u.name,u.pid);save();render()};
+  const mark=()=>{if(!u.seen){u.seen=true;u.seenBy=me().name;u.seenAt=nowStamp()}(D.messages||[]).forEach(m=>{if(m.up===u.id)m.read=true});audit('Opened patient document '+u.name,u.pid);save();render()};
   if(!st||!u.path){mark();return toast('Documents open in the live system')}
   const w=window.open('','_blank');const{data,error}=await st.createSignedUrl(u.path,120);
   if(error||!data){if(w)w.close();return toast('Could not open: '+(error?error.message:'not found'))}

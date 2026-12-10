@@ -388,7 +388,9 @@ Deno.serve(async (req) => {
       const site = String(cfg.clinic.website || 'virtualphysio.ca').replace(/^https?:\/\//, '').replace(/\/+$/, '');
       const o = { id: 'm' + uid(), at: n.stamp, ch: 'Email', to: '', toStaff: 'clinic', kind: 'Staff · New document', subject: `New document from ${ptShort}`, status: 'queued', via: 'online',
         body: `${ptShort} sent a document: ${UP_KINDS[kind]}.\n\nOpen it in the admin, in the patient\u2019s Files tab: ${site}/admin/` };
-      await db.from('records').insert([{ coll: 'uploads', id, data: up }, { coll: 'outbox', id: o.id, data: o }]);
+      // also a message in the patient's thread, so it shows (and counts as unread) in the Messages tab
+      const msg = { id: 'g' + uid(), pid: p.id, from: 'patient', text: `Sent a document: ${UP_KINDS[kind]} (${up.name})${up.note ? '. ' + up.note : ''}`, at: n.stamp, read: false, up: id };
+      await db.from('records').insert([{ coll: 'uploads', id, data: up }, { coll: 'messages', id: msg.id, data: msg }, { coll: 'outbox', id: o.id, data: o }]);
       return out({ ok: true, me: await accountFor(em, cfg, n) });
     }
     if (b.action === 'message') {

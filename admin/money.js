@@ -186,7 +186,8 @@ ACT.emailReceipt=async el=>{const i=INV(el.dataset.i),p=PT(i.pid);
 
 /* ---------- PDF invoices and receipts ---------- */
 function loadScript(src){return new Promise((res,rej)=>{if(document.querySelector(`script[src="${src}"]`))return res();const t=document.createElement('script');t.src=src;t.onload=res;t.onerror=()=>rej(new Error('Could not load '+src));document.head.appendChild(t)})}
-async function logoData(){if(UI.logo!==undefined)return UI.logo;try{const b=await (await fetch('/Logo.png')).blob();const src=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});const im=new Image();im.src=src;await im.decode();UI.logoR=im.width/im.height;
+var LOGO_SRC='/Logo.png';
+async function logoData(){if(UI.logo!==undefined)return UI.logo;try{const src=LOGO_SRC.startsWith('data:')?LOGO_SRC:await (async()=>{const b=await (await fetch(LOGO_SRC)).blob();return new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)})})();const im=new Image();im.src=src;await im.decode();UI.logoR=im.width/im.height;
   /* shrink and flatten to a small JPEG so PDFs stay light for emailing */
   const W=Math.min(360,im.width),H=Math.round(W/UI.logoR),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.drawImage(im,0,0,W,H);UI.logo=c.toDataURL('image/jpeg',0.9)}catch(e){UI.logo=null}return UI.logo}
 var pdfName=i=>(invDue(i)<=0.004?'Receipt':'Invoice')+'-'+i.num+'-'+(pname(PT(i.pid))||'patient').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'-')+'.pdf';

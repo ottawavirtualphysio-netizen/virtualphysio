@@ -21,7 +21,7 @@ function drawTop(){
    <span class="sync saved" id="syncState">All changes saved</span>
    <span class="who" style="text-align:right;line-height:1.25">${esc(me().name)}<small style="display:block;color:var(--mute);font-weight:500;font-size:12px">${D.role==='frontdesk'?'Front desk':cap(D.role)}</small></span><span class="uav" aria-hidden="true">${esc(initials(me().name))}</span><button class="btn s" data-act="signOut">Sign out</button>`;
 }
-function render(){
+function render(){try{if(typeof fixPays==='function')fixPays()}catch(e){}
   document.documentElement.dataset.look=(D.clinic&&D.clinic.look)||'clinic';
   const r=route();UI.route=r;
   drawSide();

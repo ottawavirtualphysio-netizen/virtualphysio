@@ -13,7 +13,11 @@ function giftCheck(code,amt,already){const g=findGift(code);if(!g)return{err:'Gi
 function polLeft(po){return Math.max(0,po.max-D.invoices.filter(i=>i.claim&&i.claim.po===po.id&&i.claim.status!=='rejected'&&i.date.slice(0,4)===TODAY.slice(0,4)).reduce((s,i)=>s+i.claim.amt,0))}
 ACT.checkout=el=>checkoutDrawer(el.dataset.a);
 // a payment saved without a date (old or imported data) takes its invoice's date, so totals and reports don't break
-function fixPays(){D.invoices.forEach(i=>(i.pays||(i.pays=[])).forEach(p=>{if(!p.date)p.date=p.d||i.date||TODAY}))}
+// repair older or partial invoice records so every page can read them
+function fixPays(){D.invoices.forEach(i=>{
+  if(!Array.isArray(i.items))i.items=Array.isArray(i.lines)?i.lines.map(l=>({kind:'service',desc:l.desc||l.d||'',qty:+(l.qty??l.q??1)||1,price:+(l.price??l.p??0)||0})):[];
+  if(i.total==null)i.total=i.items.reduce((s,x)=>s+(+x.qty||1)*(+x.price||0),0);if(i.disc==null)i.disc=0;
+  (i.pays||(i.pays=[])).forEach(p=>{if(!p.date)p.date=p.d||i.date||TODAY;if(p.amt==null&&p.a!=null)p.amt=+p.a;if(!p.m&&p.method)p.m=p.method})})}
 ACT.sale=el=>{UI.co={aid:'',pid:el.dataset.p||'',items:[],disc:0,po:'',pays:[],note:''};drawCheckout()};
 function checkoutDrawer(aid){
   const a=AP(aid),v=SV(a.sid),p=PT(a.pid);

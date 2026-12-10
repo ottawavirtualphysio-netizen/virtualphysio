@@ -81,7 +81,7 @@ ACT.ptCharts=el=>{const pid=el.dataset.p,p=PT(pid);if(!p)return;if(!can('chart')
 function chartReadHTML(c){const a=AP(c.aid),t=TPL(c.tpl),val=v=>Array.isArray(v)?v.join(', '):String(v??'');
   return`<p class="sub" style="margin:0 0 12px">${esc(t.name)} · ${a?esc(SV(a.sid).name)+' · '+fmtDL(a.date)+' '+fmtT(a.start):'No appointment'} · ${esc(stName(c.by))} ${c.signed?`<span class="tag t-ok">Signed ${fmtD(c.signedAt)}</span>`:'<span class="tag t-warn">Draft</span>'}</p>
    ${t.fields.filter(f=>hasVal(c.f[f.k])).map(f=>`<div style="margin:0 0 12px"><b>${esc(f.l)}</b><div style="white-space:pre-wrap">${esc(val(c.f[f.k]))}</div></div>`).join('')||'<p class="sub">Nothing written in this note.</p>'}
-   ${(c.add||[]).map(x=>`<div class="note" style="margin-top:10px"><b>Addendum ${esc(x.at)} · ${esc(x.by)}</b><br>${esc(x.text)}</div>`).join('')}`}
+   ${addendaHTML(c)}`}
 ACT.chartPeek=el=>{const c=D.charts.find(x=>x.id===el.dataset.c);if(!c||!can('chart'))return;audit('Viewed chart note',c.pid);save();
   modal(`${esc(pname(PT(c.pid)))} · ${fmtD(chDate(c))}`,chartReadHTML(c),`<button class="btn p" data-act="closeModal">Close</button>`)};
 PTAB.billing=p=>{const list=D.invoices.filter(i=>i.pid===p.id).sort((a,b)=>b.date.localeCompare(a.date));const bal=ptBalance(p.id);
@@ -228,9 +228,10 @@ ACT.presetSave=()=>{const name=($('#psName').value||'').trim();if(!name)return t
 ACT.presetDel=el=>{const x=D.presets.find(p=>p.id===el.dataset.id);if(!x)return;if(x.by!==D.me&&D.role!=='admin')return toast('Only '+stName(x.by)+' can delete this prefill');readChart();D.presets=D.presets.filter(p=>p!==x);UI.chartPre=null;UI.chartUndo=null;save();chartEditor(UI.chartC);toast('Prefill "'+x.name+'" deleted')};
 function chartEditor(c){
   if(!can('chart'))return toast('Your role cannot open chart notes');
-  if(!UI.chartC||UI.chartC.id!==c.id){UI.chartUndo=null;UI.chartPre=null;UI.presetAsk=false}
+  if(!UI.chartC||UI.chartC.id!==c.id||!drawerOpen()){UI.chartUndo=null;UI.chartPre=null;UI.presetAsk=false;UI.chartAmend=false;UI.chartNoteOnly=false}
   UI.chartC=c;UI.drawer=['chart',c.id];
-  const p=PT(c.pid),a=AP(c.aid),t=TPL(c.tpl),ro=c.signed;
+  if(!c.signed){UI.chartAmend=false;UI.chartNoteOnly=false}
+  const p=PT(c.pid),a=AP(c.aid),t=TPL(c.tpl),locked=c.signed,am=locked&&UI.chartAmend,ro=locked&&!am,chg=amendedKeys(c);
   const prev=D.charts.filter(x=>x.pid===c.pid&&x.id!==c.id&&x.signed).sort((x,y)=>((AP(y.aid)||{}).date||y.signedAt).localeCompare((AP(x.aid)||{}).date||x.signedAt))[0];
   const field=f=>{const v=c.f[f.k];
     if(f.t==='text')return`<textarea data-f="${f.k}" ${ro?'readonly':''}>${esc(v||'')}</textarea>`;
@@ -242,16 +243,17 @@ function chartEditor(c){
   drawer(`Chart · ${esc(pname(p))}`,`
    ${chartPatient(p,c)}
    <p class="sub">${a?esc(SV(a.sid).name)+' · '+fmtDL(a.date)+' '+fmtT(a.start):'Chart entry without an appointment'} · ${esc(stName(c.by))}${c.signed?'':' · <span class="tag t-warn">Draft</span>'}</p>
-   ${ro?'':chartTools(c,prev)}
-   ${ro?`<div class="note">Signed and locked ${fmtD(c.signedAt)} by ${esc(stName(c.by))}. Changes are added as a dated addendum so the original stays intact.</div>`:''}
-   <div class="chartgrid" style="margin-top:8px"><div id="chartForm">${t.fields.map(f=>`<label>${esc(f.l)}</label>${field(f)}`).join('')}
-    ${c.add.map(x=>`<div class="note" style="margin-top:12px"><b>Addendum ${esc(x.at)} · ${esc(x.by)}</b><br>${esc(x.text)}</div>`).join('')}
-    ${ro?`<label for="addT">Add addendum</label><textarea id="addT" placeholder="Correction or late entry"></textarea>`:''}</div>
+   ${locked?'':chartTools(c,prev)}
+   ${ro?`<div class="note">Signed and locked ${fmtD(c.signedAt)} by ${esc(stName(c.by))}. To change it, amend the note: the original stays on record and every change is dated.</div>`:''}
+   <div class="chartgrid" style="margin-top:8px"><div id="chartForm">${am?'<div class="note" style="border-left:4px solid var(--amber,#b86b00)"><b>Amending a signed note.</b> Change any field, then give a reason. The original stays on record and each change is shown with the date and your name.</div>':''}${t.fields.map(f=>`<label>${esc(f.l)}${chg.has(f.k)?' <span class="tag t-warn" title="Changed after signing">Amended</span>':''}</label>${field(f)}`).join('')}
+    ${addendaHTML(c)}
+    ${am?`<label for="amR">Reason for the change <span class="sub">(required)</span></label><input id="amR" maxlength="300" placeholder="e.g. corrected pain score, late entry, typo">`:ro&&UI.chartNoteOnly?`<label for="addT">Add a note to this chart</label><textarea id="addT" placeholder="Late entry or extra information"></textarea>`:''}</div>
     <div>${!ro?`<h3 style="margin-top:12px">Smart phrases</h3><p class="hint">Click to insert at the cursor.</p><div class="chips">${D.phrases.map((x,i)=>`<button class="chip" data-act="phrase" data-i="${i}">${esc(x.k)}</button>`).join('')}</div>`:''}
      ${prev?`<h3>Last note · ${fmtD((AP(prev.aid)||{date:prev.signedAt}).date)}</h3><div class="note" style="max-height:300px;overflow:auto">${TPL(prev.tpl).fields.filter(f=>prev.f[f.k]&&String(prev.f[f.k]).length).slice(0,6).map(f=>`<b>${esc(f.l)}</b><br>${esc(Array.isArray(prev.f[f.k])?prev.f[f.k].join(', '):prev.f[f.k])}`).join('<br>')}</div>`:''}
      ${(()=>{const others=D.charts.filter(x=>x.pid===c.pid&&x.id!==c.id).sort((x,y)=>chDate(y).localeCompare(chDate(x)));return others.length?`<h3>Previous charts (${others.length})</h3><div class="list" style="max-height:260px;overflow:auto">${others.map(x=>{const xa=AP(x.aid);return`<button type="button" class="item click" style="width:100%;text-align:left;padding:8px 10px" data-act="chartPeek" data-c="${x.id}"><div class="m"><b>${fmtD(chDate(x),{year:'numeric',month:'short',day:'numeric'})}</b> ${x.signed?'<span class="tag t-ok">Signed</span>':'<span class="tag t-warn">Draft</span>'}<small>${esc(xa?SV(xa.sid).name:TPL(x.tpl).name)} · ${esc(stName(x.by))}</small></div></button>`}).join('')}</div>`:''})()}
      ${(()=>{const r=can('intake')&&D.responses.find(x=>x.pid===c.pid&&x.fid==='f1'&&x.status==='complete');return r?`<h3>From intake</h3><div class="note">${esc(ansOf(r).q1||'')}<br>Pain ${esc(ansOf(r).q4||'?')}/10 · ${esc(ansOf(r).q5||'')}</div><button class="btn s" style="margin-top:6px" data-act="viewForms" data-p="${c.pid}">View full intake</button>`:''})()}</div></div>`,
-   ro?`<button class="btn p" data-act="chartAddendum">Add addendum</button><button class="btn" data-act="chartPrint">Copy note text</button>`:`<button class="btn p" data-act="chartSave" data-sign="1">Sign and lock</button><button class="btn" data-act="chartSave" data-sign="0">Save draft</button>${a&&!a.inv&&can('desk')?`<button class="btn" data-act="chartThenCheckout">Sign and check out</button>`:''}`,true);
+   am?`<button class="btn p" data-act="chartAmendSave">Save amendment</button><button class="btn" data-act="chartAmend" data-v="0">Cancel</button>`
+   :ro?(UI.chartNoteOnly?`<button class="btn p" data-act="chartAddendum">Add note</button><button class="btn" data-act="chartNoteOnly" data-v="0">Cancel</button>`:`${canAmend(c)?`<button class="btn p" data-act="chartAmend" data-v="1">Amend note</button><button class="btn" data-act="chartNoteOnly" data-v="1">Add a note only</button>`:''}<button class="btn" data-act="chartPrint">Copy note text</button>`):`<button class="btn p" data-act="chartSave" data-sign="1">Sign and lock</button><button class="btn" data-act="chartSave" data-sign="0">Save draft</button>${a&&!a.inv&&can('desk')?`<button class="btn" data-act="chartThenCheckout">Sign and check out</button>`:''}`,true);
   if(window.backBtn)backBtn();
   $$('#chartForm textarea,#chartForm input').forEach(x=>x.addEventListener('focus',()=>UI.lastField=x));
   $$('#chartForm textarea').forEach(x=>{x.addEventListener('input',()=>growBox(x));growBox(x)});
@@ -275,9 +277,27 @@ ACT.chartSave=el=>{const c=UI.chartC;readChart();UI.chartUndo=null;UI.presetAsk=
   if(c.aid){render();openAppt(c.aid)}else{ACT.closeDrawer();render()}
   toast(el.dataset.sign==='1'?'Chart signed and locked':'Draft saved')};
 ACT.chartThenCheckout=()=>ACT.chartSave({dataset:{sign:'1',after:'checkout'}});
-ACT.chartAddendum=()=>{const t=$('#addT').value.trim();if(!t)return toast('Write the addendum first');const c=UI.chartC;c.add.push({at:nowStamp(),by:me().name,text:t});audit('Added chart addendum',c.pid);save();chartEditor(c);toast('Addendum added')};
+ACT.chartAddendum=()=>{const t=$('#addT').value.trim();if(!t)return toast('Write the note first');const c=UI.chartC;c.add.push({at:nowStamp(),by:me().name,byId:D.me,text:t});UI.chartNoteOnly=false;audit('Added chart addendum',c.pid);save();chartEditor(c);toast('Note added')};
+// Amending a signed note: any field can change; the signed original is kept (c.f0) and each change is recorded with who, when, why, from and to
+const canAmend=c=>c.signed&&(c.by===D.me||D.role==='admin');
+const fval=v=>Array.isArray(v)?v.join(', '):String(v??'');
+function amendedKeys(c){const k=new Set();(c.add||[]).forEach(x=>Object.keys(x.ch||{}).forEach(y=>k.add(y)));return k}
+function addendaHTML(c){const t=TPL(c.tpl),lab=k=>(t.fields.find(f=>f.k===k)||{l:k}).l;
+  return(c.add||[]).map(x=>x.ch?`<div class="note" style="margin-top:12px"><b>Amended ${esc(x.at)} · ${esc(x.by)}</b>${x.reason?'<br>Reason: '+esc(x.reason):''}
+    <ul style="margin:6px 0 0;padding-left:18px">${Object.entries(x.ch).map(([k,v])=>`<li><b>${esc(lab(k))}</b>: <span class="sub">was</span> ${fval(v.from)?'<s>'+esc(fval(v.from))+'</s>':'<i>empty</i>'} <span class="sub">now</span> ${fval(v.to)?esc(fval(v.to)):'<i>empty</i>'}</li>`).join('')}</ul></div>`
+   :`<div class="note" style="margin-top:12px"><b>Addendum ${esc(x.at)} · ${esc(x.by)}</b><br>${esc(x.text)}</div>`).join('')}
+ACT.chartAmend=el=>{const c=UI.chartC;if(el.dataset.v==='1'&&!canAmend(c))return toast('Only '+stName(c.by)+' or an admin can amend this note');UI.chartAmend=el.dataset.v==='1';UI.chartNoteOnly=false;chartEditor(c);if(UI.chartAmend){const x=$('#chartForm textarea,#chartForm input:not([type=hidden])');if(x)x.focus()}};
+ACT.chartNoteOnly=el=>{UI.chartNoteOnly=el.dataset.v==='1';UI.chartAmend=false;chartEditor(UI.chartC);const x=$('#addT');if(x)x.focus()};
+ACT.chartAmendSave=()=>{const c=UI.chartC;if(!canAmend(c))return toast('Only '+stName(c.by)+' or an admin can amend this note');
+  const reason=($('#amR').value||'').trim(),old=c.f;readChart();const nw=c.f;c.f=old;
+  const ch={};new Set([...Object.keys(old),...Object.keys(nw)]).forEach(k=>{const a=JSON.stringify(old[k]??(Array.isArray(nw[k])?[]:'')),b=JSON.stringify(nw[k]??(Array.isArray(old[k])?[]:''));if(a!==b&&fval(old[k]).trim()!==fval(nw[k]).trim())ch[k]={from:old[k]??'',to:nw[k]??''}});
+  if(!Object.keys(ch).length)return toast('Nothing changed yet');
+  if(!reason){toast('Add a reason for the change');const r=$('#amR');if(r)r.focus();return}
+  if(!c.f0)c.f0=JSON.parse(JSON.stringify(old));
+  c.add.push({at:nowStamp(),by:me().name,byId:D.me,reason,ch});c.f=nw;c.amendedAt=TODAY;UI.chartAmend=false;
+  audit('Amended signed chart note ('+Object.keys(ch).length+' field'+(Object.keys(ch).length>1?'s':'')+')',c.pid);save();chartEditor(c);toast('Amendment saved. The original is kept on record.')};
 ACT.chartPrint=()=>{const c=UI.chartC,p=PT(c.pid),a=AP(c.aid),t=TPL(c.tpl);
-  copyText(`${pname(p)} · DOB ${p.dob}\n${t.name} · ${a?a.date:c.signedAt} · ${stName(c.by)}\n\n`+t.fields.map(f=>f.l+': '+(Array.isArray(c.f[f.k])?c.f[f.k].join(', '):c.f[f.k]||'')).join('\n')+(c.add.length?'\n\nAddenda:\n'+c.add.map(x=>x.at+' '+x.by+': '+x.text).join('\n'):'')+`\n\nSigned ${c.signedAt} by ${stName(c.by)}`)};
+  copyText(`${pname(p)} · DOB ${p.dob}\n${t.name} · ${a?a.date:c.signedAt} · ${stName(c.by)}\n\n`+t.fields.map(f=>f.l+': '+(Array.isArray(c.f[f.k])?c.f[f.k].join(', '):c.f[f.k]||'')).join('\n')+(c.add.length?'\n\nAddenda and amendments:\n'+c.add.map(x=>x.ch?x.at+' '+x.by+' amended ('+x.reason+'): '+Object.entries(x.ch).map(([k,v])=>((TPL(c.tpl).fields.find(f=>f.k===k)||{l:k}).l)+' was "'+fval(v.from)+'", now "'+fval(v.to)+'"').join('; '):x.at+' '+x.by+': '+x.text).join('\n'):'')+`\n\nSigned ${c.signedAt} by ${stName(c.by)}`)};
 
 /* charts inbox + forms */
 VIEW.charts=()=>{

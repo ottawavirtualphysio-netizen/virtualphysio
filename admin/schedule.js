@@ -61,6 +61,8 @@ VIEW.today=()=>{
     <div class="card"><h3>Needs attention</h3>
      ${noNote.length&&can('chart')?`<p><button class="link" data-act="chartsTab" data-v="todo">${noNote.length} visit${noNote.length>1?'s':''} with no chart note</button></p>`:''}
      ${unsigned.length&&can('chart')?`<p><button class="link" data-act="chartsTab" data-v="unsigned">${unsigned.length} chart note${unsigned.length>1?'s':''} to sign</button></p>`:''}
+     ${(()=>{if(!can('chart'))return'';const due=(D.reports||[]).filter(r=>r.due&&['draft','signed'].includes(r.status)&&r.due<=addDays(TODAY,1)&&(can('all')||r.by===D.me));if(!due.length)return'';const late=due.filter(r=>r.due<TODAY).length;
+       return due.map(r=>`<p><button class="link" data-act="patient" data-p="${r.pid}" data-tab="reports">${esc(pname(PT(r.pid)))}: WSIB ${esc(RTYPES[r.type].name.replace(/^MSK program of care: /,''))}</button> <span class="tag ${r.due<TODAY?'t-bad':'t-warn'}">${r.due<TODAY?'Late, due '+fmtD(r.due):r.due===TODAY?'Due today':'Due tomorrow'}</span></p>`).join('')})()}
      ${unread.length?`<p><a href="#messages">${unread.length} unread message${unread.length>1?'s':''}</a></p>`:''}
      ${owing.length?`<p><button class="link" data-act="billTab" data-t="owing">${owing.length} invoices owing ${money(owing.reduce((s,i)=>s+invDue(i),0))}</button></p>`:''}
      ${pending.length?`<p><button class="link" data-act="go" data-r="forms">${pending.length} intake form${pending.length>1?'s':''} not done for visits this week</button></p>`:''}

@@ -32,16 +32,16 @@ PTAB.reports=p=>{const l=RP().filter(r=>r.pid===p.id).sort((a,b)=>String(b.at).l
   return`<div class="grid g2" style="align-items:start">
    <div class="card"><div class="bar" style="margin:0"><h3 class="grow" style="margin:0">New report</h3></div>
     <div class="rnew">${Object.entries(RTYPES).map(([k,t])=>`<button class="btn ${k==='letter'?'p':''}" data-act="newReport" data-p="${p.id}" data-k="${k}" ${t.soon?'disabled title="Coming soon"':''}>${esc(t.name)}</button>`).join('')}</div>
-    <p class="hint" style="margin:8px 0 0">The WSIB forms are coming next: they’ll fill WSIB’s own PDF from the patient file and chart.</p></div>
+    <p class="hint" style="margin:8px 0 0">WSIB forms open WSIB’s own PDF, filled in from the patient file, work injury details and chart.</p></div>
    <div class="card"><div class="bar" style="margin:0"><h3 class="grow" style="margin:0">Work injury details</h3><button class="btn s" data-act="editWsib" data-p="${p.id}">${w.claim||w.employer?'Edit':'Add'}</button></div>
     ${w.claim||w.employer||w.doi?`<table style="margin-top:6px"><tr><td class="sub" style="width:42%">WSIB claim number</td><td>${esc(w.claim)||'—'}</td></tr><tr><td class="sub">Date of injury</td><td>${w.doi?fmtD(w.doi,{year:'numeric',month:'short',day:'numeric'}):'—'}</td></tr>
      <tr><td class="sub">Employer</td><td>${esc(w.employer)||'—'}${w.contact?'<br><span class="sub">'+esc(w.contact)+'</span>':''}</td></tr><tr><td class="sub">Job title</td><td>${esc(w.job)||'—'}</td></tr><tr><td class="sub">Injured area</td><td>${esc(w.area)||'—'}</td></tr></table>`
      :'<p class="sub" style="margin:8px 0 0">Claim number, employer and job. Used to fill letters and WSIB forms.</p>'}</div></div>
    <h2>Reports</h2>
    <table class="stack"><thead><tr><th>Report</th><th>Created</th><th>Therapist</th><th>Status</th><th></th></tr></thead><tbody>${l.map(r=>{const st=RSTAT[r.status]||RSTAT.draft;
-     return`<tr><td><button class="link" data-act="openReport" data-r="${r.id}">${esc(RTYPES[r.type].name)}</button>${r.f.to?'<br><span class="sub">To '+esc(r.f.to)+'</span>':''}</td><td>${fmtD(r.at.slice(0,10))}</td><td>${esc(stName(r.by))}</td>
-      <td><span class="tag ${st[1]}">${st[0]}</span>${r.signedAt?'<br><span class="sub">'+fmtD(r.signedAt)+'</span>':''}</td>
-      <td style="white-space:nowrap"><button class="btn s" data-act="openReport" data-r="${r.id}">${r.status==='draft'?'Edit':'Open'}</button> ${r.status!=='draft'?`<button class="btn s" data-act="reportPDF" data-r="${r.id}">PDF</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="5" class="empty">No reports yet.</td></tr>'}</tbody></table>`};
+     return`<tr><td><button class="link" data-act="openReport" data-r="${r.id}">${esc(RTYPES[r.type].name)}</button>${r.f&&r.f.to?'<br><span class="sub">To '+esc(r.f.to)+'</span>':''}</td><td>${fmtD(r.at.slice(0,10))}</td><td>${esc(stName(r.by))}</td>
+      <td><span class="tag ${st[1]}">${st[0]}</span>${r.signedAt?'<br><span class="sub">'+fmtD(r.signedAt)+'</span>':''}${r.due&&['draft','signed'].includes(r.status)?`<br><span class="tag ${r.due<TODAY?'t-bad':'t-warn'}">Due ${fmtD(r.due)}</span>`:''}</td>
+      <td style="white-space:nowrap"><button class="btn s" data-act="openReport" data-r="${r.id}">${r.status==='draft'?'Edit':'Open'}</button> ${r.status!=='draft'?`<button class="btn s" data-act="${r.type==='letter'?'reportPDF':'wsibPDF'}" data-r="${r.id}">PDF</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="5" class="empty">No reports yet.</td></tr>'}</tbody></table>`};
 
 ACT.editWsib=el=>{const p=PT(el.dataset.p),w=p.wsib||{};
   drawer('Work injury details',`<div class="row"><div><label for="wC">WSIB claim number</label><input id="wC" value="${esc(w.claim||'')}" maxlength="20" autocomplete="off"></div><div><label for="wD">Date of injury</label><input type="date" id="wD" value="${esc(w.doi||'')}" max="${TODAY}"></div></div>
@@ -135,3 +135,99 @@ async function reportPDF(r){if(!r)return;
   doc.setDrawColor(150,156,166);doc.line(M,y-14,M+200,y-14);x.sig.forEach((l,i)=>para(l,{b:i===0,gap:1,m:i>0}));
   doc.setFontSize(8.5);doc.setTextColor(...mute);doc.text(clean('Shared with the patient’s consent. This letter describes work abilities only.'),M,770);
   doc.save(clean(`${RTYPES[r.type].name} - ${pname(p)} - ${r.signedAt||TODAY}`).replace(/[^\w .-]+/g,'')+'.pdf')}
+
+// ================= WSIB forms: WSIB's own PDFs, filled on screen and saved as a filled PDF =================
+var WSIB_DIR='wsib/';
+var WFORM={faf:{pages:[2,3],note:'Give the completed FAF to the worker and/or employer. Don’t send it to WSIB; bill it through TELUS Health. The worker signs section B to agree to share it.',after:'given'},
+  msk1:{pages:[1,2,3,4,5,6],note:'Submit within 2 business days of the assessment, through WSIB online services (wsib.ca/submit).',after:'submitted'},
+  msk2:{pages:[1,2,3,4],note:'Submit within 2 business days of the last session in block 1, through WSIB online services.',after:'submitted'},
+  msk3:{pages:[1,2,3,4,5],note:'Submit within 2 business days of the last session or discharge, through WSIB online services.',after:'submitted'}};
+['faf','msk1','msk2','msk3'].forEach(k=>{delete RTYPES[k].soon});
+const WJ={};
+async function wsibSpec(k){if(!WJ[k]){const r=await fetch(WSIB_DIR+k+'.json');if(!r.ok)throw new Error('Could not load the WSIB form');WJ[k]=await r.json()}return WJ[k]}
+const dmy=d=>d?d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4):'';
+const dMy=d=>d?d.slice(8,10)+'/'+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+d.slice(5,7)-1]+'/'+d.slice(0,4):'';
+function addBiz(d,n){let x=d;while(n>0){x=addDays(x,1);const w=new Date(x+'T12:00:00').getDay();if(w&&w<6)n--}return x}
+function parseAddr(s){s=String(s||'').trim();const m=s.match(/^(.*?),\s*([^,]+?),?\s+(ON|QC|BC|AB|MB|SK|NS|NB|NL|PE|YT|NT|NU)\.?\s*([A-Z]\d[A-Z]\s?\d[A-Z]\d)?\s*$/i);
+  if(m)return{street:m[1],city:m[2],prov:m[3].toUpperCase(),postal:(m[4]||'').toUpperCase()};const m2=s.match(/^([^,]+),\s*(ON|QC|BC|AB|MB|SK|NS|NB|NL|PE|YT|NT|NU)\b\s*([A-Z]\d[A-Z]\s?\d[A-Z]\d)?$/i);
+  if(m2)return{street:'',city:m2[1],prov:m2[2].toUpperCase(),postal:(m2[3]||'').toUpperCase()};return{street:s,city:'',prov:'',postal:''}}
+const phoneParts=s=>{const d=String(s||'').replace(/\D/g,'').replace(/^1(?=\d{10}$)/,'');return d.length===10?[d.slice(0,3),d.slice(3,6)+'-'+d.slice(6)]:['',String(s||'')]};
+const visitsOf=pid=>D.appts.filter(a=>a.pid===pid&&a.status==='arrived').map(a=>a.date).sort();
+function latestChart(pid,tpl){const l=D.charts.filter(c=>c.pid===pid&&(!tpl||c.tpl===tpl)).map(c=>({c,d:(AP(c.aid)||{}).date||c.signedAt||''})).sort((a,b)=>String(b.d).localeCompare(String(a.d)));return l[0]?l[0].c:null}
+// fill what we already know; returns {vals, pre:[names filled for review]}
+function wsibPrefill(k,p,by){const w=p.wsib||{},s=ST(by)||{},c=D.clinic||{},pa=parseAddr(p.address),ca=parseAddr(c.address),vs=visitsOf(p.id),v={};
+  const nm=String(s.name||'').trim().split(/\s+/),sFirst=nm[0]||'',sLast=nm.slice(1).join(' ');
+  const init=(RP().filter(r=>r.pid===p.id&&r.type==='msk1').map(r=>(r.vals||{})['B. Date of this assessment']).filter(Boolean)[0])||'';
+  if(k==='faf'){const[pa1,pn]=phoneParts(p.phone),[ca1,cn]=phoneParts(c.phone),[ec1,ecn]=phoneParts('');
+    Object.assign(v,{txtCLAIMNO:w.claim,txtworkerslastname:p.last,txtworkersfirstname:p.first,txtworkersareacode:pa1,txtworkerstelephoneno:pn,txtworkersaddress:pa.street,txtworkerscitytown:pa.city,txtworkersprovince:pa.prov,txtworkerspostalcode:pa.postal,
+      txtemployersname:w.employer,txtworkerdob:dmy(p.dob),txtworkerdoa:dmy(w.doi),txt1typeofjob:w.job,txt1areasofinjury:w.area,txtemployercontact:w.contact,
+      txtD1dateofassessment:dmy(TODAY),cbChealthdes1:'PHYSIO',cbcareyouregistered1:s.wsib?'yes':'',txtwsibproviderno:s.wsib,txtChealthprofessionalname:s.name,txtChealthprofessionaladdress:ca.street||c.address,
+      txtChealthprofessionalcitytown:ca.city,txtChealthprofessionalprov:ca.prov,txtChealthprofessionalpostalcocde:ca.postal,txthealthprofessionalareacode:ca1,txthealthprofessionalphoneno:cn});
+    const nx=nextVisit(p.id);if(nx)v.txtFdateofnextappointment=dmy(nx.date)}
+  else{const[pa1,pn]=phoneParts(p.phone);
+    Object.assign(v,{WorkerClaimNumber:w.claim,'A. Last name':p.last,'A. First name':p.first,'A. Date of birth':dmy(p.dob),'A. Date of injury':dmy(w.doi),
+      'B. Name':s.name,'B. Profession':s.title||'Physiotherapist','B. WSIB provider ID':s.wsib,'B. Facility name':c.name,'B. Telephone':c.phone,'B. Date of report':dmy(TODAY),
+      'B. Address':ca.street||c.address,'B. City/town':ca.city,'B. Province':ca.prov,'B. Postal code':ca.postal,'Regulated health professional last name':sLast,'Regulated health professional first name':sFirst,'Date of this assessment':dmy(TODAY)});
+    if(k==='msk1'){const ch=latestChart(p.id,'t1'),f=ch?ch.f:{};
+      Object.assign(v,{'A. Address':pa.street,'A. City/town':pa.city,'A. Province':pa.prov,'A. Postal code':pa.postal,'A. Telephone':p.phone,'A. Job title/occupation\r':w.job,'B. Date of this assessment':dmy(vs[vs.length-1]||TODAY),
+        'C. History of injury':f.hpc,'C. Describe medical information':f.pmh,'C. Describe current symptoms':[f.pain!==undefined&&f.pain!==''?'Pain '+f.pain+'/10.':'',f.agg?'Worse with '+f.agg+'.':'',f.ease?'Eased by '+f.ease+'.':''].filter(Boolean).join(' '),
+        'C. Observation':f.obj,'C. Relevant orthopedic/special testing':f.tests,'C. Occupational diagnosis(es)':f.dx||(p.plan||{}).dx,'E. Recovery and return-to-work goals':f.goals||(p.plan||{}).goals})}
+    else{const from=init?init.split('/').reverse().join('-'):(vs[0]||''),n=vs.filter(d=>d>=from).length,ch=latestChart(p.id);
+      Object.assign(v,{'A. Date of initial assessment':init||dmy(vs[0]),'A. Number of sessions provided in block':n?String(n):'','B. Date of last treatment session':dmy(vs[vs.length-1]),'C. Provide details':ch?[ch.f.s,ch.f.a].filter(Boolean).join(' '):''});
+      if(k==='msk3'){const t1=latestChart(p.id,'t1');if(t1)v['C. Occupational diagnosis(es)']=t1.f.dx||''}}}
+  const vals={},pre=[];for(const n in v){if(v[n]){vals[n]=String(v[n]);pre.push(n)}}return{vals,pre}}
+
+ACT.newReport_=ACT.newReport;
+ACT.newReport=el=>{const k=el.dataset.k;if(k==='letter')return ACT.newReport_(el);
+  const p=PT(el.dataset.p),nx=nextVisit(p.id),me_=ST(D.me),by=me_&&me_.bookable?D.me:((nx||{}).stid||D.staff.find(s=>s.bookable).id);
+  if(!(p.wsib&&p.wsib.claim)&&k!=='faf'&&!confirm('There’s no WSIB claim number in the work injury details yet. Start the form anyway?'))return;
+  const{vals,pre}=wsibPrefill(k,p,by),vs=visitsOf(p.id);
+  const r={id:'r'+uid(),pid:p.id,type:k,status:'draft',at:nowStamp(),by,f:{},vals,pre,due:RTYPES[k].due?addBiz(vs[vs.length-1]||TODAY,2):''};
+  RP().push(r);audit('Started '+RTYPES[k].name,p.id);save();render();openWsib(r)};
+
+async function openWsib(r){let spec;try{spec=await wsibSpec(r.type)}catch(e){return toast(e.message)}
+  UI.drawer=['report',r.id];const lock=r.status!=='draft',t=RTYPES[r.type],W=WFORM[r.type],vals=r.vals||(r.vals={}),pre=new Set(r.pre||[]);
+  const multiOn={};spec.fields.forEach(f=>{if(f.t!=='text'){(multiOn[f.n]=multiOn[f.n]||new Set()).add(f.on)}});
+  const el=f=>{const v=vals[f.n]||'',st=`left:${f.x}%;top:${f.y}%;width:${f.w}%;height:${f.h}%`,lab=esc(f.tip||f.n);
+    if(f.t==='text'){const big=f.multi||f.h>3.2;return big?`<textarea class="wff${pre.has(f.n)?' pre':''}" data-n="${esc(f.n)}" style="${st}" aria-label="${lab}" ${f.ml?`maxlength="${f.ml}"`:''} ${lock?'readonly':''}>${esc(v)}</textarea>`
+      :`<input class="wff${pre.has(f.n)?' pre':''}" data-n="${esc(f.n)}" style="${st}" aria-label="${lab}" value="${esc(v)}" ${f.ml?`maxlength="${f.ml}"`:''} ${lock?'readonly':''}>`}
+    return`<button type="button" class="wfc${v&&v===f.on?' on':''}" data-n="${esc(f.n)}" data-on="${esc(f.on)}" style="${st}" aria-label="${lab}${multiOn[f.n].size>1?': '+esc(f.on):''}" aria-pressed="${v&&v===f.on?'true':'false'}" ${lock?'disabled':''}></button>`};
+  let o=$('#wform');if(!o){o=document.createElement('div');o.id='wform';document.body.appendChild(o)}
+  o.innerHTML=`<div class="wfbar"><div class="grow"><b>${esc(t.name)}</b> <span class="tag ${(RSTAT[r.status]||RSTAT.draft)[1]}">${(RSTAT[r.status]||RSTAT.draft)[0]}</span> <span class="sub">${esc(pname(PT(r.pid)))}</span>
+     <div class="hint" style="margin:2px 0 0">${lock?`Signed by ${esc(stName(r.signedBy||r.by))} on ${fmtD(r.signedAt)}.`:'Type right on the form. <span class="wfkey">Yellow</span> boxes were filled in for you: check them.'} ${esc(W.note)}</div></div>
+    ${lock?`<button class="btn p" data-act="wsibPDF" data-r="${r.id}">Download PDF</button>${r.status==='signed'?`<button class="btn" data-act="reportMark" data-r="${r.id}" data-s="${W.after}">${W.after==='given'?'Mark given':'Mark submitted'}</button>`:''}${r.status==='submitted'?`<button class="btn" data-act="reportMark" data-r="${r.id}" data-s="paid">Mark paid</button>`:''}`
+      :`<button class="btn p" data-act="wsibSign" data-r="${r.id}">Sign and download</button><button class="btn" data-act="wsibSave" data-r="${r.id}">Save draft</button><button class="btn d" data-act="reportDel" data-r="${r.id}">Delete draft</button>`}
+    <button class="btn" data-act="wsibClose">Close</button></div>
+   <div class="wfpages">${W.pages.map(pg=>`<div class="wfpage"><img src="${WSIB_DIR}${r.type}-${pg}.jpg" alt="${esc(t.name)}, page ${pg}" loading="lazy">${spec.fields.filter(f=>f.p===pg-1).map(el).join('')}</div>`).join('')}</div>`;
+  o.classList.add('on');document.body.style.overflow='hidden';o.scrollTop=0;
+  o.oninput=e=>{const x=e.target.closest('.wff');if(!x)return;vals[x.dataset.n]=x.value;x.classList.remove('pre');o.querySelectorAll('.wff').forEach(y=>{if(y!==x&&y.dataset.n===x.dataset.n)y.value=x.value});r._dirty=1};
+  o.onclick=e=>{const b=e.target.closest('.wfc');if(!b||b.disabled)return;const n=b.dataset.n,on=b.dataset.on,cur=vals[n]||'';vals[n]=cur===on?'':on;
+    o.querySelectorAll('.wfc').forEach(y=>{if(y.dataset.n===n){const a=vals[n]&&y.dataset.on===vals[n];y.classList.toggle('on',!!a);y.setAttribute('aria-pressed',a?'true':'false')}});r._dirty=1}}
+ACT.openReport_=ACT.openReport;
+ACT.openReport=el=>{const r=RPT(el.dataset.r);if(r&&r.type!=='letter')return openWsib(r);ACT.openReport_(el)};
+const _reopen=openReport;openReport=r=>r&&r.type!=='letter'?openWsib(r):_reopen(r);
+ACT.wsibClose=()=>{const o=$('#wform');const r=UI.drawer&&RPT(UI.drawer[1]);if(r&&r._dirty&&r.status==='draft'){delete r._dirty;save();toast('Draft saved')}if(o)o.classList.remove('on');document.body.style.overflow='';UI.drawer=null;render()};
+ACT.wsibSave=el=>{const r=RPT(el.dataset.r);delete r._dirty;save();toast('Draft saved')};
+ACT.reportMark=el=>{const r=RPT(el.dataset.r),s=el.dataset.s;r.status=s;r[s+'At']=TODAY;audit('Marked '+RTYPES[r.type].name+' '+(RSTAT[s]||[s])[0].toLowerCase(),r.pid);save();if($('#wform.on'))openWsib(r);else{ACT.closeDrawer();render()}};
+ACT.wsibSign=async el=>{const r=RPT(el.dataset.r),spec=await wsibSpec(r.type),s=ST(r.by)||{};
+  if(r.by!==D.me&&D.role!=='admin')return toast('Only '+stName(r.by)+' can sign this form');
+  const v=r.vals;spec.fields.forEach(f=>{if(/signature/i.test(f.n)&&!/^Signature-english$/.test(f.n)&&f.t==='text')v[f.n]=s.name||'';
+    if(f.t==='text'&&(/^(E\. Date|Date1|Date - \d)$/.test(f.n)))v[f.n]=dMy(TODAY);
+    if(f.t==='text'&&f.n==='txthealthprofessionalsigdate')v[f.n]=dmy(TODAY);
+    if(f.t!=='text'&&/submitting this form electronically/i.test(f.tip))v[f.n]=f.on});
+  r.status='signed';r.signedAt=TODAY;r.signedBy=D.me;delete r._dirty;audit('Signed '+RTYPES[r.type].name,r.pid);save();await wsibPDF(r);openWsib(r)};
+ACT.wsibPDF=el=>wsibPDF(RPT(el.dataset.r));
+async function wsibPDF(r){try{await loadScript('vendor/pdf-lib.min.js?v=1.17.1')}catch(e){return toast(e.message)}
+  const{PDFDocument,PDFName,PDFTextField}=window.PDFLib;
+  const spec=await wsibSpec(r.type),big={};spec.fields.forEach(f=>{if(f.t==='text'){const h=f.h*7.92;big[f.n]={big:f.multi||f.h>3.2,h}}});
+  const doc=await PDFDocument.load(await (await fetch(WSIB_DIR+r.type+'.pdf')).arrayBuffer()),form=doc.getForm();
+  const clean=s=>String(s).replace(/[–—]/g,'-').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[^\x09\x0a\x0d\x20-\x7e\xa0-\xff]/g,'');
+  for(const[n,v]of Object.entries(r.vals||{})){let f;try{f=form.getField(n)}catch(e){continue}
+    if(f instanceof PDFTextField){let t=clean(v);const ml=f.getMaxLength();if(ml&&t.length>ml)t=t.slice(0,ml);const sp=big[n];
+      // WSIB's own text settings use a font name the PDF library can't read, so set a plain 9 pt Helvetica
+      try{f.acroField.setDefaultAppearance(`/Helv ${sp&&sp.h<11?8:9} Tf 0 g`);if(sp&&sp.big)f.enableMultiline();f.setText(t)}catch(e){try{f.setText(t)}catch(e2){}}}
+    else{try{f.defaultUpdateAppearances()}catch(e){}  // redraw ticks without the form's unembedded font
+      const af=f.acroField,want=v?PDFName.of(v).toString():'';af.dict.set(PDFName.of('V'),v?PDFName.of(v):PDFName.of('Off'));
+      af.getWidgets().forEach(w=>{const on=w.getOnValue();w.setAppearanceState(on&&want&&on.toString()===want?on:PDFName.of('Off'))})}}
+  const bytes=await doc.save(),a=document.createElement('a'),p=PT(r.pid);
+  a.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));a.download=`${RTYPES[r.type].name.replace(/[^\w .()-]+/g,'')} - ${pname(p)} - ${r.signedAt||TODAY}.pdf`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}

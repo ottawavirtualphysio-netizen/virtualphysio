@@ -311,3 +311,6 @@ ACT.printForms=el=>{const p=PT(el.dataset.p),body=$('#modal .mb').innerHTML;cons
 function modal(title,body,foot){let m=$('#modal');if(!m){m=document.createElement('div');m.id='modal';m.className='modalwrap';document.body.appendChild(m)}
   m.innerHTML=`<div class="modalbox" role="dialog" aria-modal="true"><div class="dh"><h2>${title}</h2><button class="btn s" data-act="closeModal">Close</button></div><div class="db mb">${body}</div>${foot?`<div class="df">${foot}</div>`:''}</div>`;m.classList.add('on')}
 ACT.closeModal=()=>{const m=$('#modal');if(m)m.classList.remove('on')};
+// in-page yes/no question (the Claude viewer and some browsers block the built-in confirm box)
+function askYes(title,msg,yes,fn,danger){UI.askFn=fn;modal(esc(title),`<p style="margin:0">${esc(msg)}</p>`,`<button class="btn ${danger?'d':'p'}" data-act="askYes">${esc(yes)}</button><button class="btn" data-act="closeModal">Cancel</button>`);const b=$('#modal [data-act=askYes]');if(b)b.focus()}
+ACT.askYes=()=>{const f=UI.askFn;UI.askFn=null;ACT.closeModal();if(f)f()};

@@ -106,7 +106,7 @@ function letterHTML(r){const x=letterParts(r);
    ${x.rev?`<p>${esc(x.rev)}</p>`:''}${x.note?`<p>${esc(x.note)}</p>`:''}<p>${esc(x.contact)}</p><p style="margin-bottom:0">Sincerely,</p><p style="margin-top:28px">${x.signed?'':'<span class="sub">(signature)</span><br>'}${x.sig.map(esc).join('<br>')}</p>`}
 
 ACT.reportSave=el=>{const r=RPT(el.dataset.r);readLetter(r);save();ACT.closeDrawer();toast('Draft saved');render()};
-ACT.reportDel=el=>{const r=RPT(el.dataset.r);if(!r||r.status!=='draft')return;if(!confirm('Delete this draft?'))return;D.reports=RP().filter(x=>x.id!==r.id);if(window.SYNC&&SYNC.remove)SYNC.remove('reports',r.id);save();ACT.closeDrawer();render()};
+ACT.reportDel=el=>{const r=RPT(el.dataset.r);if(!r||r.status!=='draft')return;if(!el.dataset.ok)return askYes('Delete this draft?','The draft will be removed. This can\u2019t be undone.','Delete draft',()=>ACT.reportDel({dataset:{r:r.id,ok:1}}),1);const o=$('#wform');if(o&&o.classList.contains('on')){o.classList.remove('on');document.body.style.overflow='';UI.drawer=null}D.reports=RP().filter(x=>x.id!==r.id);if(window.SYNC&&SYNC.remove)SYNC.remove('reports',r.id);save();ACT.closeDrawer();render()};
 ACT.reportSign=el=>{const r=RPT(el.dataset.r);readLetter(r);const f=r.f;
   if(!f.consent)return toast('Tick that the patient agreed to share this with their employer');
   if(f.rec==='modified'&&!letterLines(f).length)return toast('Set at least one limit, or choose another recommendation');
@@ -180,7 +180,7 @@ function wsibPrefill(k,p,by){const w=p.wsib||{},s=ST(by)||{},c=D.clinic||{},pa=p
 ACT.newReport_=ACT.newReport;
 ACT.newReport=el=>{const k=el.dataset.k;if(k==='letter')return ACT.newReport_(el);
   const p=PT(el.dataset.p),nx=nextVisit(p.id),me_=ST(D.me),by=me_&&me_.bookable?D.me:((nx||{}).stid||D.staff.find(s=>s.bookable).id);
-  if(!(p.wsib&&p.wsib.claim)&&k!=='faf'&&!confirm('There’s no WSIB claim number in the work injury details yet. Start the form anyway?'))return;
+  if(!(p.wsib&&p.wsib.claim)&&k!=='faf'&&!el.dataset.ok)return askYes('No WSIB claim number yet','There\u2019s no claim number in the work injury details. You can add it later on the form itself.','Start the form anyway',()=>ACT.newReport({dataset:{p:p.id,k,ok:1}}));
   const{vals,pre}=wsibPrefill(k,p,by),vs=visitsOf(p.id);
   const r={id:'r'+uid(),pid:p.id,type:k,status:'draft',at:nowStamp(),by,f:{},vals,pre,due:RTYPES[k].due?addBiz(vs[vs.length-1]||TODAY,2):''};
   RP().push(r);audit('Started '+RTYPES[k].name,p.id);save();render();openWsib(r)};

@@ -193,7 +193,7 @@ ACT.mailSave=async el=>{const u=$('#mlU').value.trim(),pw=$('#mlP').value.replac
   $('#mlP').value='';D.mail={...(D.mail||{}),user:u,configured:true,error:undefined};UI.mailEdit=false;audit('Changed the email sending account to '+u);render();
   await mailTestRun()};
 ACT.mailTest=()=>mailTestRun();
-ACT.mailOff=async()=>{if(!confirm('Turn off email? Confirmations, reminders and receipts will stop until you connect an account again.'))return;
+ACT.mailOff=async el=>{if(!(el&&el.dataset&&el.dataset.ok))return askYes('Turn off email?','Confirmations, reminders and receipts will stop until you connect an account again.','Turn off email',()=>ACT.mailOff({dataset:{ok:1}}),1);
   const{error}=await SYNC.sb.rpc('clear_mail_login');if(error)return toast(error.message,5000);
   D.mail={...(D.mail||{}),active:false,configured:false};audit('Turned off email sending');render();toast('Email turned off')};
 STAB.notif=()=>{['cancel','noshow'].forEach(k=>{if(!D.notif[k])D.notif[k]={on:true};D.notif.tpl=D.notif.tpl||{};if(!D.notif.tpl[k])D.notif.tpl[k]=TPL_DEF[k]});const N='notif',_n=NOTSENT,row=(k,title,desc,extra,tpls)=>`<div class="card" style="margin-bottom:12px"><label class="chk" style="font-weight:700"><input type="checkbox" data-path="${N}.${k}.on|b" ${D.notif[k].on?'checked':''}> ${title}</label><p class="hint">${desc}</p>${extra||''}${(tpls||[]).map(([t,l])=>`<label>${l}</label><textarea data-path="${N}.tpl.${t}" style="min-height:58px">${esc(D.notif.tpl[t])}</textarea>`).join('')}</div>`;

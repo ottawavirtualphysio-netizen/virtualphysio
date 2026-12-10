@@ -120,6 +120,22 @@ h3{font-size:15px;margin:0 0 12px;color:var(--mute);font-weight:700}
 .days button{flex:none;scroll-snap-align:start;width:70px;min-height:70px;border:1px solid var(--line);border-radius:11px;background:#fff;cursor:pointer}
 .days button.on{background:var(--blue);color:#fff;border-color:var(--blue)}.days button:disabled{opacity:.3;cursor:default}
 .days small{display:block;font-size:12.5px}.days b{font-size:20px}
+.wkhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0 12px;flex-wrap:wrap}.wkhead b{font-size:17px;text-align:center;flex:1;min-width:150px}
+.wk{display:grid;grid-template-columns:46px repeat(var(--n),minmax(0,1fr));gap:4px 4px;align-items:start}
+.wkd{font-weight:700;text-align:center;font-size:13px;color:var(--blue);padding:0 0 6px;line-height:1.25}.wkd.today{text-decoration:underline;text-underline-offset:3px}
+.wkax{position:relative}.wkax span{position:absolute;right:6px;transform:translateY(-50%);font-size:12px;color:var(--mute);white-space:nowrap}
+.wkcol{position:relative;background:#ececec;border-radius:4px}
+.wkcol .none{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:12.5px;text-align:center;padding:4px}
+.wkb{position:absolute;left:3px;right:3px;height:40px;border:0;border-radius:4px;background:var(--blue);color:#fff;font-size:12.5px;font-weight:700;text-align:left;padding:4px 7px;cursor:pointer;line-height:1.2;overflow:hidden;z-index:1}
+.wkb small{display:block;font-size:11px;font-weight:500;opacity:.92}.wkb:hover,.wkb:focus-visible{filter:brightness(1.15);z-index:2}
+.wkdlg-back{position:fixed;inset:0;background:rgba(20,25,30,.45);display:grid;place-items:center;z-index:60;padding:16px}
+.wkdlg{background:#fff;border-radius:10px;max-width:540px;width:100%;max-height:85vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.wkdh{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid var(--line)}.wkdh b{font-size:19px}
+.wkx{border:0;background:none;font-size:28px;line-height:1;cursor:pointer;color:var(--ink);padding:0 4px}
+.wkdl{padding:14px 18px 18px;display:grid;gap:8px}
+.wkopt{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:6px;background:#fff;padding:12px 14px;cursor:pointer;font-size:15px;line-height:1.4;color:var(--ink)}
+.wkopt:hover,.wkopt:focus-visible{border-color:var(--blue);background:var(--blueBg)}.wkopt b{color:var(--blue);margin-right:4px}
+@media(max-width:640px){.wkhead .btn{flex:1}.wkhead b{order:-1;flex-basis:100%}}
 .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px;margin-top:8px}
 .slots button{min-height:46px;border:1px solid var(--blue);color:var(--blue);background:#fff;border-radius:9px;cursor:pointer;font-weight:700;white-space:nowrap}
 .slots button:hover{background:var(--blueBg)}
@@ -491,6 +507,27 @@ function swapService(id){
   B.moved=notes.join(' ');B.prevDate=oldDate;
 }
 /* month calendar: days with open times stand out; the rest are greyed */
+/* week view of open times (like Jane): days across, a timeline down, times as blocks */
+function weekView(v,who,days,has){
+  const n=innerWidth<640?3:7,last=days[days.length-1],off=d=>Math.round((Date.parse(d+'T12:00:00Z')-Date.parse(days[0]+'T12:00:00Z'))/864e5);
+  if(B.wk==null||B.wkN!==n||!(off(B.date)>=B.wk*n&&off(B.date)<B.wk*n+n))B.wk=Math.floor(off(B.date)/n);B.wkN=n;
+  const ds=[...Array(n)].map((_,i)=>addDays(days[0],B.wk*n+i)),multi=who.length>1,H=46,BH=40,GAP=Math.round(BH/H*60);
+  const per=ds.map(d=>{const map={};if(d<=last)who.forEach(st=>slots(st,d,v.mins).forEach(t=>{(map[t]=map[t]||[]).push(st)}));return map});
+  let lo=24,hi=0;per.forEach(m=>Object.keys(m).forEach(t=>{lo=Math.min(lo,Math.floor(toMin(t)/60));hi=Math.max(hi,Math.ceil((toMin(t)+(+v.mins||60))/60))}));
+  if(lo>hi){lo=8;hi=18}lo=Math.min(lo,8);hi=Math.max(hi,Math.min(lo+10,20));
+  B.groups=[];
+  const col=(d,m)=>{const ts=Object.keys(m).sort();if(!ts.length)return`<div class="wkcol" style="height:${(hi-lo)*H}px"><span class="none">No availability</span></div>`;
+    const gs=[];ts.forEach(t=>{const g=gs[gs.length-1],it=m[t].map(st=>({d,t,s:st}));if(g&&toMin(t)-toMin(g.t)<GAP)g.items.push(...it);else gs.push({t,items:it})});
+    return`<div class="wkcol" style="height:${(hi-lo)*H}px">${gs.map(g=>{const top=(toMin(g.t)/60-lo)*H,one=g.items.length===1,gi=B.groups.push({d,items:g.items})-1,x=g.items.length-1;
+      return`<button class="wkb" style="top:${top}px" data-a="${one?'wkslot':'wkgrp'}" data-v="${one?`${d}|${g.t}|${esc(g.items[0].s)}`:gi}" aria-label="${esc(fmtD(d,{weekday:'long',month:'long',day:'numeric'}))} at ${fmtT(g.t)}${x?', and '+x+' more':''}">${fmtT(g.t)}${x?`<small>+ ${x} more ›</small>`:multi?`<small>${esc(staffBy(g.items[0].s).name.split(' ')[0])}</small>`:''}</button>`}).join('')}</div>`};
+  const f=d=>fmtD(d,{weekday:'short',month:'short',day:'numeric'}).replace(',','');
+  let h=`<div class="wkhead"><button class="btn s" data-a="wknav" data-v="-1" ${B.wk<=0?'disabled':''}>‹ Previous ${n} days</button><b>${f(ds[0])} – ${f(ds[n-1])}</b><button class="btn s" data-a="wknav" data-v="1" ${ds[n-1]>=last?'disabled':''}>Next ${n} days ›</button></div>
+   <div class="wk" style="--n:${n}"><span></span>${ds.map(d=>`<span class="wkd ${d===C.now.date?'today':''}">${esc(f(d).replace(/^(\w+) /,'$1 '))}</span>`).join('')}
+   <div class="wkax" style="height:${(hi-lo)*H}px">${[...Array(hi-lo+1)].map((_,i)=>{const hr=lo+i;return`<span style="top:${i*H}px">${hr%12||12}${hr<12?'am':'pm'}</span>`}).join('')}</div>${ds.map((d,i)=>col(d,per[i])).join('')}</div>`;
+  if(B.grp!=null&&B.groups[B.grp]){const g=B.groups[B.grp];
+    h+=`<div class="wkdlg-back" data-a="grpClose"><div class="wkdlg" role="dialog" aria-modal="true" aria-labelledby="wkdT" data-a="noop"><div class="wkdh"><b id="wkdT">Select an appointment</b><button class="wkx" data-a="grpClose" aria-label="Close">×</button></div>
+     <div class="wkdl">${g.items.map(it=>`<button class="wkopt" data-a="wkslot" data-v="${it.d}|${it.t}|${esc(it.s)}"><b>${fmtT(it.t)}</b> <span>${esc(v.name)} with ${esc(staffBy(it.s).name)} on ${esc(fmtD(it.d,{weekday:'long',month:'long',day:'numeric'}))}</span></button>`).join('')}</div></div></div>`}
+  return h}
 function calendar(days,has){
   const first=days[0],last=days[days.length-1],minM=first.slice(0,7),maxM=last.slice(0,7);
   let m=B.cal||B.date.slice(0,7);if(m<minM)m=minM;if(m>maxM)m=maxM;B.cal=m;
@@ -512,13 +549,12 @@ function flow(){
   if(st===3){const all=whoFor(v),who=B.who&&B.who!=='any'?[B.who]:all;
     const days=[...Array(Math.min(+C.policy.maxDays||60,60))].map((_,i)=>addDays(C.now.date,i));
     const has=d=>who.some(s=>slots(s,d,v.mins).length);
-    if(!B.date||!has(B.date)){const was=B.date;B.date=days.find(has)||'';if(B.prevDate&&was===B.prevDate&&B.date&&B.date!==was)B.moved=((B.moved||'')+` No times on ${fmtD(was,{weekday:'short',month:'short',day:'numeric'})} for this treatment, so we're showing the next open day.`).trim()}
+    if(!B.keepWk&&(!B.date||!has(B.date))){const was=B.date;B.date=days.find(has)||'';if(B.prevDate&&was===B.prevDate&&B.date&&B.date!==was)B.moved=((B.moved||'')+` No times on ${fmtD(was,{weekday:'short',month:'short',day:'numeric'})} for this treatment, so we're showing the next open day.`).trim()}
     delete B.prevDate;
     h+=`<h2>Pick a day and time</h2>${all.length>1?`<div class="chips" role="group" aria-label="Therapist"><button class="chip ${!B.who||B.who==='any'?'on':''}" data-a="who" data-v="any">Any therapist</button>${all.map(id=>{const s=staffBy(id);return`<button class="chip ${B.who===id?'on':''}" data-a="who" data-v="${esc(id)}">${s.photo?`<img class="chipav" src="${esc(s.photo)}" alt="">`:`<i style="background:${esc(s.color||'#1f47c8')}">${esc(initials(s.name))}</i>`}${esc(s.name)}</button>`}).join('')}</div>`:''}`;
     if(err)h+=`<div class="err" role="alert">${esc(err)}</div>`;
     if(!B.date)h+=`<p class="note">No open times in the coming weeks${B.who&&B.who!=='any'?' with '+esc(staffBy(B.who).name)+'. Try "Any therapist"':''}.</p>`;
-    else{const map={};who.forEach(s=>slots(s,B.date,v.mins).forEach(t=>{(map[t]=map[t]||[]).push(s)}));const ts=Object.keys(map).sort(),multi=who.length>1;
-      h+=`<div class="pickgrid">${calendar(days,has)}<div class="times"><h3 class="tday">${fmtD(B.date)}</h3><p class="tsub">${ts.length} open time${ts.length===1?'':'s'}${B.who&&B.who!=='any'?' with '+esc(staffBy(B.who).name):''}</p>${[['Morning',t=>toMin(t)<720],['Afternoon',t=>toMin(t)>=720&&toMin(t)<1020],['Evening',t=>toMin(t)>=1020]].map(([l,f])=>{const g=ts.filter(f);return g.length?`<p class="tpart">${l}</p><div class="slots">${g.map(t=>`<button data-a="time" data-v="${t}|${esc(map[t][0])}">${fmtT(t)}${multi&&map[t].length===1?`<small>${esc(staffBy(map[t][0]).name.split(' ')[0])}</small>`:''}</button>`).join('')}</div>`:''}).join('')}</div></div>`}
+    else h+=weekView(v,who,days,has);
     if(!B.manage)h+=`<div class="note" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:22px"><span style="flex:1;min-width:200px"><b style="color:var(--ink)">Can't find a time that works?</b><br>Join the waitlist and we'll contact you if an earlier spot opens up.</span><button class="btn" data-a="wait">Join the waitlist</button></div>`}
   if(st===4&&B.manage){const m=C.manage,nw={...m,date:B.date,start:B.time,practitioner:staffBy(B.stid).name};
     h+=`<h2>Confirm your new time</h2><div class="mgrid">${apptBox(m,'old')}<div class="marrow">→</div>${apptBox(nw,'new')}</div>${err?`<div class="err" role="alert">${esc(err)}</div>`:''}
@@ -640,10 +676,15 @@ document.addEventListener('click',e=>{
   if(a==='staff')V={cat:'',staff:v};
   if(a==='sid')pick(v,el.dataset.s);
   if(a==='mode')B.mode=v;
-  if(a==='who'){B.who=v;B.autoWho=false}
+  if(a==='who'){B.who=v;B.autoWho=false;B.keepWk=false;B.wk=null;B.grp=null}
   if(a==='calNav'){B.cal=v;render();return}
   if(a==='date'){B.date=v;B.cal=v.slice(0,7);render();liveCheck();if(innerWidth<760){const t=$('.times');if(t)t.scrollIntoView({block:'start',behavior:'smooth'})}return}
   if(a==='time'){const[t,s]=v.split('|');recheck(t,s);return}
+  if(a==='noop')return;
+  if(a==='wknav'){B.wk=(B.wk||0)+(+v);B.grp=null;const n=B.wkN||7,first=addDays(C.now.date,B.wk*n);B.date=first;B.keepWk=true;render();return}
+  if(a==='wkgrp'){B.grp=+v;render();const o=$('.wkopt');if(o)o.focus();return}
+  if(a==='grpClose'){B.grp=null;render();return}
+  if(a==='wkslot'){const[d,t,s]=v.split('|');B.grp=null;B.date=d;recheck(t,s);return}
   if(a==='wait'){B.wait=true}
   if(a==='unwait'){B.wait=false}
   if(a==='again'){B=B.waitDone?{sid:B.sid,mode:B.mode,who:B.who}:{}}
@@ -712,10 +753,12 @@ async function mChange(body){busyNow=true;err='';render();
   catch(e){busyNow=false;err='We couldn’t reach the booking system. Check your connection and try again.';render()}}
 async function fresh(){const r=await fetch(apiUrl(),{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)throw 0;C=await r.json()}
 async function recheck(t,s){const v=svc();
-  document.querySelectorAll('.slots button').forEach(b=>b.disabled=true);
+  document.querySelectorAll('.slots button,.wk button,.wkopt').forEach(b=>b.disabled=true);
   try{await fresh()}catch(e){}
   if(!slots(s,B.date,v.mins).includes(t)){err='Sorry, '+fmtT(t)+' was just taken or blocked. Here are the times still open.';render();const e=$('.err');if(e)e.scrollIntoView({block:'center'});return}
   fwd();B.time=t;B.stid=s;err='';render();if(typed){const k={...typed};delete k.hp_company;restore(k)}window.scrollTo({top:0,behavior:'smooth'})}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&B&&B.grp!=null){B.grp=null;render()}});
+{let rw=innerWidth<640;addEventListener('resize',()=>{const w=innerWidth<640;if(w!==rw){rw=w;if(C&&B.sid&&step()===3)render()}})}
 /* keep open times current while someone is choosing */
 setInterval(async()=>{if(!C||busyNow||document.hidden)return;if(B.sid&&(step()!==3||B.wait))return;const y=scrollY;try{await fresh();render();scrollTo(0,y)}catch(e){}},60000);
 document.addEventListener('submit',async e=>{

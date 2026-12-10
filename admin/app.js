@@ -22,7 +22,7 @@ function drawTop(){
    <span class="who" style="text-align:right;line-height:1.25">${esc(me().name)}<small style="display:block;color:var(--mute);font-weight:500;font-size:12px">${D.role==='frontdesk'?'Front desk':cap(D.role)}</small></span><span class="uav" aria-hidden="true">${esc(initials(me().name))}</span><button class="btn s" data-act="signOut">Sign out</button>`;
 }
 function render(){
-  document.documentElement.dataset.look=(D.clinic&&D.clinic.look)||'soft';
+  document.documentElement.dataset.look=(D.clinic&&D.clinic.look)||'clinic';
   const r=route();UI.route=r;
   drawSide();
   if(!$('#gsearch')||UI.lastTopRoute!==(r==='checkin')||UI.topDirty){drawTop();UI.lastTopRoute=r==='checkin';UI.topDirty=false}

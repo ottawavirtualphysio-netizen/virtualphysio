@@ -381,6 +381,20 @@ body{font-family:var(--font,Figtree),system-ui,sans-serif}
 :root[data-look=warm]{--font:'Nunito Sans';--disp:Fraunces;--ink:light-dark(#2f241d,#ece6df);--mute:light-dark(#7a6a5d,#a89c90);--line:light-dark(#ebe1d3,#2e2a26);--soft:light-dark(#f5eee4,#1b1916);--bg:light-dark(#fffdf9,#141210);--card:light-dark(#fffdf9,#181512);--page:light-dark(#fbf7f1,#0f0d0b);--blue:light-dark(#b4562f,#f0a07c);--blueBg:light-dark(#f8e6da,#2a211c);--navy:#3d2b22;--navy2:#2a1d17;--green:#7a9a5f;--greenBg:light-dark(#edf3e6,#22281d);--side:light-dark(#fbf7f1,#12100e)}
 :root[data-look=sage]{--font:'Nunito Sans';--disp:Fraunces;--ink:light-dark(#22302a,#ece6df);--mute:light-dark(#69736a,#a89c90);--line:light-dark(#e3e0d2,#2e2a26);--soft:light-dark(#efede3,#1b1916);--bg:light-dark(#fffefa,#141210);--card:light-dark(#fffefa,#181512);--page:light-dark(#f7f5ee,#0f0d0b);--blue:light-dark(#467556,#8fc49e);--blueBg:light-dark(#e3eee5,#2a211c);--navy:#2a3d31;--navy2:#1b2a21;--green:#6a9f4e;--greenBg:light-dark(#e9f2e2,#22281d);--side:light-dark(#f7f5ee,#12100e)}
 :root[data-look=teal]{--font:'DM Sans';--disp:'DM Serif Display';--ink:light-dark(#1f2d2c,#ece6df);--mute:light-dark(#667574,#a89c90);--line:light-dark(#e7dfd5,#2e2a26);--soft:light-dark(#f3eee7,#1b1916);--bg:light-dark(#fffdfa,#141210);--card:light-dark(#fffdfa,#181512);--page:light-dark(#fbf8f3,#0f0d0b);--blue:light-dark(#246f6d,#7cc6c2);--blueBg:light-dark(#dff0ee,#2a211c);--navy:#1f4a49;--navy2:#143433;--green:#4f9a6a;--greenBg:light-dark(#e4f2e8,#22281d);--side:light-dark(#fbf8f3,#12100e)}
+:root[data-look=clinic]:not([data-look=x]){--font:'Figtree';--disp:inherit;--ink:light-dark(#2c3331,#e8eceb);--mute:light-dark(#66706d,#a3abaa);--line:light-dark(#dcdfde,#2a302e);--soft:light-dark(#f1f1f2,#1a1d1c);--bg:light-dark(#fff,#121413);--card:light-dark(#fff,#161918);--page:light-dark(#f1f1f2,#0f1110);--blue:light-dark(#3f766d,#8fcabf);--blueBg:light-dark(#e2efec,#1d2725);--navy:#4f857c;--navy2:#4f857c;--green:#3f7a5a;--greenBg:light-dark(#e6f2ea,#1b2a21);--side:light-dark(#fff,#121413);--shadow:0 1px 2px rgba(0,0,0,.04)}
+:root[data-look=clinic]:not([data-look=x]) h1,:root[data-look=clinic]:not([data-look=x]) h2{font-family:inherit;font-weight:600;letter-spacing:0}
+:root[data-look=clinic]:not([data-look=x]) .side{background:var(--side);border-right:1px solid var(--line);color:var(--ink)}
+:root[data-look=clinic]:not([data-look=x]) .logo{color:var(--ink)}:root[data-look=clinic]:not([data-look=x]) .logo img{background:none;padding:0}
+:root[data-look=clinic]:not([data-look=x]) .side a{color:var(--ink);font-weight:500}:root[data-look=clinic]:not([data-look=x]) .side a:hover{background:var(--soft)}:root[data-look=clinic]:not([data-look=x]) .side a.on{background:var(--blueBg);color:var(--ink)}:root[data-look=clinic]:not([data-look=x]) .side a.on::before{background:var(--blue)}
+:root[data-look=clinic]:not([data-look=x]) .side .sec{color:var(--mute)}:root[data-look=clinic]:not([data-look=x]) .prodemo{color:var(--mute);border-top-color:var(--line)}:root[data-look=clinic]:not([data-look=x]) .prodemo .link{color:var(--ink)}
+:root[data-look=clinic]:not([data-look=x]) .card,:root[data-look=clinic]:not([data-look=x]) .kpi,:root[data-look=clinic]:not([data-look=x]) .item{border:1px solid var(--line);box-shadow:var(--shadow);border-radius:6px}
+:root[data-look=clinic]:not([data-look=x]) .kpi::before{display:none}
+:root[data-look=clinic]:not([data-look=x]) .btn{border-radius:5px}:root[data-look=clinic]:not([data-look=x]) .btn.p{box-shadow:none}:root[data-look=clinic]:not([data-look=x]) .tabs button,:root[data-look=clinic]:not([data-look=x]) .chip,:root[data-look=clinic]:not([data-look=x]) .tag{border-radius:5px}
+:root[data-look=clinic]:not([data-look=x]) .hihead{background:var(--navy);color:#fff;border-radius:6px;padding:18px 22px;margin:0 0 16px}:root[data-look=clinic]:not([data-look=x]) .hihead h1{color:#fff;font-weight:300;font-size:clamp(26px,3vw,34px);margin:0}:root[data-look=clinic]:not([data-look=x]) .hihead .sub{color:rgba(255,255,255,.85);margin:2px 0 0}
+:root[data-look=clinic]:not([data-look=x]) .nextup{background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--navy);border-radius:6px;box-shadow:var(--shadow)}
+:root[data-look=clinic]:not([data-look=x]) .nextup .av{border-color:var(--line)}:root[data-look=clinic]:not([data-look=x]) .nextup small{color:var(--mute);opacity:1}
+:root[data-look=clinic]:not([data-look=x]) .nextup .btn{background:var(--blue);color:#fff;border-color:var(--blue)}:root[data-look=clinic]:not([data-look=x]) .nextup .btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+:root[data-look=clinic]:not([data-look=x]) .top{background:light-dark(rgba(255,255,255,.96),rgba(18,20,19,.96));box-shadow:none}
 :root[data-look=soft]:not([data-look=x]){--font:'Figtree';--disp:inherit;--ink:light-dark(#1d2a25,#e8eeea);--mute:light-dark(#5f6b66,#a3aea9);--line:light-dark(#e3e8e4,#28302c);--soft:light-dark(#f1f5f2,#18201c);--bg:light-dark(#fff,#111614);--card:light-dark(#fff,#151b18);--page:light-dark(#f6f8f6,#0e1311);--blue:light-dark(#2b6a55,#8fd0b5);--blueBg:light-dark(#e4f0ea,#1c2924);--navy:#2b6a55;--navy2:#24594a;--green:#3a8a5f;--greenBg:light-dark(#e6f3ea,#1b2a21);--side:light-dark(#eef4f0,#111614);--shadow:0 1px 2px rgba(20,50,40,.05),0 4px 14px rgba(20,50,40,.06)}
 :root[data-look=soft]:not([data-look=x]) h1,:root[data-look=soft]:not([data-look=x]) h2{font-family:inherit;font-weight:700;letter-spacing:-.01em}
 :root[data-look=soft]:not([data-look=x]) .side{background:var(--side);border-right:1px solid var(--line);color:var(--ink)}
@@ -431,15 +445,15 @@ body{font-family:var(--font,Figtree),system-ui,sans-serif}
 <div class="scrim" id="scrim" data-act="closeDrawer"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true"></aside>
 <div class="toast" id="toast" role="status"></div>
-<script src="vendor/supabase.js?v=20261210p"></script>
-<script src="core.js?v=20261210p"></script>
-<script src="schedule.js?v=20261210p"></script>
-<script src="clinical.js?v=20261210p"></script>
-<script src="money.js?v=20261210p"></script>
-<script src="comms.js?v=20261210p"></script>
-<script src="setup.js?v=20261210p"></script>
-<script src="portal.js?v=20261210p"></script>
-<script src="sync.js?v=20261210p"></script>
-<script src="app.js?v=20261210p"></script>
+<script src="vendor/supabase.js?v=20261210q"></script>
+<script src="core.js?v=20261210q"></script>
+<script src="schedule.js?v=20261210q"></script>
+<script src="clinical.js?v=20261210q"></script>
+<script src="money.js?v=20261210q"></script>
+<script src="comms.js?v=20261210q"></script>
+<script src="setup.js?v=20261210q"></script>
+<script src="portal.js?v=20261210q"></script>
+<script src="sync.js?v=20261210q"></script>
+<script src="app.js?v=20261210q"></script>
 </body>
 </html>

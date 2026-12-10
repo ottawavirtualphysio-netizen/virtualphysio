@@ -157,6 +157,33 @@ body{font-family:var(--font,Figtree),system-ui,sans-serif}
 :root[data-look=warm]{--font:'Nunito Sans';--disp:Fraunces;--ink:#2f241d;--mute:#7a6a5d;--line:#ebe1d3;--soft:#fbf7f1;--bg:#fffdf9;--card:#fffdf9;--blue:#b4562f;--blueBg:#f8e6da;--ok:#3f7a4f;--okBg:#e7f1e6}
 :root[data-look=sage]{--font:'Nunito Sans';--disp:Fraunces;--ink:#22302a;--mute:#69736a;--line:#e3e0d2;--soft:#f7f5ee;--bg:#fffefa;--card:#fffefa;--blue:#467556;--blueBg:#e3eee5;--ok:#3f7a4f;--okBg:#e7f1e6}
 :root[data-look=teal]{--font:'DM Sans';--disp:'DM Serif Display';--ink:#1f2d2c;--mute:#667574;--line:#e7dfd5;--soft:#fbf8f3;--bg:#fffdfa;--card:#fffdfa;--blue:#246f6d;--blueBg:#dff0ee;--ok:#3f7a4f;--okBg:#e7f1e6}
+.topbar .hi,.brandrow{display:none}
+:root[data-look=clinic]:not([data-look=x]){--font:'Figtree';--ink:#2c3331;--mute:#66706d;--line:#dcdfde;--soft:#f1f1f2;--bg:#fff;--card:#fff;--blue:#3f766d;--blueBg:#e2efec;--ok:#3f7a5a;--okBg:#e6f2ea;--band:#4f857c}
+:root[data-look=clinic]:not([data-look=x]) body{background:var(--soft);color:var(--ink)}
+:root[data-look=clinic]:not([data-look=x]) .topbar{background:var(--band)}:root[data-look=clinic]:not([data-look=x]) .topbar .in{padding:9px 20px}
+:root[data-look=clinic]:not([data-look=x]) .topbar img,:root[data-look=clinic]:not([data-look=x]) .topbar .in>div{display:none}
+:root[data-look=clinic]:not([data-look=x]) .topbar .hi{display:inline;font-size:15px;opacity:.95}
+:root[data-look=clinic]:not([data-look=x]) .toplink{margin-left:6px;background:none;border:0;padding:0;font-weight:700;font-size:15px}
+:root[data-look=clinic]:not([data-look=x]) .topbar a{font-weight:400;font-size:14px;opacity:.9;margin-left:auto!important}
+:root[data-look=clinic]:not([data-look=x]) .brandrow{display:block;max-width:1120px;margin:0 auto;padding:18px 20px 4px}:root[data-look=clinic]:not([data-look=x]) .brandrow img{height:62px;width:auto;display:block}
+:root[data-look=clinic]:not([data-look=x]) .wrap{padding-top:12px}
+:root[data-look=clinic]:not([data-look=x]) #app{background:#fff;border:1px solid var(--line);border-radius:6px;overflow:hidden;padding-bottom:20px}
+:root[data-look=clinic]:not([data-look=x]) #app>*{margin-left:20px;margin-right:20px}
+:root[data-look=clinic]:not([data-look=x]) #app>:first-child:not(h1){margin-top:18px}
+:root[data-look=clinic]:not([data-look=x]) #app>h1{background:var(--band);color:#fff;font-weight:300;font-size:clamp(28px,3.4vw,38px);letter-spacing:0;margin:0 0 20px;padding:20px 20px 18px}
+:root[data-look=clinic]:not([data-look=x]) #app>.lede{display:none}
+:root[data-look=clinic]:not([data-look=x]) h2{font-weight:600;color:#1d2324}
+:root[data-look=clinic]:not([data-look=x]) .layout{grid-template-columns:210px minmax(0,1fr);gap:22px}
+:root[data-look=clinic]:not([data-look=x]) .nav{border:1px solid var(--line);border-radius:4px;position:static}
+:root[data-look=clinic]:not([data-look=x]) .nav button{font-weight:400;color:var(--ink);padding:11px 16px;font-size:15px}:root[data-look=clinic]:not([data-look=x]) .nav button.on{background:var(--blueBg);color:var(--ink)}
+:root[data-look=clinic]:not([data-look=x]) .panel{border:0;padding:0;background:none;box-shadow:none;border-radius:0}
+:root[data-look=clinic]:not([data-look=x]) #app>.panel{border:0}
+:root[data-look=clinic]:not([data-look=x]) .tcard{border-radius:5px;border-color:var(--line);box-shadow:0 1px 2px rgba(0,0,0,.04)}:root[data-look=clinic]:not([data-look=x]) .tcard:hover{border-color:var(--blue)}
+:root[data-look=clinic]:not([data-look=x]) .person{border-radius:5px}
+:root[data-look=clinic]:not([data-look=x]) .btn{border-radius:5px}:root[data-look=clinic]:not([data-look=x]) .btn.p{background:var(--blue);border-color:var(--blue)}
+:root[data-look=clinic]:not([data-look=x]) .who{background:#fff4dc;color:#7a4a00;border-radius:4px}:root[data-look=clinic]:not([data-look=x]) .who.ret{background:var(--okBg);color:var(--ok)}
+:root[data-look=clinic]:not([data-look=x]) .hello{border:1px solid var(--line);border-left:4px solid var(--band);border-radius:5px}
+@media(max-width:820px){:root[data-look=clinic]:not([data-look=x]) .layout{grid-template-columns:minmax(0,1fr)}:root[data-look=clinic]:not([data-look=x]) #app>*{margin-left:14px;margin-right:14px}:root[data-look=clinic]:not([data-look=x]) #app>h1{padding:16px 14px}:root[data-look=clinic]:not([data-look=x]) .topbar .hi{display:none}:root[data-look=clinic]:not([data-look=x]) .brandrow img{height:48px}}
 :root[data-look=soft]:not([data-look=x]){--font:'Figtree';--ink:#1d2a25;--mute:#5f6b66;--line:#e3e8e4;--soft:#f6f8f6;--bg:#fff;--card:#fff;--blue:#2b6a55;--blueBg:#e4f0ea;--ok:#3a8a5f;--okBg:#e6f3ea}
 :root[data-look=soft]:not([data-look=x]) body{background:linear-gradient(#e8f1ec 0,#e8f1ec 252px,var(--soft) 252px)}
 :root[data-look=soft]:not([data-look=x]) .topbar{background:transparent;color:var(--ink)}
@@ -212,7 +239,8 @@ body{font-family:var(--font,Figtree),system-ui,sans-serif}
 </style>
 </head>
 <body>
-<header class="topbar"><div class="in"><img src="/Logo.png" alt="Virtual Physio"><div><b>Virtual Physio</b><span>Virtual and in-home physiotherapy in Ottawa</span></div><button id="acctLink" class="toplink" data-a="acct" hidden>Sign in</button><a href="/">‹ <em class="lw">Back to </em>website</a></div></header>
+<header class="topbar"><div class="in"><span class="hi">Hello. Are you a current patient?</span><img src="/Logo.png" alt="Virtual Physio"><div><b>Virtual Physio</b><span>Virtual and in-home physiotherapy in Ottawa</span></div><button id="acctLink" class="toplink" data-a="acct" hidden>Sign in</button><a href="/">‹ <em class="lw">Back to </em>website</a></div></header>
+<div class="brandrow"><img src="/Logo.png" alt="Virtual Physio"></div>
 <div class="wrap"><div id="app" aria-live="polite"><div class="panel"><p class="desc" style="margin:0">Loading treatments and open times…</p></div></div></div>
 <script>
 {
@@ -260,7 +288,7 @@ function fits(v){const id=ident();if(!id||B.manage)return true;const w=v.who||'a
 const stale=()=>{const id=ident();if(!id||!id.returning)return false;const n=+(C.policy.reassessMonths??6);return n>0&&id.last&&id.last<addDays(C.now.date,-Math.round(n*30.4))&&!(id.lastAny>id.last)};
 
 async function load(keep){try{if(SI){const code=SI;SI=null;history.replaceState(null,'',location.pathname+'#account');V={cat:'',staff:'',acct:true};try{const{r,j}=await post({action:'session',code});if(r.ok&&j.s){S=j.s;store.set('vp_s',S)}else A.note=j.error||'That sign-in link did not work. Please ask for a new one.'}catch(e){A.note='We couldn\u2019t reach the booking system. Please try again.'}}
-  const r=await fetch(apiUrl(),{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)throw 0;C=await r.json();try{document.documentElement.dataset.look=(C.clinic&&C.clinic.look)||'soft'}catch(e){}if(C.me&&C.me.expired){S='';store.set('vp_s',null);C.me=null}if(AG&&C.again&&!C.again.invalid&&!keep&&!B.sid){againStart()}if(AG&&C.again&&C.again.invalid){AG=null;A.note='That booking link has expired. You can still book below.'}const cats=catList();if(!cats.includes(V.cat)&&!V.staff)V.cat=cats[0]||'';if(!keep)readHash();sane();render()}catch(e){$('#app').innerHTML='<div class="panel"><h2>Online booking is unavailable right now</h2><p class="desc">Please <a href="/booking">contact us</a> to book, or try again in a few minutes.</p></div>'}}
+  const r=await fetch(apiUrl(),{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)throw 0;C=await r.json();try{document.documentElement.dataset.look=(C.clinic&&C.clinic.look)||'clinic'}catch(e){}if(C.me&&C.me.expired){S='';store.set('vp_s',null);C.me=null}if(AG&&C.again&&!C.again.invalid&&!keep&&!B.sid){againStart()}if(AG&&C.again&&C.again.invalid){AG=null;A.note='That booking link has expired. You can still book below.'}const cats=catList();if(!cats.includes(V.cat)&&!V.staff)V.cat=cats[0]||'';if(!keep)readHash();sane();render()}catch(e){$('#app').innerHTML='<div class="panel"><h2>Online booking is unavailable right now</h2><p class="desc">Please <a href="/booking">contact us</a> to book, or try again in a few minutes.</p></div>'}}
 const catList=()=>[...new Set(C.services.filter(fits).map(v=>v.cat||'Services'))];
 const staffBy=id=>C.staff.find(s=>s.id===id);
 const svc=()=>C.services.find(v=>v.id===B.sid);

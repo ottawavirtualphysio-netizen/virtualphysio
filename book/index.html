@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-look="clinic">
 <head>
+<script>try{var l=localStorage.getItem("vp_look");if(l&&/^[a-z]+$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Book online | Virtual Physio Ottawa</title>
@@ -311,7 +312,7 @@ function fits(v){const id=ident();if(!id||B.manage)return true;const w=v.who||'a
 const stale=()=>{const id=ident();if(!id||!id.returning)return false;const n=+(C.policy.reassessMonths??6);return n>0&&id.last&&id.last<addDays(C.now.date,-Math.round(n*30.4))&&!(id.lastAny>id.last)};
 
 async function load(keep){try{if(SI){const code=SI;SI=null;history.replaceState(null,'',location.pathname+'#account');V={cat:'',staff:'',acct:true};try{const{r,j}=await post({action:'session',code});if(r.ok&&j.s){S=j.s;store.set('vp_s',S)}else A.note=j.error||'That sign-in link did not work. Please ask for a new one.'}catch(e){A.note='We couldn\u2019t reach the booking system. Please try again.'}}
-  const r=await fetch(apiUrl(),{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)throw 0;C=await r.json();try{document.documentElement.dataset.look=(C.clinic&&C.clinic.look)||'clinic'}catch(e){}if(C.me&&C.me.expired){S='';store.set('vp_s',null);C.me=null}if(AG&&C.again&&!C.again.invalid&&!keep&&!B.sid){againStart()}if(AG&&C.again&&C.again.invalid){AG=null;A.note='That booking link has expired. You can still book below.'}const cats=catList();if(!cats.includes(V.cat)&&!V.staff)V.cat=cats[0]||'';if(!keep){readHash();restoreFlow()}sane();render()}catch(e){$('#app').innerHTML='<div class="panel"><h2>Online booking is unavailable right now</h2><p class="desc">Please <a href="/booking">contact us</a> to book, or try again in a few minutes.</p></div>'}}
+  const r=await fetch(apiUrl(),{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)throw 0;C=await r.json();try{const lk=(C.clinic&&C.clinic.look)||'clinic';document.documentElement.dataset.look=lk;store.set('vp_look',lk)}catch(e){}if(C.me&&C.me.expired){S='';store.set('vp_s',null);C.me=null}if(AG&&C.again&&!C.again.invalid&&!keep&&!B.sid){againStart()}if(AG&&C.again&&C.again.invalid){AG=null;A.note='That booking link has expired. You can still book below.'}const cats=catList();if(!cats.includes(V.cat)&&!V.staff)V.cat=cats[0]||'';if(!keep){readHash();restoreFlow()}sane();render()}catch(e){$('#app').innerHTML='<div class="panel"><h2>Online booking is unavailable right now</h2><p class="desc">Please <a href="/booking">contact us</a> to book, or try again in a few minutes.</p></div>'}}
 const catList=()=>[...new Set(C.services.filter(fits).map(v=>v.cat||'Services'))];
 const staffBy=id=>C.staff.find(s=>s.id===id);
 const svc=()=>C.services.find(v=>v.id===B.sid);

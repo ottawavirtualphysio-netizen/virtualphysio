@@ -228,11 +228,11 @@ function chartTools(c,prev){
      <div class="seg" role="radiogroup" aria-label="Who can use it" style="margin-top:8px"><button type="button" role="radio" aria-checked="${!sh}" class="${sh?'':'on'}" data-act="presetWho" data-v="0">Just me</button><button type="button" role="radio" aria-checked="${sh}" class="${sh?'on':''}" data-act="presetWho" data-v="1">Whole team</button></div>
      <p class="hint" style="margin:6px 0 0">${sh?'Everyone who writes charts can use it.':'Only you will see it in your Prefill menu.'} Saving with the same name as one of yours replaces it.</p></div>`:''}`}
 ACT.presetWho=el=>{readChart();UI.presetShared=el.dataset.v==='1';const n=$('#psName')&&$('#psName').value;chartEditor(UI.chartC);if(n!=null&&$('#psName'))$('#psName').value=n};
-ACT.prefill=el=>{const pr=D.presets.find(x=>x.id===el.value);if(!pr)return;const c=UI.chartC;readChart();
+ACT.prefill=el=>{KEEP.d.clear();const pr=D.presets.find(x=>x.id===el.value);if(!pr)return;const c=UI.chartC;readChart();
   UI.chartUndo=JSON.parse(JSON.stringify(c.f));UI.chartPre=pr.id;UI.presetAsk=false;
   Object.entries(pr.f).forEach(([k,v])=>{if(hasVal(v))c.f[k]=JSON.parse(JSON.stringify(v))});
   chartEditor(c);toast('Filled from "'+pr.name+'". Edit anything that is different today.')};
-ACT.prefillUndo=()=>{const c=UI.chartC;if(!UI.chartUndo)return;c.f=UI.chartUndo;UI.chartUndo=null;chartEditor(c)};
+ACT.prefillUndo=()=>{KEEP.d.clear();const c=UI.chartC;if(!UI.chartUndo)return;c.f=UI.chartUndo;UI.chartUndo=null;chartEditor(c)};
 ACT.presetAsk=()=>{readChart();if(!chartFilled(UI.chartC.f))return toast('Fill in the entries you want to save first');UI.presetAsk=true;UI.presetShared=undefined;chartEditor(UI.chartC);const i=$('#psName');if(i)i.focus()};
 ACT.presetCancel=()=>{readChart();UI.presetAsk=false;chartEditor(UI.chartC)};
 ACT.presetSave=()=>{const name=($('#psName').value||'').trim();if(!name)return toast('Give the prefill a name');const c=UI.chartC;readChart();
@@ -276,9 +276,9 @@ function chartEditor(c){
 }
 // leave the note for the patient file without losing typing: anything typed is kept as a draft
 ACT.chartToPatient=()=>{const c=UI.chartC;if(!c.signed){readChart();const typed=Object.values(c.f).some(v=>Array.isArray(v)?v.length:String(v||'').trim());if(typed){if(c._new){delete c._new;D.charts.push(c)}audit('Saved chart draft',c.pid);save();toast('Draft saved')}}openPatient(c.pid,'charts')};
-ACT.chartTpl=el=>{UI.chartC.tpl=el.value;chartEditor(UI.chartC)};
+ACT.chartTpl=el=>{if(!UI.chartC.signed)readChart();UI.chartC.tpl=el.value;chartEditor(UI.chartC)};
 ACT.chartsTab=el=>{UI.ctab=el.dataset.v;if(drawerOpen())ACT.closeDrawer();if(location.hash==='#charts')render();else location.hash='charts'};
-ACT.chartCopy=el=>{const prev=D.charts.find(x=>x.id===el.dataset.c);UI.chartC.f=JSON.parse(JSON.stringify(prev.f));chartEditor(UI.chartC);toast('Copied from last visit. Update what changed.')};
+ACT.chartCopy=el=>{KEEP.d.clear();const prev=D.charts.find(x=>x.id===el.dataset.c);UI.chartC.f=JSON.parse(JSON.stringify(prev.f));chartEditor(UI.chartC);toast('Copied from last visit. Update what changed.')};
 ACT.chartScale=el=>{const box=el.parentNode;box.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el));box.querySelector('input').value=el.dataset.v};
 ACT.phrase=el=>{const t=UI.lastField&&document.body.contains(UI.lastField)?UI.lastField:$('#chartForm textarea');if(!t)return;const s=D.phrases[+el.dataset.i].t,pos=t.selectionStart??t.value.length;t.value=t.value.slice(0,pos)+(pos&&!/\s$/.test(t.value.slice(0,pos))?' ':'')+s+t.value.slice(pos);if(t.tagName==='TEXTAREA')growBox(t);t.focus()};
 function readChart(){const c=UI.chartC,f={};

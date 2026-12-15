@@ -27,7 +27,9 @@ function render(){try{if(typeof fixPays==='function')fixPays()}catch(e){}
   drawSide();
   if(!$('#gsearch')||UI.lastTopRoute!==(r==='checkin')||UI.topDirty){drawTop();UI.lastTopRoute=r==='checkin';UI.topDirty=false}
   const y=window.scrollY,same=UI.lastRoute===r;
+  const mk=keepMainKey();if(KEEP.mk!==mk)KEEP.m.clear();KEEP.mk=mk;
   try{$('#view').innerHTML=VIEW[r]()}catch(e){$('#view').innerHTML=`<div class="note warn">Something went wrong drawing this page: ${esc(e.message)}</div>`;console.error(e)}
+  keepPut($('#view'),KEEP.m);
   if(VIEW[r].after)VIEW[r].after();
   if(same)window.scrollTo(0,y);else window.scrollTo(0,0);
   UI.lastRoute=r;

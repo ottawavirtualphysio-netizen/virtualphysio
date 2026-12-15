@@ -321,7 +321,7 @@ async function findDup(email,phone){const m=localMatch(email,phone);if(m||can('a
   for(const q of [String(email||'').trim(),String(phone||'').trim()]){if(!q||(q.indexOf('@')<0&&digits10(q).length<10))continue;const r=window.SYNC&&SYNC.findPatient?await SYNC.findPatient(q):null;if(r)return r}return null}
 function dupNote(p){let n=$('#dupNote');if(!n){n=document.createElement('div');n.id='dupNote';n.className='note warn';n.style.marginTop='10px';const at=$('#nP');(at?at.closest('.row'):$('#drawer .body')||$('#drawer')).after(n)}
   n.innerHTML=`<b>${esc(pname(p))} is already on file</b> with this ${digits10($('#nP').value).length===10&&digits10(p.phone)===digits10($('#nP').value)?'phone number':'email'}${p.dob?' (born '+fmtD(p.dob,{year:'numeric',month:'short',day:'numeric'})+')':''}. Book them instead of making a second file?<div class="bar" style="margin:8px 0 0"><button class="btn p s" data-act="bkUseDup" data-p="${p.id}">Book ${esc(p.first||pname(p))}</button><button class="btn s" data-act="bkDupOk">It's a different person, create a new file</button></div>`;n.scrollIntoView({block:'nearest'})}
-ACT.bkUseDup=el=>{UI.bk.newPt=false;UI.bk.pid=el.dataset.p;UI.bk.dupOk=false;drawBook();toast('Booking '+pname(PT(el.dataset.p)))};
+ACT.bkUseDup=el=>{KEEP.d.clear();UI.bk.newPt=false;UI.bk.pid=el.dataset.p;UI.bk.dupOk=false;drawBook();toast('Booking '+pname(PT(el.dataset.p)))};
 ACT.bkDupOk=()=>{UI.bk.dupOk=true;ACT.bkSave()};
 ACT.bkFind=async()=>{const q=($('#bkFind').value||'').trim();if(!q)return toast('Type their full phone number or email');
   if(q.indexOf('@')<0&&digits10(q).length<10)return toast('Type the full 10-digit phone number');

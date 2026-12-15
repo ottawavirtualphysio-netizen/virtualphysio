@@ -40,7 +40,7 @@ function emptyD(){return{v:3,role:'',me:'',clinic:{schedColor:'service',name:'Vi
   notif:{confirm:{on:true,email:true,sms:false},reminder:{on:true,emailHrs:24,smsHrs:2},intake:{on:true},rebook:{on:false,weeks:4},payment:{on:false,days:7},review:{on:false,link:''},waitlist:{on:true},tpl:{confirm:'',reminder:'',sms:'',intake:'',rebook:'',payment:'',review:'',waitlist:''}},
   phrases:[],perms:{},staff:[],rooms:[],services:[],templates:[],forms:[],packages:[],products:[],patients:[],policies:[],appts:[],charts:[],invoices:[],ppk:[],gift:[],waitlist:[],messages:[],answers:[],tasks:[],outbox:[],responses:[],reviews:[],blocks:[],presets:[],reports:[],uploads:[],payrates:[],audit:[]}}
 var D=emptyD();
-function save(){if(window.SYNC)SYNC.queue()}
+function save(){try{keepClear()}catch(e){}if(window.SYNC)SYNC.queue()}
 var ST=id=>D.staff.find(x=>x.id===id), SV=id=>D.services.find(x=>x.id===id)||(id?{id,name:'Removed service',cat:'',mins:30,price:0,staff:[],modes:['in-home'],online:false,room:false,tpl:'t2',desc:''}:undefined), PT=id=>D.patients.find(x=>x.id===id),
     AP=id=>D.appts.find(x=>x.id===id), INV=id=>D.invoices.find(x=>x.id===id), TPL=id=>D.templates.find(x=>x.id===id),
     ROOM=id=>D.rooms.find(x=>x.id===id), PKG=id=>D.packages.find(x=>x.id===id), POL=id=>D.policies.find(x=>x.id===id);
@@ -156,12 +156,27 @@ function clash(stid,date,start,mins,ignore){
 /* ---------- UI plumbing ---------- */
 var ACT={},VIEW={},UI={route:'today',drawer:null};
 function toast(m,ms){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',ms||2600)}
+// Typed text survives redraws. Anything typed into a plain field (not one already tied to saved data) is remembered while
+// the same drawer or page stays open, and put back after the screen redraws (e.g. after picking another practitioner,
+// template or date). Forgotten when the drawer closes, the page or patient changes, or anything is saved.
+var KEEP={d:new Map(),m:new Map(),dk:null,mk:null};
+const KEEPA=['pr','lim','limv','lims','n','s','v'];
+function keepKey(el){if(el.id)return'#'+CSS.escape(el.id);for(const a of KEEPA){const v=el.getAttribute('data-'+a);if(v!=null)return el.tagName.toLowerCase()+'[data-'+a+'="'+CSS.escape(v)+'"]'}return''}
+function keepable(el){return!!(el&&keepKey(el)&&/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)&&!el.dataset.act&&!el.dataset.edit&&!el.dataset.path&&!el.dataset.live&&!('nokeep' in el.dataset)&&!/^(file|password|hidden|button|submit|reset)$/.test(el.type))}
+function keepRec(e){const el=e.target;if(!keepable(el))return;const v=el.type==='checkbox'||el.type==='radio'?el.checked:el.value;
+  const k=keepKey(el);if(el.closest('#drawer'))KEEP.d.set(k,v);else if(el.closest('#view'))KEEP.m.set(k,v)}
+document.addEventListener('input',keepRec,true);document.addEventListener('change',keepRec,true);
+function keepPut(root,map){if(!root||!map.size)return;map.forEach((v,k)=>{const e=root.querySelector(k);if(!keepable(e))return;if(e.type==='checkbox'||e.type==='radio')e.checked=!!v;else if(e.tagName!=='SELECT'||[...e.options].some(o=>o.value===v))e.value=v})}
+function keepClear(){KEEP.d.clear();KEEP.m.clear()}
+function keepMainKey(){return location.hash+'|'+(UI.pid||'')+'|'+(UI.ptab||'')}
 function drawer(title,body,foot,wide){
   const d=$('#drawer');d.classList.toggle('wide',!!wide);
+  if(!d.classList.contains('on')||KEEP.dk!==title)KEEP.d.clear();KEEP.dk=title;
   d.innerHTML=`<div class="dh"><h2>${title}</h2><button class="btn s" data-act="closeDrawer">Close</button></div><div class="db">${body}</div>${foot?`<div class="df">${foot}</div>`:''}`;
   d.classList.add('on');$('#scrim').classList.add('on');d.scrollTop=0;
+  keepPut(d,KEEP.d);
 }
-ACT.closeDrawer=()=>{$('#drawer').classList.remove('on');$('#scrim').classList.remove('on');UI.drawer=null;if(UI.pendingRender){UI.pendingRender=false;render()}};
+ACT.closeDrawer=()=>{KEEP.d.clear();$('#drawer').classList.remove('on');$('#scrim').classList.remove('on');UI.drawer=null;if(UI.pendingRender){UI.pendingRender=false;render()}};
 function mailOn(){const m=D.mail;return !!(m&&(m.configured||m.active)&&!m.error)}
 function notSent(){const m=D.mail||{};
   if(m.error)return`<div class="livenote" style="border-color:var(--coral);background:var(--coralBg);color:var(--ink)"><b>Emails have stopped.</b> ${esc(m.error)}</div>`;

@@ -295,7 +295,7 @@ function parseLinks(){const parts=[decodeURIComponent(location.hash.slice(1))].c
   if(location.search&&hit)history.replaceState(null,'',location.pathname+(FM?'#forms='+FM.pid+'.'+FM.t:location.hash));return hit}
 parseLinks();
 const me=()=>C&&C.me&&!C.me.expired&&C.me.email?C.me:null;
-const post=async body=>{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify(body)});let j={};try{j=await r.json()}catch(e){}return{r,j}};
+const post=async body=>{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify(body)});let j={};try{j=await r.json()}catch(e){}if(r.ok)KEEP.clear();return{r,j}};
 /* who is booking, when we know: signed in (with a chosen family member) or from a "Book again" link */
 function ident(){const m=me();if(m&&m.patients.length){const p=m.patients.find(x=>x.id===A.pid)||m.patients[0];const vis=m.visits.filter(v=>v.pid===p.id&&v.status!=='cancelled'&&v.status!=='noshow');
     return{kind:'me',pid:p.id,first:p.first,name:p.first+' '+p.last,address:p.address,returning:vis.length>0,last:vis.filter(v=>v.status==='arrived').map(v=>v.date).sort().pop()||'',lastAny:vis.map(v=>v.date).sort().pop()||''}}
@@ -631,7 +631,13 @@ function sane(){if(!C)return;if(B.sid&&!svc()){B={};err='That treatment is no lo
 const FLOW_KEEP=['sid','mode','who','autoWho','stid','date','wk','wkN','keepWk','cal'];
 function saveFlow(){try{if(!B.sid||B.done||B.waitDone||M||FM||V.acct){sessionStorage.removeItem('vp_flow');return}const b={};FLOW_KEEP.forEach(k=>{if(B[k]!==undefined)b[k]=B[k]});sessionStorage.setItem('vp_flow',JSON.stringify({at:Date.now(),h:location.hash,V,B:b}))}catch(e){}}
 function restoreFlow(){try{const f=JSON.parse(sessionStorage.getItem('vp_flow')||'null');if(!f||Date.now()-f.at>30*60e3||f.h!==location.hash||B.sid||M||FM||AG)return;V=f.V||V;B=f.B||{};if(B.date&&B.date<C.now.date)delete B.date}catch(e){}}
-function render(){setTimeout(saveFlow,0);if(C&&me()&&store.get('vp_after')==='messages'){store.set('vp_after',null);V={cat:'',staff:'',acct:true};A.msgView=true}sane();$('#app').innerHTML=(FM||V.fpid)&&!B.sid?formsView():M&&!B.sid?manageView():B.sid?flow():browse();topLink();const bb=$('#bubs');if(bb)bb.scrollTop=bb.scrollHeight;if(A.goMsgs&&me()&&$('#msgs')){A.goMsgs=false;$('#msgs').scrollIntoView({block:'start'})}}
+// typed text survives redraws on the same screen (e.g. changing a dropdown); forgotten on another screen or after sending anything
+const KEEP=new Map();let KEEPK=null;
+const keepOk=el=>!!(el&&el.id&&/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)&&el.id!=='hp_company'&&!/^(file|password|hidden|button|submit)$/.test(el.type));
+const keepRec=e=>{const el=e.target;if(keepOk(el)&&el.closest('#app'))KEEP.set(el.id,el.type==='checkbox'||el.type==='radio'?el.checked:el.value)};
+document.addEventListener('input',keepRec,true);document.addEventListener('change',keepRec,true);
+function keepPut(){const app=document.getElementById('app');if(!app)return;KEEP.forEach((v,id)=>{const e=app.querySelector('#'+CSS.escape(id));if(!keepOk(e))return;if(e.type==='checkbox'||e.type==='radio')e.checked=!!v;else if(e.tagName!=='SELECT'||[...e.options].some(o=>o.value===v))e.value=v});try{if(KEEP.has('fIs')&&document.getElementById('fIs')&&document.getElementById('fI'))insPick(false)}catch(x){}}
+function render(){setTimeout(saveFlow,0);if(C&&me()&&store.get('vp_after')==='messages'){store.set('vp_after',null);V={cat:'',staff:'',acct:true};A.msgView=true}sane();const kk=[location.hash,V.acct?1:0,A.msgView?1:0,A.docView?1:0,B.sid||'',B.time||'',M?M.view:'',FM?FM.pid:''].join('|');if(kk!==KEEPK)KEEP.clear();KEEPK=kk;$('#app').innerHTML=(FM||V.fpid)&&!B.sid?formsView():M&&!B.sid?manageView():B.sid?flow():browse();keepPut();topLink();const bb=$('#bubs');if(bb)bb.scrollTop=bb.scrollHeight;if(A.goMsgs&&me()&&$('#msgs')){A.goMsgs=false;$('#msgs').scrollIntoView({block:'start'})}}
 function topLink(){const l=$('#acctLink');if(!l||!C)return;const m=me();l.hidden=!C.policy.accounts;const n=m&&ident()?unreadFor(ident().pid):0;l.innerHTML=m?'My account'+(n?`<span class="mbadge" aria-label="${n} new">${n}</span>`:''):'Sign in'}
 /* a patient's own appointment, opened from the button in their email */
 function apptBox(m,cls){return`<div class="mbox ${cls||''}"><p class="mlab">${cls==='old'?'Current time':cls==='new'?'New time':cls==='x'?'Cancelled':'Your appointment'}</p><p class="mdate">${fmtD(m.date)}</p><p class="mtime">${fmtT(m.start)}${m.mins?` <small>(${m.mins} min)</small>`:''}</p><p class="mwhat">${esc(m.service)}${m.practitioner?` with <b>${esc(m.practitioner)}</b>`:''}<br>${esc((MODE[m.mode]||[m.mode||''])[0])}</p></div>`}
@@ -670,7 +676,7 @@ document.addEventListener('click',e=>{
   const el=e.target.closest('[data-a]');if(!el)return;const a=el.dataset.a,v=el.dataset.v;err='';
   if(a==='doneSignin'){el.disabled=true;post({action:'signin',email:v}).then(()=>{V={cat:'',staff:'',acct:true};A.sent=v;B={};history.replaceState(null,'','#account');render();scrollTo(0,0)}).catch(()=>{el.disabled=false});return}
   if(a==='acct'||a==='acctAgain'){fwd();V={cat:'',staff:'',acct:true};A.sent='';A.note='';A.msgView=false;A.docView=false;B={};history.replaceState(null,'','#account');render();scrollTo(0,0);return}
-  if(a==='home'){FM=null;A.msgView=false;A.docView=false;V={cat:'',staff:''};A.note='';B={};history.replaceState(null,'',location.pathname);sane();if(!V.cat)V.cat=catList()[0]||'';render();scrollTo(0,0);return}
+  if(a==='home'){KEEP.clear();FM=null;A.msgView=false;A.docView=false;V={cat:'',staff:''};A.note='';B={};history.replaceState(null,'',location.pathname);sane();if(!V.cat)V.cat=catList()[0]||'';render();scrollTo(0,0);return}
   if(a==='signout'){post({action:'signout',s:S}).catch(()=>{});S='';store.set('vp_s',null);C.me=null;A={};V={cat:catList()[0]||'',staff:''};B={};history.replaceState(null,'',location.pathname);render();return}
   if(a==='acctPt'){A.pid=v;render();return}
   if(a==='openDocs'){if(!V.acct){fwd();V={cat:'',staff:'',acct:true};B={};history.replaceState(null,'','#account')}A.docView=true;A.msgView=false;A.note='';A.dErr='';render();scrollTo(0,0);return}
@@ -679,7 +685,7 @@ document.addEventListener('click',e=>{
   if(a==='openMsgs'){A.docView=false;if(!V.acct){fwd();V={cat:'',staff:'',acct:true};B={};history.replaceState(null,'','#account')}A.msgView=true;A.note='';render();scrollTo(0,0);return}
   if(a==='closeMsgs'){A.msgView=false;A.note='';render();scrollTo(0,0);return}
   if(a==='newIssue'){V.newIssue=!V.newIssue;V.cat=catList()[0]||'';render();return}
-  if(a==='forget'){store.set('vp_me',null);typed=null;render();return}
+  if(a==='forget'){KEEP.clear();store.set('vp_me',null);typed=null;render();return}
   if(a==='ruleFix'){fwd();B.ruleFix='';V.newIssue=true;swapService(v);render();scrollTo(0,0);return}
   if(a==='fillForms'){V.fpid=ident().pid;A.formDone=false;err='';load(true);return}
   if(a==='formsBack'){V={cat:'',staff:'',acct:true};A.formDone=false;err='';load(true);return}

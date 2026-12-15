@@ -31,7 +31,7 @@ VIEW.messages.after=()=>{const b=$('#bubbles');if(b)b.scrollTop=b.scrollHeight};
 ACT.mtab=el=>{UI.mtab=el.dataset.v;render()};
 ACT.thread=el=>{UI.mpid=el.dataset.p;render()};
 ACT.newThread=el=>{if(el.value){UI.mpid=el.value;render()}};
-function outStatus(o){const s=o.status||'queued',t={sent:['t-ok','Sent'],failed:['t-bad','Failed'],skipped:['','Not sent'],queued:['t-warn',mailOn()&&o.ch==='Email'?'Sending…':'Waiting']}[s]||['',s];
+function outStatus(o){const s=o.status||'queued',t={sent:['t-ok','Sent'],failed:['t-bad','Failed'],skipped:['','Not sent'],hold:['t-warn','Preparing PDF…'],queued:['t-warn',mailOn()&&o.ch==='Email'?'Sending…':'Waiting']}[s]||['',s];
   return`<span class="tag ${t[0]}" title="${esc(o.note||o.toEmail||'')}">${t[1]}</span>${o.note&&s!=='sent'?`<br><small class="sub">${esc(o.note)}</small>`:''}`}
 ACT.runReminders=()=>{
   const N=D.notif,now=new Date();let n=0;

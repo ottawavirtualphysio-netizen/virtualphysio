@@ -270,9 +270,16 @@ function bookDrawer(o){
   UI.bk={kind:o.kind||'appt',bs:o.bs||'',be:o.be||'',reason:'Break',all:false,stid:o.stid||(bookStaff().find(s=>s.id===D.me)||bookStaff()[0]||D.staff.find(s=>s.bookable)).id,date:o.date||TODAY,start:o.start||'',pid:o.pid||'',sid:o.sid||'',mode:o.mode||'',resched:o.resched||'',newPt:false,rep:'none',repN:6};
   const B=UI.bk;if(!B.sid||!SV(B.sid).staff.includes(B.stid))B.sid=(D.services.find(v=>v.staff.includes(B.stid))||D.services[0]).id;
   if(!B.mode||!SV(B.sid).modes.includes(B.mode))B.mode=SV(B.sid).modes[0];
-  drawBook();
+  drawBook0();
 }
+// typed text (new patient name, email, mobile, notes) survives when the drawer redraws after changing practitioner, service, date or time
+const BK_KEEP=['nF','nL','nE','nP','bkN','bkFind','bkC','bkI'];
 function drawBook(){
+  const kept={};BK_KEEP.forEach(id=>{const e=document.getElementById(id);if(e)kept[id]=e.type==='checkbox'?e.checked:e.value});
+  drawBook0();
+  BK_KEEP.forEach(id=>{const e=document.getElementById(id);if(e&&id in kept){if(e.type==='checkbox')e.checked=kept[id];else e.value=kept[id]}});
+}
+function drawBook0(){
   if(UI.bk.kind==='block')return drawBlock();
   const B=UI.bk,v=SV(B.sid),a=B.resched?AP(B.resched):null;
   const slots=freeSlots(B.stid,B.date,v.mins,{ignore:B.resched});
@@ -311,7 +318,7 @@ const digits10=v=>String(v||'').replace(/\D/g,'').slice(-10);
 function localMatch(email,phone){const e=String(email||'').trim().toLowerCase(),ph=digits10(phone);
   return D.patients.find(p=>(e&&String(p.email||'').trim().toLowerCase()===e)||(ph.length===10&&digits10(p.phone)===ph))}
 async function findDup(email,phone){const m=localMatch(email,phone);if(m||can('all'))return m||null;
-  for(const q of [String(email||'').trim(),String(phone||'').trim()]){if(!q||(q.indexOf('@')<0&&digits10(q).length<10))continue;const r=await SYNC.findPatient(q);if(r)return r}return null}
+  for(const q of [String(email||'').trim(),String(phone||'').trim()]){if(!q||(q.indexOf('@')<0&&digits10(q).length<10))continue;const r=window.SYNC&&SYNC.findPatient?await SYNC.findPatient(q):null;if(r)return r}return null}
 function dupNote(p){let n=$('#dupNote');if(!n){n=document.createElement('div');n.id='dupNote';n.className='note warn';n.style.marginTop='10px';const at=$('#nP');(at?at.closest('.row'):$('#drawer .body')||$('#drawer')).after(n)}
   n.innerHTML=`<b>${esc(pname(p))} is already on file</b> with this ${digits10($('#nP').value).length===10&&digits10(p.phone)===digits10($('#nP').value)?'phone number':'email'}${p.dob?' (born '+fmtD(p.dob,{year:'numeric',month:'short',day:'numeric'})+')':''}. Book them instead of making a second file?<div class="bar" style="margin:8px 0 0"><button class="btn p s" data-act="bkUseDup" data-p="${p.id}">Book ${esc(p.first||pname(p))}</button><button class="btn s" data-act="bkDupOk">It's a different person, create a new file</button></div>`;n.scrollIntoView({block:'nearest'})}
 ACT.bkUseDup=el=>{UI.bk.newPt=false;UI.bk.pid=el.dataset.p;UI.bk.dupOk=false;drawBook();toast('Booking '+pname(PT(el.dataset.p)))};

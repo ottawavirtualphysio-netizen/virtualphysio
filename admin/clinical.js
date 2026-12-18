@@ -187,10 +187,12 @@ ACT.editPolicy=el=>{const p=PT(el.dataset.p),x=POL(el.dataset.o)||{insurer:'',pl
    <div class="row"><div><label for="poP">Plan / group #</label><input id="poP" value="${esc(x.plan)}"></div><div><label for="poM">Member / certificate #</label><input id="poM" value="${esc(x.member)}"></div></div>
    <div class="row"><div><label for="poH">Plan holder</label><select id="poH">${['Self','Spouse','Parent'].map(h=>`<option ${h===x.holder?'selected':''}>${h}</option>`).join('')}</select></div><div><label for="poC">Coverage %</label><input type="number" id="poC" min="0" max="100" value="${x.coverage}"></div><div><label for="poX">Annual max ($)</label><input type="number" id="poX" min="0" value="${x.max}"></div></div>
    <label class="chk" style="margin-top:12px"><input type="checkbox" id="poD" ${x.direct?'checked':''}> Clinic direct bills this insurer</label><p class="hint">Direct billing in Canada runs through TELUS eClaims, which the clinic registers for separately.</p>`,
-   `<button class="btn p" data-act="savePolicy" data-p="${p.id}" data-o="${x.id||''}">Save</button>`)};
+   `<button class="btn p" data-act="savePolicy" data-p="${p.id}" data-o="${x.id||''}">Save</button>${UI.poBack==='co'?'<button class="btn" data-act="poBackCo">Back to checkout</button>':''}`)};
 ACT.savePolicy=el=>{let x=POL(el.dataset.o);if(!x){x={id:uid(),pid:el.dataset.p};D.policies.push(x)}
   Object.assign(x,{insurer:$('#poI').value.trim()||'Insurer',plan:$('#poP').value,member:$('#poM').value,holder:$('#poH').value,coverage:Math.min(100,Math.max(0,+$('#poC').value||0)),max:Math.max(0,+$('#poX').value||0),direct:$('#poD').checked});
-  audit('Updated insurance policy',x.pid);save();ACT.closeDrawer();render();toast('Insurance saved')};
+  audit('Updated insurance policy',x.pid);save();toast('Insurance saved');
+  if(UI.poBack==='co'&&UI.co){UI.poBack=null;if(x.direct){UI.co.po=x.id;UI.co.appr=null;UI.co.ref=''}else if(UI.co.po===x.id)UI.co.po='';render();drawCheckout();return}
+  ACT.closeDrawer();render()};
 
 /* ---------- charting ---------- */
 ACT.chart=el=>{const a=AP(el.dataset.a);let c=chartOf(a.id);

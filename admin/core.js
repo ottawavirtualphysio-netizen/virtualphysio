@@ -176,7 +176,7 @@ function drawer(title,body,foot,wide){
   d.classList.add('on');$('#scrim').classList.add('on');d.scrollTop=0;
   keepPut(d,KEEP.d);
 }
-ACT.closeDrawer=()=>{KEEP.d.clear();$('#drawer').classList.remove('on');$('#scrim').classList.remove('on');UI.drawer=null;if(UI.pendingRender){UI.pendingRender=false;render()}};
+ACT.closeDrawer=()=>{KEEP.d.clear();UI.poBack=null;$('#drawer').classList.remove('on');$('#scrim').classList.remove('on');UI.drawer=null;if(UI.pendingRender){UI.pendingRender=false;render()}};
 function mailOn(){const m=D.mail;return !!(m&&(m.configured||m.active)&&!m.error)}
 function notSent(){const m=D.mail||{};
   if(m.error)return`<div class="livenote" style="border-color:var(--coral);background:var(--coralBg);color:var(--ink)"><b>Emails have stopped.</b> ${esc(m.error)}</div>`;

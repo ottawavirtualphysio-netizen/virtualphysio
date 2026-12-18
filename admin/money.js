@@ -272,7 +272,7 @@ async function invoicePDF(i,how,docIn){
   if(i.claim&&i.claim.status!=='rejected')row('Billed to '+(POL(i.claim.po)||{insurer:'insurer'}).insurer,'-'+money(i.claim.amt));
   i.pays.forEach(x=>row((x.amt<0?'Refunded ':'Paid ')+fmtD(x.date,{month:'short',day:'numeric'})+' · '+x.m,(x.amt<0?'+':'-')+money(Math.abs(x.amt))));
   y+=4;doc.setDrawColor(...ink);doc.line(W-M-260,y,W-M,y);y+=6;
-  row(paid?'Paid in full':'Balance owing',money(Math.max(0,invDue(i))),true,paid?[18,122,74]:[217,74,47]);
+  row('Balance owing',money(Math.max(0,invDue(i))),true,paid?[18,122,74]:[217,74,47]);
   if(i.claim&&(i.claim.status==='submitted'||i.claim.status==='tosubmit')){doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...mute);doc.text('Billed directly to '+(POL(i.claim.po)||{insurer:'insurer'}).insurer+', waiting for their payment.',W-M-8,y+10,{align:'right'});doc.setFontSize(10.5);y+=18}
   if(i.claim&&i.claim.status==='rejected'){doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...mute);doc.text('Insurance claim was not approved; amount is payable by the patient.',W-M-8,y+10,{align:'right'});doc.setFontSize(10.5);y+=18}
   if(i.note){y+=10;doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...mute);doc.text(doc.splitTextToSize('Note: '+i.note,W-2*M),M,y+12);y+=20}

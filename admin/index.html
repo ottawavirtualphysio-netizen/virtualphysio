@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-look="clinic">
 <head>
+<script>try{var l=localStorage.getItem("vp_look");if(l&&/^[a-z]+$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
@@ -181,6 +182,9 @@ pre{white-space:pre-wrap;background:var(--soft);padding:14px;border-radius:10px;
 .ptstrip{display:flex;gap:12px;align-items:flex-start;background:var(--soft);border-radius:12px;padding:12px 14px;margin:0 0 10px}.ptstrip .sub{margin:2px 0 0;font-size:14px}.ptstrip .btn{flex:none}.ptstrip .chips{display:flex;flex-direction:row;flex-wrap:wrap;gap:6px}.ptstrip .tag{background:light-dark(#fff,#232b37)}
 @media(max-width:640px){.ptstrip{flex-wrap:wrap}.ptstrip>.grow{min-width:calc(100% - 60px)}.ptstrip>.btn{width:100%}}
 .chartgrid{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:18px}
+.cfrow{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:12px;align-items:start}.cfph{display:flex;flex-wrap:wrap;gap:5px;padding-top:28px}.cfph .chip{font-size:12px;padding:3px 9px}.cfph .phadd{border-style:dashed;color:var(--muted,#5b6676)}
+.phgrp{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:8px 0}.phgrp summary{cursor:pointer;padding:4px 0}.phgrp[open] summary{margin-bottom:8px}
+@media(max-width:1100px){.cfrow{grid-template-columns:minmax(0,1fr)}.cfph{padding-top:6px;max-height:none}}
 .scale{display:flex;gap:4px;flex-wrap:wrap}
 .scale button{width:38px;height:38px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;font-weight:600}
 .scale button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
@@ -463,17 +467,17 @@ body{font-family:var(--font,Figtree),system-ui,sans-serif}
 <div class="scrim" id="scrim" data-act="closeDrawer"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true"></aside>
 <div class="toast" id="toast" role="status"></div>
-<script src="vendor/supabase.js?v=20261211k"></script>
-<script src="core.js?v=20261211k"></script>
-<script src="schedule.js?v=20261211k"></script>
-<script src="clinical.js?v=20261211k"></script>
-<script src="money.js?v=20261211k"></script>
-<script src="reports.js?v=20261211k"></script>
-<script src="pay.js?v=20261211k"></script>
-<script src="comms.js?v=20261211k"></script>
-<script src="setup.js?v=20261211k"></script>
-<script src="portal.js?v=20261211k"></script>
-<script src="sync.js?v=20261211k"></script>
-<script src="app.js?v=20261211k"></script>
+<script src="vendor/supabase.js?v=20261218e"></script>
+<script src="core.js?v=20261218e"></script>
+<script src="schedule.js?v=20261218e"></script>
+<script src="clinical.js?v=20261218e"></script>
+<script src="money.js?v=20261218e"></script>
+<script src="reports.js?v=20261218e"></script>
+<script src="pay.js?v=20261218e"></script>
+<script src="comms.js?v=20261218e"></script>
+<script src="setup.js?v=20261218e"></script>
+<script src="portal.js?v=20261218e"></script>
+<script src="sync.js?v=20261218e"></script>
+<script src="app.js?v=20261218e"></script>
 </body>
 </html>

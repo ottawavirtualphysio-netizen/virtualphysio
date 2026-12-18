@@ -14,7 +14,7 @@ function polLeft(po){return Math.max(0,po.max-D.invoices.filter(i=>i.claim&&i.cl
 ACT.checkout=el=>checkoutDrawer(el.dataset.a);
 // a payment saved without a date (old or imported data) takes its invoice's date, so totals and reports don't break
 // repair older or partial invoice records so every page can read them
-function fixPays(){D.invoices.forEach(i=>{
+function fixPays(){(D.outbox||[]).forEach(o=>{if(o.status==='hold'&&!(window.HOLDING&&HOLDING.has(o.id)))o.status='queued'});D.invoices.forEach(i=>{
   if(!Array.isArray(i.items))i.items=Array.isArray(i.lines)?i.lines.map(l=>({kind:'service',desc:l.desc||l.d||'',qty:+(l.qty??l.q??1)||1,price:+(l.price??l.p??0)||0})):[];
   if(i.total==null)i.total=i.items.reduce((s,x)=>s+(+x.qty||1)*(+x.price||0),0);if(i.disc==null)i.disc=0;
   (i.pays||(i.pays=[])).forEach(p=>{if(!p.date)p.date=p.d||i.date||TODAY;if(p.amt==null&&p.a!=null)p.amt=+p.a;if(!p.m&&p.method)p.m=p.method})})}
@@ -140,7 +140,7 @@ ACT.coDone=async el=>{if(el)el.disabled=true;
     if(x.kind==='gift'){const code=newGiftCode();D.gift.push({code,orig:x.price,bal:x.price,to:C.pid?pname(PT(C.pid)):'',pid:C.pid||'',issued:TODAY,inv:inv.num,log:[{d:TODAY,amt:x.price,what:'Issued '+inv.num}]});x.desc='Gift card '+code;made.push(code)}});
   inv.pays.forEach(x=>{if(x.code){const g=D.gift.find(z=>z.code===x.code);if(g){g.bal=+Math.max(0,g.bal-x.amt).toFixed(2);(g.log=g.log||[]).push({d:TODAY,amt:-x.amt,what:'Used on '+inv.num})}}});
   D.invoices.push(inv);if(a){a.inv=inv.id;if(a.status==='booked')a.status='arrived'}
-  if(C.pid){send('Receipt','Email',C.pid,'Receipt '+inv.num+' for '+money(k.total)+' from '+D.clinic.name,inv.aid||'');
+  if(C.pid){send('Receipt','Email',C.pid,'Receipt '+inv.num+' for '+money(k.total)+' from '+D.clinic.name,inv.aid||'');receiptAttach(D.outbox[0],inv);
     if(a&&D.notif.review.on&&!D.outbox.some(o=>o.to===C.pid&&o.kind==='Review request'))send('Review request','Email',C.pid,fillTpl(D.notif.tpl.review,a,{link:D.notif.review.link}))}
   audit('Checked out '+inv.num,C.pid);save();render();
   if(a)openAppt(a.id);else invoiceDrawer(inv.id);
@@ -202,6 +202,12 @@ ACT.claimReopen=el=>{const i=INV(el.dataset.i);i.claim.status=telusRef(i.claim)?
 ACT.claimSet=el=>{const i=INV(el.dataset.i);if(el.dataset.s==='rejected')return ACT.claimReject(el);i.claim.status=el.dataset.s;i.claim.at=TODAY;if(el.dataset.s==='paid')i.claim.paidAt=TODAY;audit('Claim '+el.dataset.s+' on '+i.num,i.pid);save();render();if(drawerOpen())invoiceDrawer(i.id)};
 function receiptText(i){const p=PT(i.pid)||{},a=AP(i.aid),s=a?ST(a.stid):null;
   return`${D.clinic.name.toUpperCase()}\n${D.clinic.address}${D.clinic.phone?' · '+D.clinic.phone:''}\n\nRECEIPT ${i.num}\nDate of service: ${i.date}\nPatient: ${pname(p)}${p.dob?'  (DOB '+p.dob+')':''}\n${s?`Practitioner: ${s.name.replace(/^Sample:\s*/,'')}, ${s.title}\nCollege registration #: ${s.reg||'(add in Setup › Staff)'}\n`:''}\n${i.items.map(x=>`${x.desc}  x${x.qty}  ${money(x.qty*x.price)}`).join('\n')}\n${i.disc?'Discount '+i.disc+'%\n':''}Total: ${money(i.total)}\n${i.claim&&i.claim.status!=='rejected'?`Billed to ${POL(i.claim.po).insurer}: ${money(i.claim.amt)}\n`:''}${i.pays.map(x=>`${x.amt<0?'Refunded':'Paid'} ${x.date} by ${x.m}: ${money(Math.abs(x.amt))}`).join('\n')}\nBalance owing: ${money(Math.max(0,invDue(i)))}`}
+// the checkout receipt email carries the PDF receipt: held back for the second it takes to make the PDF, then queued
+var HOLDING=new Set();
+function receiptAttach(o,inv){const p=PT(inv.pid);if(!o||!p||!p.email)return;o.status='hold';HOLDING.add(o.id);
+  const paid=invDue(inv)<=0.004;o.subject=(paid?'Your receipt ':'Your invoice ')+inv.num+' from '+D.clinic.name;
+  o.body=`Hi ${p.pref||p.first},\n\nThank you for your visit. Your ${paid?'receipt':'invoice'} ${inv.num} for ${money(inv.total)} is attached as a PDF${paid?' (keep it for your insurance claim)':'. Balance owing: '+money(invDue(inv))}.\n\n${D.clinic.name}`;
+  invoicePDF(inv,'b64').then(b64=>{if(b64)o.att={name:pdfName(inv),b64}}).catch(()=>{}).finally(()=>{HOLDING.delete(o.id);if(o.status==='hold')o.status='queued';save()})}
 ACT.receipt=el=>{const i=INV(el.dataset.i),t=receiptText(i);drawer('Receipt '+esc(i.num),`<pre>${esc(t)}</pre><p class="hint">Insurers need the practitioner's College registration number on every receipt.</p>`,`<button class="btn p" data-act="pdfDownload" data-i="${i.id}">Download PDF</button><button class="btn" data-act="copyReceipt" data-i="${i.id}">Copy text</button><button class="btn" data-act="invoice" data-i="${i.id}">Back</button>`)};
 ACT.copyReceipt=el=>copyText(receiptText(INV(el.dataset.i)));
 ACT.emailReceipt=async el=>{const i=INV(el.dataset.i),p=PT(i.pid);
@@ -266,7 +272,7 @@ async function invoicePDF(i,how,docIn){
   if(i.claim&&i.claim.status!=='rejected')row('Billed to '+(POL(i.claim.po)||{insurer:'insurer'}).insurer,'-'+money(i.claim.amt));
   i.pays.forEach(x=>row((x.amt<0?'Refunded ':'Paid ')+fmtD(x.date,{month:'short',day:'numeric'})+' · '+x.m,(x.amt<0?'+':'-')+money(Math.abs(x.amt))));
   y+=4;doc.setDrawColor(...ink);doc.line(W-M-260,y,W-M,y);y+=6;
-  row(paid?'Paid in full':'Balance owing',money(Math.max(0,invDue(i))),true,paid?[18,122,74]:[217,74,47]);
+  row('Balance owing',money(Math.max(0,invDue(i))),true,paid?[18,122,74]:[217,74,47]);
   if(i.claim&&(i.claim.status==='submitted'||i.claim.status==='tosubmit')){doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...mute);doc.text('Billed directly to '+(POL(i.claim.po)||{insurer:'insurer'}).insurer+', waiting for their payment.',W-M-8,y+10,{align:'right'});doc.setFontSize(10.5);y+=18}
   if(i.claim&&i.claim.status==='rejected'){doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...mute);doc.text('Insurance claim was not approved; amount is payable by the patient.',W-M-8,y+10,{align:'right'});doc.setFontSize(10.5);y+=18}
   if(i.note){y+=10;doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...mute);doc.text(doc.splitTextToSize('Note: '+i.note,W-2*M),M,y+12);y+=20}

@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-look="clinic">
 <head>
+<script>try{var l=localStorage.getItem("vp_look");if(l&&/^[a-z]+$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Book online | Virtual Physio Ottawa</title>
@@ -290,11 +291,11 @@ function parseLinks(){const parts=[decodeURIComponent(location.hash.slice(1))].c
   for(const h of parts){let m=h.match(/^manage=([^.]+)\.(.+)$/);if(m){M={aid:m[1],t:m[2],view:'home'};hit=true}
     m=h.match(/^again=([^.]+)\.(.+)$/);if(m){AG={aid:m[1],t:m[2]};hit=true}m=h.match(/^signin=(.+)$/);if(m){SI=m[1];hit=true}m=h.match(/^forms=([^.]+)\.(.+)$/);if(m){FM={pid:m[1],t:m[2]};hit=true}if(h==='account'||h==='messages'){V={cat:'',staff:'',acct:true};if(h==='messages'){A.msgView=true;msgLink=true}}}
   // "Read and reply" from an email: remember it, so signing in with an emailed link still lands on Messages
-  if(msgLink){store.set('vp_after','messages');if(!hit)history.replaceState(null,'',location.pathname+'#account')}
-  if(location.search&&hit)history.replaceState(null,'',location.pathname+(FM?'#forms='+FM.pid+'.'+FM.t:location.hash));return hit}
+  if(msgLink){store.set('vp_after','messages');if(!hit)history.replaceState(history.state,'',location.pathname+'#account')}
+  if(location.search&&hit)history.replaceState(history.state,'',location.pathname+(FM?'#forms='+FM.pid+'.'+FM.t:location.hash));return hit}
 parseLinks();
 const me=()=>C&&C.me&&!C.me.expired&&C.me.email?C.me:null;
-const post=async body=>{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify(body)});let j={};try{j=await r.json()}catch(e){}return{r,j}};
+const post=async body=>{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify(body)});let j={};try{j=await r.json()}catch(e){}if(r.ok)KEEP.clear();return{r,j}};
 /* who is booking, when we know: signed in (with a chosen family member) or from a "Book again" link */
 function ident(){const m=me();if(m&&m.patients.length){const p=m.patients.find(x=>x.id===A.pid)||m.patients[0];const vis=m.visits.filter(v=>v.pid===p.id&&v.status!=='cancelled'&&v.status!=='noshow');
     return{kind:'me',pid:p.id,first:p.first,name:p.first+' '+p.last,address:p.address,returning:vis.length>0,last:vis.filter(v=>v.status==='arrived').map(v=>v.date).sort().pop()||'',lastAny:vis.map(v=>v.date).sort().pop()||''}}
@@ -310,8 +311,8 @@ function fits(v){const id=ident();if(!id||B.manage)return true;const w=v.who||'a
   if(w==='returning')return id.returning&&!stale;return !id.returning||stale||V.newIssue}
 const stale=()=>{const id=ident();if(!id||!id.returning)return false;const n=+(C.policy.reassessMonths??6);return n>0&&id.last&&id.last<addDays(C.now.date,-Math.round(n*30.4))&&!(id.lastAny>id.last)};
 
-async function load(keep){try{if(SI){const code=SI;SI=null;history.replaceState(null,'',location.pathname+'#account');V={cat:'',staff:'',acct:true};try{const{r,j}=await post({action:'session',code});if(r.ok&&j.s){S=j.s;store.set('vp_s',S)}else A.note=j.error||'That sign-in link did not work. Please ask for a new one.'}catch(e){A.note='We couldn\u2019t reach the booking system. Please try again.'}}
-  const r=await fetch(apiUrl(),{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)throw 0;C=await r.json();try{document.documentElement.dataset.look=(C.clinic&&C.clinic.look)||'clinic'}catch(e){}if(C.me&&C.me.expired){S='';store.set('vp_s',null);C.me=null}if(AG&&C.again&&!C.again.invalid&&!keep&&!B.sid){againStart()}if(AG&&C.again&&C.again.invalid){AG=null;A.note='That booking link has expired. You can still book below.'}const cats=catList();if(!cats.includes(V.cat)&&!V.staff)V.cat=cats[0]||'';if(!keep)readHash();sane();render()}catch(e){$('#app').innerHTML='<div class="panel"><h2>Online booking is unavailable right now</h2><p class="desc">Please <a href="/booking">contact us</a> to book, or try again in a few minutes.</p></div>'}}
+async function load(keep){try{if(SI){const code=SI;SI=null;history.replaceState(history.state,'',location.pathname+'#account');V={cat:'',staff:'',acct:true};try{const{r,j}=await post({action:'session',code});if(r.ok&&j.s){S=j.s;store.set('vp_s',S)}else A.note=j.error||'That sign-in link did not work. Please ask for a new one.'}catch(e){A.note='We couldn\u2019t reach the booking system. Please try again.'}}
+  const r=await fetch(apiUrl(),{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)throw 0;C=await r.json();try{const lk=(C.clinic&&C.clinic.look)||'clinic';document.documentElement.dataset.look=lk;store.set('vp_look',lk)}catch(e){}if(C.me&&C.me.expired){S='';store.set('vp_s',null);C.me=null}if(AG&&C.again&&!C.again.invalid&&!keep&&!B.sid){againStart()}if(AG&&C.again&&C.again.invalid){AG=null;A.note='That booking link has expired. You can still book below.'}const cats=catList();if(!cats.includes(V.cat)&&!V.staff)V.cat=cats[0]||'';if(!keep){readHash();restoreFlow()}sane();render()}catch(e){$('#app').innerHTML='<div class="panel"><h2>Online booking is unavailable right now</h2><p class="desc">Please <a href="/booking">contact us</a> to book, or try again in a few minutes.</p></div>'}}
 const catList=()=>[...new Set(C.services.filter(fits).map(v=>v.cat||'Services'))];
 const staffBy=id=>C.staff.find(s=>s.id===id);
 const svc=()=>C.services.find(v=>v.id===B.sid);
@@ -362,7 +363,7 @@ function alertNote(t){A.note=t;render()}
 function rememberMe(){try{return JSON.parse(store.get('vp_me')||'{}')||{}}catch(e){return{}}}
 function ruleFixBtn(){if(!B.ruleFix)return'';const v=C.services.find(x=>x.id===B.ruleFix);return v?`<div style="margin-top:10px"><button type="button" class="btn s" data-a="ruleFix" data-v="${esc(v.id)}">Book ${esc(v.name)} instead</button></div>`:''}
 function assessFor(sid){const v=C.services.find(x=>x.id===sid);return C.services.find(x=>x.who==='new'&&x.next===sid)||C.services.find(x=>x.who==='new'&&v&&x.cat===v.cat)||C.services.find(x=>x.who==='new')}
-function againStart(){const g=C.again;history.replaceState(null,'',location.pathname);
+function againStart(){const g=C.again;history.replaceState(history.state,'',location.pathname);
   if(g.sid&&C.services.some(x=>x.id===g.sid)&&fits(C.services.find(x=>x.id===g.sid))){pick(g.sid,g.stid||undefined);B.autoWho=true;const v=svc();if(v&&g.mode&&v.modes.includes(g.mode))B.mode=g.mode}
   else B={}}
 /* ---------- forms to fill in (from the email link, or from the account) ---------- */
@@ -626,7 +627,17 @@ function flow(){
 function sane(){if(!C)return;if(B.sid&&!svc()){B={};err='That treatment is no longer offered online. Please choose another.'}
   if(B.sid){const all=whoFor(svc());if(B.who&&B.who!=='any'&&!all.includes(B.who))delete B.who;if(B.stid&&!all.includes(B.stid)){delete B.stid;delete B.time}if(B.mode&&!svc().modes.includes(B.mode)){delete B.mode;delete B.time}}
   if(V.staff&&V.staff!=='all'&&!staffBy(V.staff))V={cat:catList()[0]||'',staff:''}}
-function render(){if(C&&me()&&store.get('vp_after')==='messages'){store.set('vp_after',null);V={cat:'',staff:'',acct:true};A.msgView=true}sane();$('#app').innerHTML=(FM||V.fpid)&&!B.sid?formsView():M&&!B.sid?manageView():B.sid?flow():browse();topLink();const bb=$('#bubs');if(bb)bb.scrollTop=bb.scrollHeight;if(A.goMsgs&&me()&&$('#msgs')){A.goMsgs=false;$('#msgs').scrollIntoView({block:'start'})}}
+// a refresh keeps the booking where it was (treatment, visit type, therapist, week and day) for 30 minutes in this tab; no personal details are kept
+const FLOW_KEEP=['sid','mode','who','autoWho','stid','date','wk','wkN','keepWk','cal'];
+function saveFlow(){try{if(!B.sid||B.done||B.waitDone||M||FM||V.acct){sessionStorage.removeItem('vp_flow');return}const b={};FLOW_KEEP.forEach(k=>{if(B[k]!==undefined)b[k]=B[k]});sessionStorage.setItem('vp_flow',JSON.stringify({at:Date.now(),h:location.hash,V,B:b}))}catch(e){}}
+function restoreFlow(){try{const f=JSON.parse(sessionStorage.getItem('vp_flow')||'null');if(!f||Date.now()-f.at>30*60e3||f.h!==location.hash||B.sid||M||FM||AG)return;V=f.V||V;B=f.B||{};if(B.date&&B.date<C.now.date)delete B.date}catch(e){}}
+// typed text survives redraws on the same screen (e.g. changing a dropdown); forgotten on another screen or after sending anything
+const KEEP=new Map();let KEEPK=null;
+const keepOk=el=>!!(el&&el.id&&/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)&&el.id!=='hp_company'&&!/^(file|password|hidden|button|submit)$/.test(el.type));
+const keepRec=e=>{const el=e.target;if(keepOk(el)&&el.closest('#app'))KEEP.set(el.id,el.type==='checkbox'||el.type==='radio'?el.checked:el.value)};
+document.addEventListener('input',keepRec,true);document.addEventListener('change',keepRec,true);
+function keepPut(){const app=document.getElementById('app');if(!app)return;KEEP.forEach((v,id)=>{const e=app.querySelector('#'+CSS.escape(id));if(!keepOk(e))return;if(e.type==='checkbox'||e.type==='radio')e.checked=!!v;else if(e.tagName!=='SELECT'||[...e.options].some(o=>o.value===v))e.value=v});try{if(KEEP.has('fIs')&&document.getElementById('fIs')&&document.getElementById('fI'))insPick(false)}catch(x){}}
+function render(){setTimeout(saveFlow,0);setTimeout(histSnap,0);if(C&&me()&&store.get('vp_after')==='messages'){store.set('vp_after',null);V={cat:'',staff:'',acct:true};A.msgView=true}sane();const kk=[location.hash,V.acct?1:0,A.msgView?1:0,A.docView?1:0,B.sid||'',B.time||'',M?M.view:'',FM?FM.pid:''].join('|');if(kk!==KEEPK)KEEP.clear();KEEPK=kk;$('#app').innerHTML=(FM||V.fpid)&&!B.sid?formsView():M&&!B.sid?manageView():B.sid?flow():browse();keepPut();topLink();const bb=$('#bubs');if(bb)bb.scrollTop=bb.scrollHeight;if(A.goMsgs&&me()&&$('#msgs')){A.goMsgs=false;$('#msgs').scrollIntoView({block:'start'})}}
 function topLink(){const l=$('#acctLink');if(!l||!C)return;const m=me();l.hidden=!C.policy.accounts;const n=m&&ident()?unreadFor(ident().pid):0;l.innerHTML=m?'My account'+(n?`<span class="mbadge" aria-label="${n} new">${n}</span>`:''):'Sign in'}
 /* a patient's own appointment, opened from the button in their email */
 function apptBox(m,cls){return`<div class="mbox ${cls||''}"><p class="mlab">${cls==='old'?'Current time':cls==='new'?'New time':cls==='x'?'Cancelled':'Your appointment'}</p><p class="mdate">${fmtD(m.date)}</p><p class="mtime">${fmtT(m.start)}${m.mins?` <small>(${m.mins} min)</small>`:''}</p><p class="mwhat">${esc(m.service)}${m.practitioner?` with <b>${esc(m.practitioner)}</b>`:''}<br>${esc((MODE[m.mode]||[m.mode||''])[0])}</p></div>`}
@@ -657,24 +668,27 @@ function readHash(){const h=decodeURIComponent(location.hash.slice(1));if(!h||M|
   else{const c=catList().find(c=>c.toLowerCase().replace(/[^a-z0-9]+/g,'-')===h.toLowerCase());if(c)V={cat:c,staff:''};if(h==='team')V={cat:'',staff:'all'}}}
 function pick(sid,stid){B={sid};const v=svc();if(!v){B={};return}if(v.modes.length===1)B.mode=v.modes[0];if(stid)B.who=stid;else if(whoFor(v).length===1)B.who=whoFor(v)[0]}
 /* phone/browser Back button steps back through the booking instead of leaving the page */
-const stack=[];
-const fwd=()=>{stack.push(JSON.stringify({V,mv:M&&M.view,B:{...B,done:undefined,waitDone:undefined,open:undefined,moved:undefined}}));history.pushState({vpStep:stack.length},'',location.href)};
+// each step's screen is saved in the browser history entry itself, so Back and Forward both work, also after a refresh (no personal details are kept)
+const snap=()=>{const{done,waitDone,open,moved,groups,...b}=B;return JSON.stringify({V,mv:M&&M.view,A:{msgView:!!A.msgView,docView:!!A.docView},B:b})};
+const inStep=()=>!!(history.state&&history.state.vpStep);
+const fwd=()=>{try{history.replaceState({...(history.state||{}),vpSnap:snap()},'',location.href);history.pushState({vpStep:1},'',location.href)}catch(e){}};
+function histSnap(){try{if(C&&history.state&&(history.state.vpStep||history.state.vpSnap))history.replaceState({...history.state,vpSnap:snap()},'',location.href)}catch(e){}}
 function goBack(){err='';if(B.manage&&!B.time){B={};M.view='home';return}if(B.done){B={}}else if(B.wait){B.wait=false;if(B.waitDone)B={sid:B.sid,mode:B.mode,who:B.who}}else if(B.sid){if(B.time){delete B.time}else if(B.mode&&svc()&&svc().modes.length>1){delete B.mode;delete B.date}else B={}}else if(V.staff&&V.staff!=='all'){V={cat:'',staff:'all'}}}
-addEventListener('popstate',()=>{if(!C||!stack.length)return;const st=JSON.parse(stack.pop());V=st.V;B=st.B;if(M&&st.mv&&M.view!=='done')M.view=st.mv;err='';render();scrollTo(0,0)});
+addEventListener('popstate',e=>{const raw=e.state&&e.state.vpSnap;if(!C||!raw)return;let st;try{st=JSON.parse(raw)}catch(x){return}V=st.V||V;B=st.B||{};if(st.A){A.msgView=st.A.msgView;A.docView=st.A.docView}if(M&&st.mv&&M.view!=='done')M.view=st.mv;err='';render();scrollTo(0,0)});
 document.addEventListener('click',e=>{
   const el=e.target.closest('[data-a]');if(!el)return;const a=el.dataset.a,v=el.dataset.v;err='';
-  if(a==='doneSignin'){el.disabled=true;post({action:'signin',email:v}).then(()=>{V={cat:'',staff:'',acct:true};A.sent=v;B={};history.replaceState(null,'','#account');render();scrollTo(0,0)}).catch(()=>{el.disabled=false});return}
-  if(a==='acct'||a==='acctAgain'){fwd();V={cat:'',staff:'',acct:true};A.sent='';A.note='';A.msgView=false;A.docView=false;B={};history.replaceState(null,'','#account');render();scrollTo(0,0);return}
-  if(a==='home'){FM=null;A.msgView=false;A.docView=false;V={cat:'',staff:''};A.note='';B={};history.replaceState(null,'',location.pathname);sane();if(!V.cat)V.cat=catList()[0]||'';render();scrollTo(0,0);return}
-  if(a==='signout'){post({action:'signout',s:S}).catch(()=>{});S='';store.set('vp_s',null);C.me=null;A={};V={cat:catList()[0]||'',staff:''};B={};history.replaceState(null,'',location.pathname);render();return}
+  if(a==='doneSignin'){el.disabled=true;post({action:'signin',email:v}).then(()=>{V={cat:'',staff:'',acct:true};A.sent=v;B={};history.replaceState(history.state,'','#account');render();scrollTo(0,0)}).catch(()=>{el.disabled=false});return}
+  if(a==='acct'||a==='acctAgain'){fwd();V={cat:'',staff:'',acct:true};A.sent='';A.note='';A.msgView=false;A.docView=false;B={};history.replaceState(history.state,'','#account');render();scrollTo(0,0);return}
+  if(a==='home'){KEEP.clear();FM=null;A.msgView=false;A.docView=false;V={cat:'',staff:''};A.note='';B={};history.replaceState(history.state,'',location.pathname);sane();if(!V.cat)V.cat=catList()[0]||'';render();scrollTo(0,0);return}
+  if(a==='signout'){post({action:'signout',s:S}).catch(()=>{});S='';store.set('vp_s',null);C.me=null;A={};V={cat:catList()[0]||'',staff:''};B={};history.replaceState(history.state,'',location.pathname);render();return}
   if(a==='acctPt'){A.pid=v;render();return}
-  if(a==='openDocs'){if(!V.acct){fwd();V={cat:'',staff:'',acct:true};B={};history.replaceState(null,'','#account')}A.docView=true;A.msgView=false;A.note='';A.dErr='';render();scrollTo(0,0);return}
+  if(a==='openDocs'){fwd();if(!V.acct){V={cat:'',staff:'',acct:true};B={};history.replaceState(history.state,'','#account')}A.docView=true;A.msgView=false;A.note='';A.dErr='';render();scrollTo(0,0);return}
   if(a==='pkOpen'){A.pkOpen=A.pkOpen===v?'':v;render();return}
-  if(a==='closeDocs'){A.docView=false;A.note='';render();scrollTo(0,0);return}
-  if(a==='openMsgs'){A.docView=false;if(!V.acct){fwd();V={cat:'',staff:'',acct:true};B={};history.replaceState(null,'','#account')}A.msgView=true;A.note='';render();scrollTo(0,0);return}
-  if(a==='closeMsgs'){A.msgView=false;A.note='';render();scrollTo(0,0);return}
+  if(a==='closeDocs'){if(inStep()){history.back();return}A.docView=false;A.note='';render();scrollTo(0,0);return}
+  if(a==='openMsgs'){fwd();A.docView=false;if(!V.acct){V={cat:'',staff:'',acct:true};B={};history.replaceState(history.state,'','#account')}A.msgView=true;A.note='';render();scrollTo(0,0);return}
+  if(a==='closeMsgs'){if(inStep()){history.back();return}A.msgView=false;A.note='';render();scrollTo(0,0);return}
   if(a==='newIssue'){V.newIssue=!V.newIssue;V.cat=catList()[0]||'';render();return}
-  if(a==='forget'){store.set('vp_me',null);typed=null;render();return}
+  if(a==='forget'){KEEP.clear();store.set('vp_me',null);typed=null;render();return}
   if(a==='ruleFix'){fwd();B.ruleFix='';V.newIssue=true;swapService(v);render();scrollTo(0,0);return}
   if(a==='fillForms'){V.fpid=ident().pid;A.formDone=false;err='';load(true);return}
   if(a==='formsBack'){V={cat:'',staff:'',acct:true};A.formDone=false;err='';load(true);return}
@@ -684,11 +698,11 @@ document.addEventListener('click',e=>{
   if(a==='receipt'){const i=me()&&me().invoices.find(x=>x.id===v);if(i){el.disabled=true;receiptPDF(i).catch(x=>alertNote(x.message)).finally(()=>{el.disabled=false})}return}
   if(a==='acctAgain2'){const x=me().visits.find(y=>y.aid===v);if(x){const v0=C.services.find(y=>y.id===x.sid)||{},nx=v0.next&&C.services.some(y=>y.id===v0.next)?v0.next:x.sid;V={cat:'',staff:''};A.pid=x.pid;if(C.services.some(y=>y.id===nx)&&fits(C.services.find(y=>y.id===nx))){fwd();pick(nx,C.staff.some(y=>y.id===x.stid)?x.stid:undefined);B.autoWho=true;const sv=svc();if(sv&&sv.modes.includes(x.mode))B.mode=x.mode}else V.cat=catList()[0]||'';render();scrollTo(0,0)}return}
   if(a==='acctChange'){const x=me().visits.find(y=>y.aid===v);if(x){fwd();M={aid:x.aid,t:'',s:S,view:'home',fromAcct:true};C.manage={aid:x.aid,status:x.status,date:x.date,start:x.start,sid:x.sid,stid:x.stid,mode:x.mode,service:x.service,practitioner:x.practitioner,mins:x.mins,past:x.past,canChange:x.canChange,canReschedule:x.canChange&&C.services.some(y=>y.id===x.sid),cancelHrs:+C.policy.cancelHrs||24};V.acct=false;B={};render();scrollTo(0,0)}return}
-  if((a==='back'||a==='unwait')&&stack.length&&!B.done&&!B.waitDone){history.back();return}
+  if((a==='back'||a==='unwait')&&inStep()&&!B.done&&!B.waitDone){history.back();return}
   if(a==='mResched'){const m=C.manage;fwd();B={sid:m.sid,mode:m.mode,who:m.stid,manage:true,date:m.date};render();scrollTo(0,0);return}
   if(a==='mCancel'){fwd();M.view='cancel';render();scrollTo(0,0);return}
   if(a==='mHome'){M.view='home';render();return}
-  if(a==='mNew'){const fa=M&&M.fromAcct;M=null;B={};if(fa){V={cat:'',staff:'',acct:true};history.replaceState(null,'','#account')}else history.replaceState(null,'',location.pathname);load();return}
+  if(a==='mNew'){const fa=M&&M.fromAcct;M=null;B={};if(fa){V={cat:'',staff:'',acct:true};history.replaceState(history.state,'','#account')}else history.replaceState(history.state,'',location.pathname);load();return}
   if(a==='mCancelYes'||a==='mMoveYes'){mChange(a==='mCancelYes'?{action:'cancel',reason:($('#mR')||{}).value||''}:{action:'reschedule',date:B.date,start:B.time,stid:B.stid});return}
   if(['chgSvc','chgMode','chgTime','swapSvc','swapMode'].includes(a)){
     const keepF=$('#f')?formVals():null;
@@ -703,8 +717,8 @@ document.addEventListener('click',e=>{
   if(B.moved)B.moved='';if(B.open)B.open='';
   if(['sid','mode','wait','staff'].includes(a))fwd();
   if(a==='scale'){const box=el.parentNode;box.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el));box.querySelector('input').value=v;return}
-  if(a==='cat'){V={cat:v,staff:''};history.replaceState(null,'','#'+v.toLowerCase().replace(/[^a-z0-9]+/g,'-'))}
-  if(a==='team'){V={cat:'',staff:'all'};history.replaceState(null,'','#team')}
+  if(a==='cat'){V={cat:v,staff:''};history.replaceState(history.state,'','#'+v.toLowerCase().replace(/[^a-z0-9]+/g,'-'))}
+  if(a==='team'){V={cat:'',staff:'all'};history.replaceState(history.state,'','#team')}
   if(a==='staff')V={cat:'',staff:v};
   if(a==='sid')pick(v,el.dataset.s);
   if(a==='mode')B.mode=v;
@@ -790,7 +804,7 @@ function restore(k){for(const id in k){const x=document.getElementById(id);if(!x
 async function mChange(body){busyNow=true;err='';render();
   try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify({...body,aid:M.aid,...(M.s?{s:M.s}:{t:M.t})})});const j=await r.json();busyNow=false;
     if(!r.ok||!j.ok){err=j.error||'Something went wrong. Please try again.';if(r.status===409&&body.action==='reschedule'){delete B.time;await fresh()}render();return}
-    M.view='done';M.done={...C.manage,...j.changed,service:j.changed.service||C.manage.service};B={};history.replaceState(null,'',location.pathname);render();scrollTo(0,0)}
+    M.view='done';M.done={...C.manage,...j.changed,service:j.changed.service||C.manage.service};B={};history.replaceState(history.state,'',location.pathname);render();scrollTo(0,0)}
   catch(e){busyNow=false;err='We couldn’t reach the booking system. Check your connection and try again.';render()}}
 async function fresh(){const r=await fetch(apiUrl(),{headers:{apikey:KEY},cache:'no-store'});if(!r.ok)throw 0;C=await r.json()}
 async function recheck(t,s){const v=svc();

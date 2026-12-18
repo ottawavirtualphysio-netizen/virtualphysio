@@ -40,7 +40,7 @@ STAB.clinic=()=>lookCard()+`<div class="grid g2"><div class="card"><h3>Clinic de
 ACT.copyEmbed=()=>copyText('<a href="https://'+site()+'/book" class="book-btn">Book online</a>');
 ACT.copyIcal=el=>copyText('https://'+site()+'/cal/'+el.dataset.s+'-'+uid()+'.ics');
 
-STAB.staff=()=>{if(!UI.staffUsers&&!UI.suLoading){UI.suLoading=true;SYNC.staffUsers().then(l=>{UI.staffUsers=l;UI.suLoading=false;if(UI.stab==='staff')render()})}
+STAB.staff=()=>{if(!UI.staffUsers&&!UI.suLoading&&window.SYNC&&SYNC.staffUsers){UI.suLoading=true;SYNC.staffUsers().then(l=>{UI.staffUsers=l;UI.suLoading=false;if(UI.stab==='staff')render()})}
  // one person at a time: pick from the list instead of scrolling through everyone
  const cur=D.staff.find(x=>x.id===UI.staffSel)||D.staff.find(x=>x.id===D.me)||D.staff[0];UI.staffSel=cur&&cur.id;
  const role=x=>x.access==='frontdesk'?'Front desk':cap(x.access);
@@ -135,10 +135,11 @@ ACT.delRoom=el=>{D.rooms=D.rooms.filter(r=>r.id!==el.dataset.r);save();render()}
 
 STAB.templates=()=>`<div class="grid g2"><div><div class="bar"><h3 class="grow" style="margin:0">Chart templates</h3><button class="btn s" data-act="editTpl" data-t="">New template</button></div>
   <div class="list">${D.templates.map(t=>`<div class="item"><div class="m"><b>${esc(t.name)}</b><small>${t.fields.length} fields · used by ${D.services.filter(v=>v.tpl===t.id).map(v=>esc(v.name)).join(', ')||'no service'}</small></div><button class="btn s" data-act="editTpl" data-t="${t.id}">Edit</button></div>`).join('')}</div></div>
- <div><div class="bar"><h3 class="grow" style="margin:0">Smart phrases</h3><button class="btn s" data-act="addPhrase">Add phrase</button></div><p class="hint">One click inserts these into any chart note.</p>
-  ${D.phrases.map((x,i)=>`<div class="card" style="margin-bottom:8px;padding:12px"><div class="bar" style="margin:0 0 6px"><input data-act="phraseSet" data-i="${i}" data-k="k" value="${esc(x.k)}" style="max-width:200px"><span class="grow"></span><button class="btn s d" data-act="delPhrase" data-i="${i}">Remove</button></div><textarea data-act="phraseSet" data-i="${i}" data-k="t" style="min-height:54px">${esc(x.t)}</textarea></div>`).join('')}</div></div>`;
+ <div><div class="bar"><h3 class="grow" style="margin:0">Smart phrases</h3><button class="btn s" data-act="addPhrase">Add phrase</button></div><p class="hint">Phrases set to a box show next to that box in every chart; the rest show in the chart's side panel.</p><label class="chk"><input type="checkbox" data-act="phDef" ${D.clinic.phDefOff?'':'checked'}> Show built-in phrases next to each box (subjective, objective, tests, assessment, goals, treatment, plan)</label>
+  ${D.phrases.map((x,i)=>`<div class="card" style="margin-bottom:8px;padding:12px"><div class="bar" style="margin:0 0 6px"><input data-act="phraseSet" data-i="${i}" data-k="k" value="${esc(x.k)}" style="max-width:200px"><select data-act="phraseSet" data-i="${i}" data-k="c" aria-label="Show next to" style="max-width:190px"><option value="">Side panel (any box)</option>${PH_BOX.map(([v,n])=>`<option value="${v}" ${x.c===v?'selected':''}>${n}</option>`).join('')}</select><span class="grow"></span><button class="btn s d" data-act="delPhrase" data-i="${i}">Remove</button></div><textarea data-act="phraseSet" data-i="${i}" data-k="t" style="min-height:54px">${esc(x.t)}</textarea></div>`).join('')}</div></div>`;
 ACT.addPhrase=()=>{D.phrases.push({k:'New phrase',t:''});save();render()};
 ACT.delPhrase=el=>{D.phrases.splice(+el.dataset.i,1);save();render()};
+ACT.phDef=el=>{D.clinic.phDefOff=!el.checked;save()};
 ACT.phraseSet=el=>{D.phrases[+el.dataset.i][el.dataset.k]=el.value;save()};
 var FTYPES={text:'Long text',short:'Short text',scale:'0–10 scale',yesno:'Yes / no',checks:'Checklist'};
 ACT.editTpl=el=>{UI.tplEdit=JSON.parse(JSON.stringify(TPL(el.dataset.t)||{id:'',name:'New template',fields:[{k:'s',l:'Subjective',t:'text'}]}));drawTpl()};

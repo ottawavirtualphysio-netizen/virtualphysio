@@ -21,6 +21,22 @@ function drawTop(){
    <span class="sync saved" id="syncState">All changes saved</span>
    <span class="who" style="text-align:right;line-height:1.25">${esc(me().name)}<small style="display:block;color:var(--mute);font-weight:500;font-size:12px">${D.role==='frontdesk'?'Front desk':cap(D.role)}</small></span><span class="uav" aria-hidden="true">${esc(initials(me().name))}</span><button class="btn s" data-act="signOut">Sign out</button>`;
 }
+/* ---------- browser Back/Forward and refresh ----------
+   Each place (page, patient and tab, charts tab, billing section, setup tab, message thread) is a step in the browser's
+   history, so the browser's Back and Forward buttons move between them, and a refresh opens the same place again. */
+var HKEYS={patient:['pid','ptab'],charts:['ctab'],billing:['btab'],setup:['stab'],messages:['mpid']};
+function histState(){const r=route(),o={};(HKEYS[r]||[]).forEach(k=>{if(UI[k])o[k]=UI[k]});return o}
+function histKey(h,st){const r=(h||'#today').slice(1);return r+'|'+(HKEYS[r]||[]).map(k=>(st&&st[k])||'').join('/')}
+function histSync(){try{const st=histState(),k=histKey(location.hash,st),hs=history.state&&history.state.vp;
+  if(!hs)history.replaceState({vp:st},'',location.hash||'#today');
+  else if(histKey(location.hash,hs)!==k)history.pushState({vp:st},'',location.hash||'#today')}catch(e){}}
+function histRestore(st){if(!st)return;Object.entries(st).forEach(([k,v])=>{if(v)UI[k]=v})}
+try{histRestore(history.state&&history.state.vp)}catch(e){}
+addEventListener('popstate',e=>{const st=e.state&&e.state.vp;if(!st)return;histRestore(st);if(drawerOpen())ACT.closeDrawer();render()});
+// leaving or refreshing with an unsaved chart or unsaved typing asks first
+addEventListener('beforeunload',e=>{try{const chart=UI.chartC&&UI.drawer&&UI.drawer[0]==='chart'&&!UI.chartC.signed&&$('#chartForm');
+  let dirty=drawerOpen()&&KEEP.d.size>0;if(chart){readChart();dirty=dirty||chartFilled(UI.chartC.f)&&JSON.stringify(UI.chartC.f||{})!==CHART0.get(UI.chartC)}
+  if(dirty){e.preventDefault();e.returnValue=''}}catch(x){}});
 function render(){try{if(typeof fixPays==='function')fixPays()}catch(e){}
   document.documentElement.dataset.look=(D.clinic&&D.clinic.look)||'clinic';try{localStorage.setItem('vp_look',document.documentElement.dataset.look)}catch(e){}
   const r=route();UI.route=r;
@@ -33,6 +49,7 @@ function render(){try{if(typeof fixPays==='function')fixPays()}catch(e){}
   if(VIEW[r].after)VIEW[r].after();
   if(same)window.scrollTo(0,y);else window.scrollTo(0,0);
   UI.lastRoute=r;
+  histSync();
 }
 function refresh(){render();if(UI.drawer&&UI.drawer[0]==='appt')openAppt(UI.drawer[1])}
 ACT.go=el=>{let r=el.dataset.r;if(r==='forms'){UI.ctab='forms';r='charts'}if(r==='charts'&&el.dataset.r==='charts')UI.ctab='unsigned';if(drawerOpen())ACT.closeDrawer();if(location.hash==='#'+r)render();else location.hash=r};

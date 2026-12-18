@@ -40,7 +40,7 @@ function emptyD(){return{v:3,role:'',me:'',clinic:{schedColor:'service',name:'Vi
   notif:{confirm:{on:true,email:true,sms:false},reminder:{on:true,emailHrs:24,smsHrs:2},intake:{on:true},rebook:{on:false,weeks:4},payment:{on:false,days:7},review:{on:false,link:''},waitlist:{on:true},tpl:{confirm:'',reminder:'',sms:'',intake:'',rebook:'',payment:'',review:'',waitlist:''}},
   phrases:[],perms:{},staff:[],rooms:[],services:[],templates:[],forms:[],packages:[],products:[],patients:[],policies:[],appts:[],charts:[],invoices:[],ppk:[],gift:[],waitlist:[],messages:[],answers:[],tasks:[],outbox:[],responses:[],reviews:[],blocks:[],presets:[],reports:[],uploads:[],payrates:[],audit:[]}}
 var D=emptyD();
-function save(){try{keepClear()}catch(e){}if(window.SYNC)SYNC.queue()}
+function save(){try{keepClear();if(UI.chartC&&window.CHART0)CHART0.set(UI.chartC,JSON.stringify(UI.chartC.f||{}))}catch(e){}if(window.SYNC)SYNC.queue()}
 var ST=id=>D.staff.find(x=>x.id===id), SV=id=>D.services.find(x=>x.id===id)||(id?{id,name:'Removed service',cat:'',mins:30,price:0,staff:[],modes:['in-home'],online:false,room:false,tpl:'t2',desc:''}:undefined), PT=id=>D.patients.find(x=>x.id===id),
     AP=id=>D.appts.find(x=>x.id===id), INV=id=>D.invoices.find(x=>x.id===id), TPL=id=>D.templates.find(x=>x.id===id),
     ROOM=id=>D.rooms.find(x=>x.id===id), PKG=id=>D.packages.find(x=>x.id===id), POL=id=>D.policies.find(x=>x.id===id);

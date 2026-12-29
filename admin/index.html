@@ -28,7 +28,7 @@ textarea{min-height:74px;resize:vertical}
 a{color:var(--blue)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:0 15px;border-radius:8px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600;white-space:nowrap;text-decoration:none;color:var(--ink)}
 .btn:hover{background:var(--soft)}
-.btn.p{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.p{background:var(--blue);border-color:var(--blue);color:light-dark(#fff,#0c1513)}
 .btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
 .btn.d{color:var(--coral)}
 .btn.s{min-height:34px;padding:0 11px;font-size:14px}
@@ -234,7 +234,7 @@ pre{white-space:pre-wrap;background:var(--soft);padding:14px;border-radius:10px;
 @media(max-width:980px){.side a{position:relative}.side a .badge{display:block;position:absolute;top:2px;right:6px;margin:0;min-width:18px;text-align:center;font-size:11px;font-weight:700;line-height:18px;padding:0 5px;box-shadow:0 0 0 2px var(--side)}}
 @media(max-width:760px){.shell{grid-template-columns:minmax(0,1fr)}.side{position:sticky;top:0;height:auto;flex-direction:row;overflow-x:auto;z-index:7;padding:6px;border-right:0;border-bottom:1px solid var(--line)}.logo{display:none}.top{position:static}.g2,.chartgrid,.msgs{grid-template-columns:minmax(0,1fr)}.threads{max-height:220px;border-right:0;border-bottom:1px solid var(--line)}.barrow{grid-template-columns:100px minmax(0,1fr) 80px}}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute);font-size:13px}.stack td:empty{display:none}}
-.auth{position:fixed;inset:0;display:none;grid-template-columns:minmax(360px,44%) 1fr;background:#f5f7fb;z-index:50;overflow:auto}
+.auth{position:fixed;inset:0;display:none;grid-template-columns:minmax(360px,44%) 1fr;background:var(--page,light-dark(#f5f7fb,#0f1110));z-index:50;overflow:auto}
 .authside{position:relative;overflow:hidden;background:#12306b;color:#fff;padding:40px 48px;display:flex;flex-direction:column;justify-content:space-between;min-height:100vh}
 .authside::before,.authside::after{content:"";position:absolute;border-radius:50%;pointer-events:none}
 .authside::before{width:520px;height:520px;right:-180px;top:-160px;background:radial-gradient(circle,#2b55b8 0,#2b55b800 70%)}
@@ -254,7 +254,7 @@ pre{white-space:pre-wrap;background:var(--soft);padding:14px;border-radius:10px;
 .authcard h1{font-size:30px;margin:0 0 6px;letter-spacing:-.4px}
 .authcard .sub{margin:0 0 22px;font-size:16px}
 .authcard label{font-weight:600;font-size:14px}
-.authcard input{height:48px;font-size:16px;border-radius:10px;background:#fff}
+.authcard input{height:48px;font-size:16px;border-radius:10px;background:var(--bg)}
 .authcard input:focus{border-color:var(--blue);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 18%,transparent);outline:0}
 .authcard .btn.big{height:50px;border-radius:10px;font-size:16px}
 .authbrand.mob{display:none;color:var(--ink);margin-bottom:26px}
@@ -414,7 +414,7 @@ body{font-family:var(--font,Figtree),system-ui,sans-serif}
 :root[data-look=clinic]:not([data-look=x]) .hihead{background:var(--navy);color:#fff;border-radius:6px;padding:18px 22px;margin:0 0 16px}:root[data-look=clinic]:not([data-look=x]) .hihead h1{color:#fff;font-weight:300;font-size:clamp(26px,3vw,34px);margin:0}:root[data-look=clinic]:not([data-look=x]) .hihead .sub{color:rgba(255,255,255,.85);margin:2px 0 0}
 :root[data-look=clinic]:not([data-look=x]) .nextup{background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--navy);border-radius:6px;box-shadow:var(--shadow)}
 :root[data-look=clinic]:not([data-look=x]) .nextup .av{border-color:var(--line)}:root[data-look=clinic]:not([data-look=x]) .nextup small{color:var(--mute);opacity:1}
-:root[data-look=clinic]:not([data-look=x]) .nextup .btn{background:var(--blue);color:#fff;border-color:var(--blue)}:root[data-look=clinic]:not([data-look=x]) .nextup .btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+:root[data-look=clinic]:not([data-look=x]) .nextup .btn{background:var(--blue);color:light-dark(#fff,#0c1513);border-color:var(--blue)}:root[data-look=clinic]:not([data-look=x]) .nextup .btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
 :root[data-look=clinic]:not([data-look=x]) .top{background:light-dark(rgba(255,255,255,.96),rgba(18,20,19,.96));box-shadow:none}
 :root[data-look=soft]:not([data-look=x]){--font:'Figtree';--disp:inherit;--ink:light-dark(#1d2a25,#e8eeea);--mute:light-dark(#5f6b66,#a3aea9);--line:light-dark(#e3e8e4,#28302c);--soft:light-dark(#f1f5f2,#18201c);--bg:light-dark(#fff,#111614);--card:light-dark(#fff,#151b18);--page:light-dark(#f6f8f6,#0e1311);--blue:light-dark(#2b6a55,#8fd0b5);--blueBg:light-dark(#e4f0ea,#1c2924);--navy:#2b6a55;--navy2:#24594a;--green:#3a8a5f;--greenBg:light-dark(#e6f3ea,#1b2a21);--side:light-dark(#eef4f0,#111614);--shadow:0 1px 2px rgba(20,50,40,.05),0 4px 14px rgba(20,50,40,.06)}
 :root[data-look=soft]:not([data-look=x]) h1,:root[data-look=soft]:not([data-look=x]) h2{font-family:inherit;font-weight:700;letter-spacing:-.01em}
@@ -467,17 +467,17 @@ body{font-family:var(--font,Figtree),system-ui,sans-serif}
 <div class="scrim" id="scrim" data-act="closeDrawer"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true"></aside>
 <div class="toast" id="toast" role="status"></div>
-<script src="vendor/supabase.js?v=20261218g"></script>
-<script src="core.js?v=20261218g"></script>
-<script src="schedule.js?v=20261218g"></script>
-<script src="clinical.js?v=20261218g"></script>
-<script src="money.js?v=20261218g"></script>
-<script src="reports.js?v=20261218g"></script>
-<script src="pay.js?v=20261218g"></script>
-<script src="comms.js?v=20261218g"></script>
-<script src="setup.js?v=20261218g"></script>
-<script src="portal.js?v=20261218g"></script>
-<script src="sync.js?v=20261218g"></script>
-<script src="app.js?v=20261218g"></script>
+<script src="vendor/supabase.js?v=20261228a"></script>
+<script src="core.js?v=20261228a"></script>
+<script src="schedule.js?v=20261228a"></script>
+<script src="clinical.js?v=20261228a"></script>
+<script src="money.js?v=20261228a"></script>
+<script src="reports.js?v=20261228a"></script>
+<script src="pay.js?v=20261228a"></script>
+<script src="comms.js?v=20261228a"></script>
+<script src="setup.js?v=20261228a"></script>
+<script src="portal.js?v=20261228a"></script>
+<script src="sync.js?v=20261228a"></script>
+<script src="app.js?v=20261228a"></script>
 </body>
 </html>

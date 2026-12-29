@@ -1,6 +1,6 @@
 /* money: checkout, invoices, insurance claims, packages, products, gift cards, reports */
 UI.btab='owing';UI.rrange='month';UI.payDay=TODAY;
-var METHODS=['Card','Debit','Cash','E-transfer','Card on file','Gift card'];
+var METHODS=['Card','Debit','Cash','E-transfer','Card on file','Gift card','WSIB','Insurer cheque'];
 /* gift cards: long random codes, checked against the balance (including anything already used in this checkout), refunds go back on the card */
 const GC_ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function newGiftCode(){let c;do{const r=crypto.getRandomValues(new Uint8Array(8));c='GIFT-'+[...r].map((x,i)=>(i===4?'-':'')+GC_ABC[x%GC_ABC.length]).join('')}while(D.gift.some(g=>g.code===c));return c}

@@ -176,7 +176,7 @@ function drawer(title,body,foot,wide){
   d.classList.add('on');$('#scrim').classList.add('on');d.scrollTop=0;
   keepPut(d,KEEP.d);
 }
-ACT.closeDrawer=()=>{KEEP.d.clear();$('#drawer').classList.remove('on');$('#scrim').classList.remove('on');UI.drawer=null;if(UI.pendingRender){UI.pendingRender=false;render()}};
+ACT.closeDrawer=()=>{KEEP.d.clear();UI.poBack=null;$('#drawer').classList.remove('on');$('#scrim').classList.remove('on');UI.drawer=null;if(UI.pendingRender){UI.pendingRender=false;render()}};
 function mailOn(){const m=D.mail;return !!(m&&(m.configured||m.active)&&!m.error)}
 function notSent(){const m=D.mail||{};
   if(m.error)return`<div class="livenote" style="border-color:var(--coral);background:var(--coralBg);color:var(--ink)"><b>Emails have stopped.</b> ${esc(m.error)}</div>`;
@@ -186,7 +186,7 @@ Object.defineProperty(window,'NOTSENT',{get:notSent,configurable:true});
 var drawerOpen=()=>$('#drawer').classList.contains('on');
 function av(name,color){return`<span class="av" style="background:${esc(color||'#5b6676')}">${esc(initials(name))}</span>`}
 function ptOptions(sel){return D.patients.slice().sort((a,b)=>pname(a).localeCompare(pname(b))).map(p=>`<option value="${p.id}" ${p.id===sel?'selected':''}>${esc(pname(p))} · ${esc(p.phone)}</option>`).join('')}
-function stOptions(sel,onlyBookable){return D.staff.filter(s=>!onlyBookable||(s.bookable&&(can('all')||s.id===D.me))).map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${esc(s.name)}</option>`).join('')}
+function stOptions(sel,onlyBookable){return D.staff.filter(s=>(!s.archived||s.id===sel)&&(!onlyBookable||(s.bookable&&(can('all')||s.id===D.me)))).map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${esc(s.name)}</option>`).join('')}
 function svOptions(sel,stid){return D.services.filter(v=>!stid||v.staff.includes(stid)).map(v=>`<option value="${v.id}" ${v.id===sel?'selected':''}>${esc(v.name)} · ${v.mins} min · ${money(v.price)}</option>`).join('')}
 function timeOptions(sel,from,to){let o='';for(let m=toMin(from||'07:00');m<=toMin(to||'21:00');m+=15)o+=`<option value="${toT(m)}" ${toT(m)===sel?'selected':''}>${fmtT(toT(m))}</option>`;return o}
 function copyText(txt){try{navigator.clipboard.writeText(txt).then(()=>toast('Copied'),()=>toast('Copy blocked: select the text and copy it'))}catch(e){toast('Copy blocked: select the text and copy it')}}

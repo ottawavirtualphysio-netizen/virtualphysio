@@ -76,6 +76,14 @@ async function apptByLink(aid: string, t: string) {
 }
 // patient sign-in: emailed one-time link -> session kept in the patient's browser. Tokens are stored hashed.
 const sha = async (t: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))), (x) => x.toString(16).padStart(2, '0')).join('');
+// limits on how often one device (by its hashed network address) or one email can use the public actions, so bots can't flood
+// the schedule, the patient list or the clinic's email. If the limit check itself fails, the request is allowed (no outage).
+const ipOf = (req: Request) => (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || req.headers.get('cf-connecting-ip') || 'unknown';
+async function allow(key: string, max: number, minutes: number) {
+  const { data, error } = await db.rpc('rate_hit', { p_key: key, p_max: max, p_minutes: minutes });
+  return error ? true : data !== false;
+}
+const tooMany = () => out({ error: 'Too many requests from this device. Please wait a few minutes, or call us to book.' }, 429);
 async function sessionEmail(s: string) {
   s = clip(s, 100);
   if (s.length < 20) return '';
@@ -315,6 +323,11 @@ Deno.serve(async (req) => {
 
     const b: Any = await req.json().catch(() => ({}));
     if (b.hp_company) return out({ ok: false, error: 'Please try again.' }, 400); // honeypot: bots fill hidden fields
+    const ipk = 'ip:' + (await sha(ipOf(req))).slice(0, 32);
+    if (!(await allow(ipk + ':post', 60, 10))) return tooMany();
+    if (b.action === 'signin' && !(await allow(ipk + ':signin', 10, 15))) return tooMany();
+    if ((b.action === 'waitlist' || !b.action) && !(await allow(ipk + ':book', 8, 60))) return tooMany();
+    if ((b.action === 'waitlist' || !b.action) && b.email && !(await allow('em:' + (await sha(clip(b.email, 120).toLowerCase())).slice(0, 32) + ':book', 6, 1440))) return tooMany();
     if (b.action === 'signin' || b.action === 'session' || b.action === 'signout') {
       if (cfg.pol.accounts !== true) return out({ error: 'Patient sign-in is not available. Please call or email us.' }, 403);
       if (b.action === 'signout') { const s0 = clip(b.s, 100); if (s0) await db.from('patient_sessions').delete().eq('token_hash', await sha(s0)); return out({ ok: true }); }

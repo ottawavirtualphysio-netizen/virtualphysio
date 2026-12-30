@@ -1,6 +1,6 @@
 /* money: checkout, invoices, insurance claims, packages, products, gift cards, reports */
 UI.btab='owing';UI.rrange='month';UI.payDay=TODAY;
-var METHODS=['Card','Debit','Cash','E-transfer','Card on file','Gift card'];
+var METHODS=['Card','Debit','Cash','E-transfer','Card on file','Gift card','WSIB','Insurer cheque'];
 /* gift cards: long random codes, checked against the balance (including anything already used in this checkout), refunds go back on the card */
 const GC_ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function newGiftCode(){let c;do{const r=crypto.getRandomValues(new Uint8Array(8));c='GIFT-'+[...r].map((x,i)=>(i===4?'-':'')+GC_ABC[x%GC_ABC.length]).join('')}while(D.gift.some(g=>g.code===c));return c}
@@ -82,7 +82,7 @@ function drawCheckout(){
     <div><label for="coPk">Sell package / membership</label><select id="coPk" data-act="coAddPkg"><option value="">Choose…</option>${D.packages.map(x=>`<option value="${x.id}">${esc(x.name)} · ${money(x.price)}</option>`).join('')}</select></div>
     <div><label for="coGc">Sell gift card ($)</label><div class="bar" style="margin:0;flex-wrap:nowrap"><input type="number" id="coGc" min="5" placeholder="Amount"><button class="btn s" data-act="coAddGift">Add</button></div></div></div>
    <div class="row"><div><label for="coDisc">Discount %</label><input type="number" id="coDisc" min="0" max="100" value="${C.disc}" data-act="coDisc"></div>
-    <div><label for="coPo">Direct bill insurance</label><select id="coPo" data-act="coPo"><option value="">No insurance</option>${pols.map(x=>`<option value="${x.id}" ${x.id===C.po?'selected':''} ${x.direct?'':'disabled'}>${esc(x.insurer)} · ${x.coverage}% · ${money(polLeft(x))} left this year${x.direct?'':' (patient submits)'}</option>`).join('')}</select></div></div>
+    <div><label for="coPo">Direct bill insurance</label><select id="coPo" data-act="coPo"><option value="">No insurance</option>${pols.map(x=>`<option value="${x.id}" ${x.id===C.po?'selected':''} ${x.direct?'':'disabled'}>${esc(x.insurer)} · ${x.coverage}% · ${money(polLeft(x))} left this year${x.direct?'':' (patient submits)'}</option>`).join('')}</select>${C.pid?`<div class="bar" style="margin:6px 0 0;gap:8px"><button class="btn s" data-act="coInsAdd">+ Add insurance</button>${C.po?`<button class="btn s" data-act="coInsEdit">Edit ${esc(POL(C.po).insurer)}</button>`:''}${pols.length&&!pols.some(x=>x.direct)?'<span class="sub">Not direct billed: the patient claims with their receipt.</span>':''}</div>`:''}</div></div>
    ${C.po?telusBox(C,k):''}
    <div class="card" style="margin-top:16px;background:var(--soft);border:0">
     <table><tr><td>Subtotal</td><td class="n">${money(k.sub)}</td></tr>${k.disc?`<tr><td>Discount</td><td class="n">-${money(k.disc)}</td></tr>`:''}<tr><td><b>Total</b></td><td class="n"><b>${money(k.total)}</b></td></tr>
@@ -105,6 +105,10 @@ ACT.coAddProd=el=>{const x=D.products.find(p=>p.id===el.value);if(x){const ex=UI
 ACT.coAddPkg=el=>{const x=PKG(el.value);if(x)UI.co.items.push({kind:'package',ref:x.id,desc:x.name+(x.type==='membership'?' (first month)':''),qty:1,price:x.price});drawCheckout()};
 ACT.coAddGift=()=>{const v=+$('#coGc').value;if(!(v>0))return toast('Enter an amount');UI.co.items.push({kind:'gift',desc:'Gift card',qty:1,price:v});drawCheckout()};
 ACT.coDisc=el=>{UI.co.disc=Math.min(100,Math.max(0,+el.value||0));drawCheckout()};
+// add or edit the patient's insurance from checkout, then come straight back to checkout
+ACT.coInsAdd=()=>{UI.poBack='co';ACT.editPolicy({dataset:{p:UI.co.pid,o:''}})};
+ACT.coInsEdit=()=>{UI.poBack='co';ACT.editPolicy({dataset:{p:UI.co.pid,o:UI.co.po}})};
+ACT.poBackCo=()=>{UI.poBack=null;drawCheckout()};
 ACT.coPo=el=>{UI.co.po=el.value;UI.co.appr=null;UI.co.ref='';drawCheckout()};
 // direct billing, done by hand on TELUS eClaims for now: copy the details, submit there, type back what they approved
 function claimDetails(pid,po,a,items,total){const p=PT(pid)||{},s=a?ST(a.stid):null;
